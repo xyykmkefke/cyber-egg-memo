@@ -2,7 +2,24 @@
   import { onMount } from 'svelte';
   import EggRow from './components/EggRow.svelte';
   import EggEditor from './components/EggEditor.svelte';
-  import { load, offers, makeEmpty, markClaimed, removeOffer } from './lib/store';
+  import ViewBar from './components/ViewBar.svelte';
+  import DataPanel from './components/DataPanel.svelte';
+  import PasteImport from './components/PasteImport.svelte';
+  import {
+    batchAddTags,
+    batchClaim,
+    batchRemove,
+    batchSetStatus,
+    deleteView,
+    load,
+    loadViews,
+    makeEmpty,
+    markClaimed,
+    offers,
+    removeOffer,
+    saveView,
+    savedViews
+  } from './lib/store';
   import {
     applyFilter,
     defaultFilter,
@@ -12,25 +29,28 @@
     type SortMode
   } from './lib/filter';
   import { todayISO } from './lib/dates';
-  import { ACCESS_CHANNELS, ASSET_TYPES, CLAIM_LABELS, HOLDING_LABELS, label } from './lib/labels';
-  import type { ClaimState, HoldingState } from './lib/status';
+  import {
+    ACCESS_CHANNELS,
+    ASSET_TYPES,
+    CLAIM_LABELS,
+    HOLDING_LABELS,
+    label
+  } from './lib/labels';
+  import { CLAIM_STATES, HOLDING_STATES } from './lib/status';
+  import { decodeFilterHash, encodeFilterHash } from './lib/urlstate';
   import type { Offer } from './lib/types';
 
   let filter: FilterState = defaultFilter();
   let editing: Offer | null = null;
   let showEditor = false;
+  let showData = false;
+  let showPaste = false;
   let today = todayISO();
+  let ready = false;
+  let selected = new Set<string>();
+  let toast = '';
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const claimOptions: ClaimState[] = [
-    'open',
-    'not_started',
-    'auto',
-    'not_required',
-    'claimed',
-    'closed',
-    'invalid'
-  ];
-  const holdingOptions: HoldingState[] = ['held', 'partial', 'used_up', 'expired', 'none'];
   const deadlineOptions: { value: DeadlineFilter; text: string }[] = [
     { value: 'any', text: '任何时限' },
     { value: 'overdue', text: '已过期' },
@@ -51,19 +71,60 @@
     const updateToday = () => (today = todayISO());
     updateToday();
     void load();
+    void loadViews();
+
+    const fromHash = decodeFilterHash(location.hash);
+    if (fromHash) {
+      filter = fromHash;
+    } else if (/[#&]f=/.test(location.hash)) {
+      notify('链接中的筛选条件无法识别，已回退默认视图');
+    }
+    ready = true;
+
     document.addEventListener('visibilitychange', updateToday);
-    return () => document.removeEventListener('visibilitychange', updateToday);
+    return () => {
+      document.removeEventListener('visibilitychange', updateToday);
+      if (toastTimer) clearTimeout(toastTimer);
+    };
   });
 
   $: filtered = applyFilter($offers, filter, today);
   $: providers = Array.from(new Set($offers.map((o) => o.provider).filter(Boolean))).sort();
   $: activeFilters =
-    Number(filter.claim.length > 0) +
-    Number(filter.holding.length > 0) +
-    Number(filter.assetType.length > 0) +
-    Number(filter.access.length > 0) +
-    Number(filter.deadline !== 'any') +
-    Number(filter.provider.length > 0);
+    filter.claim.length +
+    filter.holding.length +
+    filter.assetType.length +
+    filter.access.length +
+    filter.eligibility.length +
+    filter.provider.length +
+    filter.mode.length +
+    filter.unit.length +
+    filter.tags.length +
+    filter.priority.length +
+    Number(filter.deadline !== 'any');
+
+  $: if (ready) {
+    const hash = encodeFilterHash(filter);
+    const target = hash ? `#${hash}` : '';
+    if (location.hash !== target) {
+      history.replaceState(null, '', target || `${location.pathname}${location.search}`);
+    }
+  }
+
+  const uiState = { filterSignature: '' };
+  $: {
+    const signature = JSON.stringify(filter);
+    if (uiState.filterSignature !== signature) {
+      uiState.filterSignature = signature;
+      if (selected.size > 0) selected = new Set();
+    }
+  }
+
+  function notify(message: string): void {
+    toast = message;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toast = ''), 3200);
+  }
 
   function toggle(
     key: 'claim' | 'holding' | 'assetType' | 'access',
@@ -72,6 +133,13 @@
     const current = filter[key] as unknown as string[];
     const next = current.includes(value) ? current.filter((v) => v !== value) : [...current, value];
     filter = { ...filter, [key]: next } as FilterState;
+  }
+
+  function toggleSelect(offer: Offer): void {
+    const next = new Set(selected);
+    if (next.has(offer.id)) next.delete(offer.id);
+    else next.add(offer.id);
+    selected = next;
   }
 
   function openNew(): void {
@@ -91,11 +159,53 @@
 
   async function claim(offer: Offer): Promise<void> {
     await markClaimed(offer);
+    notify('已标记为已领');
   }
 
   async function remove(offer: Offer): Promise<void> {
     if (!window.confirm(`删除「${offer.title}」？`)) return;
     await removeOffer(offer.id);
+    notify('已删除');
+  }
+
+  async function batchClaimSelected(): Promise<void> {
+    await batchClaim([...selected]);
+    selected = new Set();
+    notify('已标记为已领');
+  }
+
+  async function batchInvalid(): Promise<void> {
+    await batchSetStatus([...selected], 'invalid');
+    selected = new Set();
+    notify('已标记为失效');
+  }
+
+  async function batchTag(): Promise<void> {
+    const input = window.prompt('追加标签（逗号分隔）');
+    if (!input?.trim()) return;
+    await batchAddTags([...selected], input.split(/[,，]/));
+    selected = new Set();
+    notify('标签已追加');
+  }
+
+  async function batchDelete(): Promise<void> {
+    if (!window.confirm(`删除选中的 ${selected.size} 条记录？`)) return;
+    await batchRemove([...selected]);
+    selected = new Set();
+    notify('已删除');
+  }
+
+  async function handleSaveView(): Promise<void> {
+    const name = window.prompt('视图名称', '我的视图');
+    if (!name?.trim()) return;
+    await saveView(name, filter);
+    notify('视图已保存');
+  }
+
+  async function handleDeleteView(id: string): Promise<void> {
+    if (!window.confirm('删除这个视图？')) return;
+    await deleteView(id);
+    notify('视图已删除');
   }
 </script>
 
@@ -105,13 +215,23 @@
       <h1>赛博鸡蛋备忘录</h1>
       <span class="count">{$offers.length} 条 · 当前 {filtered.length} 条</span>
     </div>
-    <div>
+    <div class="header-actions">
       {#if activeFilters > 0}
         <button class="btn ghost" on:click={() => (filter = defaultFilter())}>清空筛选</button>
       {/if}
+      <button class="btn" on:click={() => (showPaste = true)}>批量粘贴</button>
+      <button class="btn" on:click={() => (showData = true)}>导入/导出</button>
       <button class="btn primary" on:click={openNew}>新增</button>
     </div>
   </header>
+
+  <ViewBar
+    {filter}
+    views={$savedViews}
+    onApply={(next) => (filter = next)}
+    onSave={() => void handleSaveView()}
+    onDelete={(id) => void handleDeleteView(id)}
+  />
 
   <div class="toolbar">
     <input
@@ -158,7 +278,7 @@
   <div class="filter-block">
     <div class="filter-row">
       <span class="row-label">领取</span>
-      {#each claimOptions as value}
+      {#each CLAIM_STATES as value}
         <button class="chip" class:on={filter.claim.includes(value)} on:click={() => toggle('claim', value)}>
           {CLAIM_LABELS[value]}
           <span class="n">{facetCount($offers, filter, 'claim', value, today)}</span>
@@ -167,7 +287,7 @@
     </div>
     <div class="filter-row">
       <span class="row-label">持有</span>
-      {#each holdingOptions as value}
+      {#each HOLDING_STATES as value}
         <button class="chip" class:on={filter.holding.includes(value)} on:click={() => toggle('holding', value)}>
           {HOLDING_LABELS[value]}
           <span class="n">{facetCount($offers, filter, 'holding', value, today)}</span>
@@ -197,7 +317,7 @@
   {#if filtered.length === 0}
     <div class="empty">
       {#if $offers.length === 0}
-        <p>还没有记录。点「新增」记下第一颗鸡蛋。</p>
+        <p>还没有记录。点「新增」记下第一颗鸡蛋，或先「批量粘贴」。</p>
       {:else}
         <p>当前条件没有匹配。</p>
         <button class="btn" on:click={() => (filter = defaultFilter())}>清空筛选</button>
@@ -206,7 +326,16 @@
   {:else}
     <div class="list">
       {#each filtered as offer (offer.id)}
-        <EggRow {offer} {today} onEdit={openEdit} onDelete={(o) => void remove(o)} onClaim={(o) => void claim(o)} />
+        <EggRow
+          {offer}
+          {today}
+          selectable
+          selected={selected.has(offer.id)}
+          onSelect={toggleSelect}
+          onEdit={openEdit}
+          onDelete={(o) => void remove(o)}
+          onClaim={(o) => void claim(o)}
+        />
       {/each}
     </div>
   {/if}
@@ -214,6 +343,40 @@
   <button class="fab" aria-label="新增" on:click={openNew}>+</button>
 </div>
 
+{#if selected.size > 0}
+  <div class="batchbar">
+    <span class="batch-count">已选 {selected.size} 条</span>
+    <button class="btn" on:click={() => void batchClaimSelected()}>标记已领</button>
+    <button class="btn" on:click={() => void batchInvalid()}>标记失效</button>
+    <button class="btn" on:click={() => void batchTag()}>加标签</button>
+    <button class="btn danger" on:click={() => void batchDelete()}>删除</button>
+    <button class="btn ghost" on:click={() => (selected = new Set())}>取消</button>
+  </div>
+{/if}
+
+{#if toast}
+  <div class="toast" role="status">{toast}</div>
+{/if}
+
 {#if showEditor && editing}
-  <EggEditor offer={editing} onClose={closeEditor} onSaved={closeEditor} />
+  <EggEditor offer={editing} onClose={closeEditor} onSaved={() => { closeEditor(); notify('已保存'); }} />
+{/if}
+
+{#if showData}
+  <DataPanel
+    items={$offers}
+    views={$savedViews}
+    {today}
+    onClose={() => (showData = false)}
+    onDone={notify}
+  />
+{/if}
+
+{#if showPaste}
+  <PasteImport
+    items={$offers}
+    {today}
+    onClose={() => (showPaste = false)}
+    onDone={notify}
+  />
 {/if}

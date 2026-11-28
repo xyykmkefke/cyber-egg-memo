@@ -1,5 +1,12 @@
 import { addDays } from './dates';
-import { claimState, earliestDeadline, holdingState } from './status';
+import { CLAIM_STATES, claimState, earliestDeadline, holdingState, HOLDING_STATES } from './status';
+import {
+  ACCESS_CHANNELS,
+  ACQUISITION_MODES,
+  ASSET_TYPES,
+  ELIGIBILITIES,
+  UNITS
+} from './labels';
 import type {
   AccessChannel,
   AcquisitionMode,
@@ -12,6 +19,16 @@ import type { Offer } from './types';
 
 export type SortMode = 'smart' | 'urgency' | 'updated' | 'priority' | 'provider';
 export type DeadlineFilter = 'any' | 'overdue' | 'today' | 'next7' | 'next30' | 'none';
+
+export const SORT_MODES: SortMode[] = ['smart', 'urgency', 'updated', 'priority', 'provider'];
+export const DEADLINE_FILTERS: DeadlineFilter[] = [
+  'any',
+  'overdue',
+  'today',
+  'next7',
+  'next30',
+  'none'
+];
 
 export interface FilterState {
   q: string;
@@ -54,6 +71,63 @@ export function defaultFilter(): FilterState {
     tags: [],
     tagsMode: 'all',
     sort: 'smart'
+  };
+}
+
+function pick<T extends string>(value: unknown, allowed: readonly T[]): T[] {
+  if (!Array.isArray(value)) return [];
+  const set = new Set<string>(allowed);
+  const out: T[] = [];
+  for (const item of value) {
+    if (typeof item === 'string' && set.has(item) && !out.includes(item as T)) out.push(item as T);
+  }
+  return out;
+}
+
+/** 把任意来源（URL、导入文件、旧版本）的筛选条件收敛成合法 FilterState。 */
+export function normalizeFilter(input: unknown): FilterState {
+  const base = defaultFilter();
+  if (!input || typeof input !== 'object') return base;
+  const raw = input as Record<string, unknown>;
+
+  const q = typeof raw.q === 'string' ? raw.q.slice(0, 120) : '';
+  const deadline = DEADLINE_FILTERS.includes(raw.deadline as DeadlineFilter)
+    ? (raw.deadline as DeadlineFilter)
+    : 'any';
+  const sort = SORT_MODES.includes(raw.sort as SortMode) ? (raw.sort as SortMode) : 'smart';
+  const priority = Array.isArray(raw.priority)
+    ? raw.priority
+        .filter((n): n is number => typeof n === 'number' && (n === 0 || n === 1 || n === 2))
+        .filter((n, i, arr) => arr.indexOf(n) === i)
+    : [];
+  const tags = Array.isArray(raw.tags)
+    ? raw.tags
+        .filter((t): t is string => typeof t === 'string' && t.trim().length > 0 && t.length <= 40)
+        .map((t) => t.trim())
+        .filter((t, i, arr) => arr.indexOf(t) === i)
+        .slice(0, 20)
+    : [];
+  const provider = Array.isArray(raw.provider)
+    ? raw.provider
+        .filter((p): p is string => typeof p === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(p))
+        .filter((p, i, arr) => arr.indexOf(p) === i)
+    : [];
+
+  return {
+    q,
+    claim: pick(raw.claim, CLAIM_STATES),
+    holding: pick(raw.holding, HOLDING_STATES),
+    assetType: pick(raw.assetType, ASSET_TYPES),
+    unit: pick(raw.unit, UNITS),
+    eligibility: pick(raw.eligibility, ELIGIBILITIES),
+    provider,
+    mode: pick(raw.mode, ACQUISITION_MODES),
+    access: pick(raw.access, ACCESS_CHANNELS),
+    deadline,
+    priority,
+    tags,
+    tagsMode: raw.tagsMode === 'any' ? 'any' : 'all',
+    sort
   };
 }
 

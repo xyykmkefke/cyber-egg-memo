@@ -1,0 +1,178 @@
+<script lang="ts">
+  import {
+    buildBackup,
+    csvToOffers,
+    offersToCSV,
+    parseBackup,
+    planImport,
+    type ConflictMode
+  } from '../lib/transfer';
+  import { importOffers } from '../lib/store';
+  import type { SavedView } from '../lib/filter';
+  import type { Offer } from '../lib/types';
+
+  export let items: Offer[];
+  export let views: SavedView[];
+  export let today: string;
+  export let onClose: () => void;
+  export let onDone: (message: string) => void;
+
+  let mode: ConflictMode = 'skip';
+  let pending: Offer[] = [];
+  let pendingViews: SavedView[] = [];
+  let fileName = '';
+  let error = '';
+  let busy = false;
+
+  $: plan = pending.length > 0 ? planImport(items, pending, mode) : null;
+
+  const ACTION_LABELS: Record<string, string> = {
+    new: '新增',
+    update: '覆盖',
+    skip: '跳过'
+  };
+
+  function download(name: string, text: string, mime: string): void {
+    const blob = new Blob([text], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = name;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function exportJSON(): void {
+    download(`cyber-egg-${today}.json`, buildBackup(items, views), 'application/json');
+  }
+
+  function exportCSV(): void {
+    download(`cyber-egg-${today}.csv`, offersToCSV(items), 'text/csv;charset=utf-8');
+  }
+
+  async function onFile(event: Event): Promise<void> {
+    error = '';
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    fileName = file.name;
+    try {
+      const text = await file.text();
+      if (file.name.toLowerCase().endsWith('.csv')) {
+        pending = csvToOffers(text);
+        pendingViews = [];
+      } else {
+        const parsed = parseBackup(text);
+        pending = parsed.offers;
+        pendingViews = parsed.views;
+      }
+      if (pending.length === 0) error = '没有解析到有效记录（平台与标题必填）';
+    } catch (e) {
+      pending = [];
+      pendingViews = [];
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      input.value = '';
+    }
+  }
+
+  async function confirmImport(): Promise<void> {
+    if (pending.length === 0) return;
+    busy = true;
+    error = '';
+    try {
+      const result = await importOffers(pending, mode, pendingViews);
+      const viewPart = result.viewsAdded > 0 ? `，视图 ${result.viewsAdded}` : '';
+      onDone(`导入完成：新增 ${result.added}，覆盖 ${result.updated}，跳过 ${result.skipped}${viewPart}`);
+      onClose();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function reset(): void {
+    pending = [];
+    pendingViews = [];
+    fileName = '';
+    error = '';
+  }
+</script>
+
+<div class="modal-backdrop" role="presentation" on:click|self={onClose}>
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-header">
+      <h2>导入 / 导出</h2>
+      <button class="btn ghost" on:click={onClose}>关闭</button>
+    </div>
+
+    <details class="section" open>
+      <summary>导出</summary>
+      <p class="hint">JSON 含记录与保存视图，可用于完整备份；CSV 带 BOM，可直接用 Excel 打开（不含券码）。</p>
+      <div class="button-row">
+        <button class="btn" on:click={exportJSON}>导出 JSON（{items.length} 条）</button>
+        <button class="btn" on:click={exportCSV}>导出 CSV</button>
+      </div>
+    </details>
+
+    <details class="section" open>
+      <summary>导入</summary>
+      <p class="hint">支持本项目导出的 JSON 备份或 CSV。导入前会先预览新增 / 覆盖 / 跳过数量，确认后才写入。</p>
+
+      <label class="field">
+        <span>选择文件</span>
+        <input type="file" accept=".json,.csv,application/json,text/csv" on:change={(e) => void onFile(e)} />
+      </label>
+
+      {#if fileName}
+        <p class="hint">{fileName} · 解析到 {pending.length} 条，视图 {pendingViews.length} 个</p>
+      {/if}
+
+      <div class="checks">
+        <label>
+          <input type="radio" bind:group={mode} value="skip" />
+          重复则跳过
+        </label>
+        <label>
+          <input type="radio" bind:group={mode} value="overwrite" />
+          重复则覆盖
+        </label>
+        <label>
+          <input type="radio" bind:group={mode} value="new" />
+          重复则新建副本
+        </label>
+      </div>
+
+      {#if plan}
+        <div class="plan-summary">
+          新增 {plan.counts.new} · 覆盖 {plan.counts.update} · 跳过 {plan.counts.skip}
+        </div>
+        <ul class="plan-list">
+          {#each plan.entries.slice(0, 8) as entry}
+            <li>
+              <span class="badge" class:ok={entry.action === 'new'} class:warn={entry.action === 'update'}>
+                {ACTION_LABELS[entry.action]}
+              </span>
+              <span class="plan-title">{entry.offer.provider} · {entry.offer.title}</span>
+              {#if entry.reason}<span class="hint">{entry.reason}</span>{/if}
+            </li>
+          {/each}
+          {#if plan.entries.length > 8}
+            <li class="hint">另有 {plan.entries.length - 8} 条…</li>
+          {/if}
+        </ul>
+        <div class="button-row">
+          <button class="btn" on:click={reset}>重新选择</button>
+          <button class="btn primary" on:click={confirmImport} disabled={busy}>
+            {busy ? '导入中…' : `确认导入 ${plan.counts.new + plan.counts.update} 条`}
+          </button>
+        </div>
+      {/if}
+    </details>
+
+    {#if error}
+      <p class="error">{error}</p>
+    {/if}
+  </div>
+</div>

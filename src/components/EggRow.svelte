@@ -9,6 +9,9 @@
   export let onEdit: (offer: Offer) => void;
   export let onDelete: (offer: Offer) => void;
   export let onClaim: (offer: Offer) => void;
+  export let selectable = false;
+  export let selected = false;
+  export let onSelect: (offer: Offer) => void = () => {};
 
   $: claim = claimState(offer, today);
   $: holding = holdingState(offer, today);
@@ -29,6 +32,7 @@
 
 <div
   class="row"
+  class:selected
   role="button"
   tabindex="0"
   on:click={() => onEdit(offer)}
@@ -36,6 +40,17 @@
 >
   <div class="row-main">
     <div class="row-head">
+      {#if selectable}
+        <span class="pick">
+          <input
+            type="checkbox"
+            checked={selected}
+            on:click|stopPropagation
+            on:change={() => onSelect(offer)}
+            aria-label="选择这条记录"
+          />
+        </span>
+      {/if}
       <span class="provider">{offer.providerLabel || offer.provider}</span>
       <span class="badge" class:ok={claim === 'open' || claim === 'auto'} class:warn={claim === 'not_started'} class:bad={claim === 'closed' || claim === 'invalid'}>
         {CLAIM_LABELS[claim]}

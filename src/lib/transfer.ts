@@ -1,0 +1,571 @@
+import {
+  ACCESS_CHANNELS,
+  ACQUISITION_MODES,
+  API_COMPATS,
+  ASSET_TYPES,
+  CADENCES,
+  CREDENTIALS,
+  ELIGIBILITIES,
+  OFFER_STATUSES,
+  RESET_CYCLES,
+  UNITS
+} from './labels';
+import { normalizeFilter, type SavedView } from './filter';
+import { newId } from './id';
+import { SCHEMA_VERSION } from './types';
+import type {
+  AccessChannel,
+  AcquisitionMode,
+  ApiCompat,
+  AssetType,
+  Cadence,
+  Credential,
+  Eligibility,
+  Grant,
+  Offer,
+  OfferStatus,
+  ResetCycle,
+  Unit
+} from './types';
+
+/* ------------------------------------------------------------------ */
+/* 归一化与校验                                                         */
+/* ------------------------------------------------------------------ */
+
+export function normalizeProvider(input: string): string {
+  return input
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, '-')
+    .replace(/[^a-z0-9-]/g, '')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function asString(value: unknown, max = 500): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  return trimmed.slice(0, max);
+}
+
+function asNumber(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const n = Number(value);
+    if (Number.isFinite(n)) return n;
+  }
+  return undefined;
+}
+
+function asDate(value: unknown): string | undefined {
+  const text = asString(value, 32);
+  if (!text || !/^\d{4}-\d{2}-\d{2}$/.test(text)) return undefined;
+  const date = new Date(`${text}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return undefined;
+  return date.toISOString().slice(0, 10) === text ? text : undefined;
+}
+
+function asUrl(value: unknown): string | undefined {
+  const text = asString(value, 2048);
+  if (!text) return undefined;
+  try {
+    const url = new URL(text);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof value === 'string' && (allowed as readonly string[]).includes(value)
+    ? (value as T)
+    : fallback;
+}
+
+function enumList<T extends string>(value: unknown, allowed: readonly T[]): T[] {
+  if (!Array.isArray(value)) return [];
+  const set = new Set<string>(allowed);
+  const out: T[] = [];
+  for (const item of value) {
+    if (typeof item === 'string' && set.has(item) && !out.includes(item as T)) out.push(item as T);
+  }
+  return out;
+}
+
+function coerceGrant(raw: unknown): Grant | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const grant: Grant = {
+    unit: oneOf<Unit>(r.unit, UNITS, 'usd'),
+    scope: r.scope === 'per_cycle' ? 'per_cycle' : 'total'
+  };
+  const amount = asNumber(r.amount);
+  if (amount !== undefined) grant.amount = amount;
+  if (r.unlimited === true) grant.unlimited = true;
+  grant.validFrom = asDate(r.validFrom);
+  grant.validUntil = asDate(r.validUntil);
+  const validDays = asNumber(r.validDays);
+  if (validDays !== undefined) grant.validDays = validDays;
+  const remaining = asNumber(r.remaining);
+  if (remaining !== undefined) grant.remaining = remaining;
+  if (r.reset && typeof r.reset === 'object') {
+    const reset = r.reset as Record<string, unknown>;
+    const cycle = oneOf<ResetCycle>(reset.cycle, RESET_CYCLES, 'none');
+    const anchor = asString(reset.anchor, 32);
+    if (cycle !== 'none' || anchor) grant.reset = { cycle, anchor };
+  }
+  return grant;
+}
+
+/** 把任意外部记录收敛成合法 Offer；无法修复时返回 null。 */
+export function coerceOffer(raw: unknown, now: string = new Date().toISOString()): Offer | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+
+  const provider = normalizeProvider(typeof r.provider === 'string' ? r.provider : '');
+  const title = asString(r.title, 120);
+  if (!provider || !title) return null;
+
+  const grants = Array.isArray(r.grants)
+    ? r.grants.map(coerceGrant).filter((g): g is Grant => g !== null)
+    : [];
+
+  const acquisitionRaw =
+    r.acquisition && typeof r.acquisition === 'object'
+      ? (r.acquisition as Record<string, unknown>)
+      : {};
+  const costRaw =
+    acquisitionRaw.cost && typeof acquisitionRaw.cost === 'object'
+      ? (acquisitionRaw.cost as Record<string, unknown>)
+      : undefined;
+  const costAmount = costRaw ? asNumber(costRaw.amount) : undefined;
+  const acquisition: Offer['acquisition'] = {
+    mode: oneOf<AcquisitionMode>(acquisitionRaw.mode, ACQUISITION_MODES, 'manual')
+  };
+  const cadence = asString(acquisitionRaw.cadence, 16);
+  if (cadence) {
+    acquisition.cadence = oneOf<Cadence>(cadence, CADENCES, 'once');
+  }
+  const lastPeriod = asString(acquisitionRaw.lastClaimedPeriod, 32);
+  if (lastPeriod) acquisition.lastClaimedPeriod = lastPeriod;
+  if (Array.isArray(acquisitionRaw.requirements)) {
+    acquisition.requirements = acquisitionRaw.requirements
+      .filter((x): x is string => typeof x === 'string')
+      .map((x) => x.trim())
+      .filter(Boolean)
+      .slice(0, 20);
+  }
+  if (costAmount !== undefined) {
+    acquisition.cost = { amount: costAmount, unit: costRaw?.unit === 'usd' ? 'usd' : 'cny' };
+  }
+  const code = asString(acquisitionRaw.code, 200);
+  if (code) acquisition.code = code;
+
+  const accessRaw =
+    r.access && typeof r.access === 'object' ? (r.access as Record<string, unknown>) : {};
+  const access: Offer['access'] = {
+    channels: enumList<AccessChannel>(accessRaw.channels, ACCESS_CHANNELS),
+    apiCompat: oneOf<ApiCompat>(accessRaw.apiCompat, API_COMPATS, 'none'),
+    credential: oneOf<Credential>(accessRaw.credential, CREDENTIALS, 'none')
+  };
+  const baseUrl = asUrl(accessRaw.baseUrl);
+  if (baseUrl) access.baseUrl = baseUrl;
+
+  const claimRaw =
+    r.claimWindow && typeof r.claimWindow === 'object'
+      ? (r.claimWindow as Record<string, unknown>)
+      : {};
+  const availabilityRaw =
+    r.availability && typeof r.availability === 'object'
+      ? (r.availability as Record<string, unknown>)
+      : {};
+  const claimWindow = { start: asDate(claimRaw.start), end: asDate(claimRaw.end) };
+  const availability = {
+    start: asDate(availabilityRaw.start),
+    end: asDate(availabilityRaw.end)
+  };
+
+  const quantityRaw =
+    r.quantity && typeof r.quantity === 'object' ? (r.quantity as Record<string, unknown>) : undefined;
+  const total = quantityRaw ? asNumber(quantityRaw.total) : undefined;
+  const used = quantityRaw ? asNumber(quantityRaw.used) : undefined;
+  const quantity =
+    total !== undefined && total > 0
+      ? { total, used: Math.max(0, Math.min(total, used ?? 0)) }
+      : undefined;
+
+  const tags = Array.isArray(r.tags)
+    ? r.tags
+        .filter((t): t is string => typeof t === 'string')
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .filter((t, i, arr) => arr.indexOf(t) === i)
+        .slice(0, 20)
+    : [];
+
+  const priorityRaw = asNumber(r.priority);
+  const priority = priorityRaw === 1 || priorityRaw === 2 ? priorityRaw : 0;
+
+  const createdAt = asString(r.createdAt, 40) ?? now;
+  const updatedAt = asString(r.updatedAt, 40) ?? createdAt;
+  const rev = Math.max(0, Math.floor(asNumber(r.rev) ?? 0));
+  const clientId = asString(r.clientId, 80) ?? '';
+
+  return {
+    id: asString(r.id, 80) ?? '',
+    provider,
+    providerLabel: asString(r.providerLabel, 60),
+    title,
+    assetType: oneOf<AssetType>(r.assetType, ASSET_TYPES, 'token_quota'),
+    eligibility:
+      enumList<Eligibility>(r.eligibility, ELIGIBILITIES).length > 0
+        ? enumList<Eligibility>(r.eligibility, ELIGIBILITIES)
+        : ['general'],
+    grants,
+    quantity,
+    acquisition,
+    claimWindow,
+    availability,
+    usageDeadline: asDate(r.usageDeadline),
+    access,
+    status: oneOf<OfferStatus>(r.status, OFFER_STATUSES, 'unclaimed'),
+    claimedAt: asDate(r.claimedAt),
+    tags,
+    notes: asString(r.notes, 2000),
+    claimUrl: asUrl(r.claimUrl),
+    sourceUrl: asUrl(r.sourceUrl),
+    verifiedAt: asDate(r.verifiedAt),
+    priority,
+    createdAt,
+    updatedAt,
+    rev,
+    clientId
+  };
+}
+
+export function coerceView(raw: unknown, now: string = new Date().toISOString()): SavedView | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const name = asString(r.name, 40);
+  if (!name) return null;
+  return {
+    id: asString(r.id, 80) ?? newId(),
+    name,
+    filter: normalizeFilter(r.filter),
+    createdAt: asString(r.createdAt, 40) ?? now,
+    updatedAt: asString(r.updatedAt, 40) ?? now
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* 去重与导入计划                                                       */
+/* ------------------------------------------------------------------ */
+
+/** 去重键：平台 + 标题 + 领取/可用窗口截止日。 */
+export function dedupeKey(offer: Offer): string {
+  const windowEnd = offer.claimWindow?.end ?? offer.availability?.end ?? '';
+  return `${normalizeProvider(offer.provider)}|${offer.title.trim().toLowerCase()}|${windowEnd}`;
+}
+
+export type ConflictMode = 'skip' | 'overwrite' | 'new';
+export type ImportAction = 'new' | 'update' | 'skip';
+
+export interface ImportEntry {
+  offer: Offer;
+  action: ImportAction;
+  existingId?: string;
+  reason?: string;
+}
+
+export interface ImportPlan {
+  entries: ImportEntry[];
+  counts: Record<ImportAction, number>;
+}
+
+export function planImport(existing: Offer[], incoming: Offer[], mode: ConflictMode): ImportPlan {
+  const byKey = new Map<string, Offer>();
+  for (const offer of existing) {
+    const key = dedupeKey(offer);
+    if (!byKey.has(key)) byKey.set(key, offer);
+  }
+
+  const seen = new Set<string>();
+  const entries: ImportEntry[] = [];
+  for (const offer of incoming) {
+    const key = dedupeKey(offer);
+    if (seen.has(key)) {
+      entries.push({ offer, action: 'skip', reason: '本次导入内重复' });
+      continue;
+    }
+    seen.add(key);
+
+    const found = byKey.get(key);
+    if (!found) {
+      entries.push({ offer, action: 'new' });
+    } else if (mode === 'skip') {
+      entries.push({
+        offer,
+        action: 'skip',
+        existingId: found.id,
+        reason: '已存在相同平台/标题/截止日'
+      });
+    } else if (mode === 'overwrite') {
+      entries.push({ offer, action: 'update', existingId: found.id });
+    } else {
+      entries.push({ offer, action: 'new', reason: '作为新副本导入' });
+    }
+  }
+
+  const counts: Record<ImportAction, number> = { new: 0, update: 0, skip: 0 };
+  for (const entry of entries) counts[entry.action]++;
+  return { entries, counts };
+}
+
+/* ------------------------------------------------------------------ */
+/* JSON 备份                                                            */
+/* ------------------------------------------------------------------ */
+
+export interface BackupPayload {
+  app: string;
+  schemaVersion: number;
+  exportedAt: string;
+  offers: Offer[];
+  views: SavedView[];
+}
+
+export function buildBackup(
+  offers: Offer[],
+  views: SavedView[],
+  exportedAt: string = new Date().toISOString()
+): string {
+  const payload: BackupPayload = {
+    app: 'cyber-egg-memo',
+    schemaVersion: SCHEMA_VERSION,
+    exportedAt,
+    offers,
+    views
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+export function parseBackup(
+  text: string,
+  now: string = new Date().toISOString()
+): { offers: Offer[]; views: SavedView[] } {
+  const data = JSON.parse(text) as unknown;
+  const container =
+    data && typeof data === 'object' && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
+      : null;
+
+  const rawOffers = Array.isArray(data)
+    ? data
+    : Array.isArray(container?.offers)
+      ? (container.offers as unknown[])
+      : [];
+  const rawViews = Array.isArray(container?.views) ? (container.views as unknown[]) : [];
+
+  return {
+    offers: rawOffers.map((item) => coerceOffer(item, now)).filter((o): o is Offer => o !== null),
+    views: rawViews.map((item) => coerceView(item, now)).filter((v): v is SavedView => v !== null)
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* CSV                                                                  */
+/* ------------------------------------------------------------------ */
+
+export const CSV_COLUMNS = [
+  'id',
+  'provider',
+  'providerLabel',
+  'title',
+  'assetType',
+  'eligibility',
+  'grants',
+  'acquisitionMode',
+  'cadence',
+  'claimStart',
+  'claimEnd',
+  'availabilityStart',
+  'availabilityEnd',
+  'usageDeadline',
+  'status',
+  'claimedAt',
+  'tags',
+  'priority',
+  'claimUrl',
+  'sourceUrl',
+  'verifiedAt',
+  'notes',
+  'createdAt',
+  'updatedAt'
+] as const;
+
+function csvCell(value: string): string {
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
+
+function grantsCell(grants: Grant[]): string {
+  return grants
+    .map((g) =>
+      [g.unit, g.amount ?? '', g.unlimited ? 'inf' : '', g.validUntil ?? '', g.validDays ?? ''].join(
+        ':'
+      )
+    )
+    .join(';');
+}
+
+/** 导出 CSV，带 UTF-8 BOM 以便 Windows Excel 直接打开；不含券码等敏感字段。 */
+export function offersToCSV(offers: Offer[]): string {
+  const lines = [CSV_COLUMNS.join(',')];
+  for (const offer of offers) {
+    const row = [
+      offer.id,
+      offer.provider,
+      offer.providerLabel ?? '',
+      offer.title,
+      offer.assetType,
+      offer.eligibility.join(';'),
+      grantsCell(offer.grants),
+      offer.acquisition.mode,
+      offer.acquisition.cadence ?? '',
+      offer.claimWindow?.start ?? '',
+      offer.claimWindow?.end ?? '',
+      offer.availability?.start ?? '',
+      offer.availability?.end ?? '',
+      offer.usageDeadline ?? '',
+      offer.status,
+      offer.claimedAt ?? '',
+      offer.tags.join(';'),
+      String(offer.priority),
+      offer.claimUrl ?? '',
+      offer.sourceUrl ?? '',
+      offer.verifiedAt ?? '',
+      offer.notes ?? '',
+      offer.createdAt,
+      offer.updatedAt
+    ];
+    lines.push(row.map(csvCell).join(','));
+  }
+  return `\uFEFF${lines.join('\r\n')}\r\n`;
+}
+
+export function parseCSVGrid(input: string): string[][] {
+  const text = input.replace(/^\uFEFF/, '');
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          cell += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cell += ch;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\n') {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else if (ch !== '\r') {
+      cell += ch;
+    }
+  }
+  if (cell !== '' || row.length > 0) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows.filter((line) => line.some((value) => value.trim() !== ''));
+}
+
+function parseGrantsCell(cell: string): Grant[] {
+  if (!cell.trim()) return [];
+  const grants: Grant[] = [];
+  for (const segment of cell.split(';')) {
+    const parts = segment.split(':').map((p) => p.trim());
+    if (!parts[0]) continue;
+    const grant: Grant = {
+      unit: oneOf<Unit>(parts[0], UNITS, 'usd'),
+      scope: 'total'
+    };
+    if (parts[1] && !Number.isNaN(Number(parts[1]))) grant.amount = Number(parts[1]);
+    if (parts[2] === 'inf' || parts[2] === '∞') grant.unlimited = true;
+    if (parts[3]) {
+      const validUntil = asDate(parts[3]);
+      if (validUntil) grant.validUntil = validUntil;
+    }
+    if (parts[4] && !Number.isNaN(Number(parts[4]))) grant.validDays = Number(parts[4]);
+    grants.push(grant);
+  }
+  return grants;
+}
+
+/** 解析本项目导出的 CSV（列顺序或表头顺序均可）。 */
+export function csvToOffers(
+  text: string,
+  now: string = new Date().toISOString()
+): Offer[] {
+  const grid = parseCSVGrid(text);
+  if (grid.length === 0) return [];
+
+  const header = grid[0].map((value) => value.trim().toLowerCase());
+  const hasHeader = header.includes('provider') && header.includes('title');
+  const columns = hasHeader ? header : CSV_COLUMNS.map((value) => value.toLowerCase());
+  const dataRows = hasHeader ? grid.slice(1) : grid;
+
+  const at = (row: string[], name: string): string => {
+    const index = columns.indexOf(name.toLowerCase());
+    return index >= 0 ? (row[index] ?? '').trim() : '';
+  };
+
+  const offers: Offer[] = [];
+  for (const row of dataRows) {
+    if (!row.some((value) => value.trim() !== '')) continue;
+    const raw: Record<string, unknown> = {
+      id: at(row, 'id'),
+      provider: at(row, 'provider'),
+      providerLabel: at(row, 'providerLabel'),
+      title: at(row, 'title'),
+      assetType: at(row, 'assetType'),
+      eligibility: at(row, 'eligibility').split(/[;；,，]/).filter(Boolean),
+      grants: parseGrantsCell(at(row, 'grants')),
+      acquisition: {
+        mode: at(row, 'acquisitionMode'),
+        cadence: at(row, 'cadence')
+      },
+      claimWindow: { start: at(row, 'claimStart'), end: at(row, 'claimEnd') },
+      availability: { start: at(row, 'availabilityStart'), end: at(row, 'availabilityEnd') },
+      usageDeadline: at(row, 'usageDeadline'),
+      status: at(row, 'status'),
+      claimedAt: at(row, 'claimedAt'),
+      tags: at(row, 'tags').split(/[;；]/).filter(Boolean),
+      priority: at(row, 'priority'),
+      claimUrl: at(row, 'claimUrl'),
+      sourceUrl: at(row, 'sourceUrl'),
+      verifiedAt: at(row, 'verifiedAt'),
+      notes: at(row, 'notes'),
+      createdAt: at(row, 'createdAt'),
+      updatedAt: at(row, 'updatedAt')
+    };
+    const offer = coerceOffer(raw, now);
+    if (offer) offers.push(offer);
+  }
+  return offers;
+}

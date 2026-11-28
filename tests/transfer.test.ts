@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+import { makeOffer } from './factory';
+import {
+  buildBackup,
+  coerceOffer,
+  csvToOffers,
+  dedupeKey,
+  offersToCSV,
+  parseBackup,
+  planImport
+} from '../src/lib/transfer';
+import { defaultFilter, type SavedView } from '../src/lib/filter';
+
+describe('coerceOffer', () => {
+  it('拒绝缺少平台或标题的记录', () => {
+    expect(coerceOffer({ provider: '', title: 'x' })).toBeNull();
+    expect(coerceOffer({ provider: 'wiro', title: '' })).toBeNull();
+    expect(coerceOffer(null)).toBeNull();
+  });
+
+  it('清洗平台、日期、链接与枚举', () => {
+    const offer = coerceOffer({
+      provider: 'Wiro AI',
+      title: '  学生额度  ',
+      claimUrl: 'javascript:alert(1)',
+      claimWindow: { end: '2026-02-30' },
+      usageDeadline: '2026-12-05',
+      grants: [{ unit: 'usd', amount: '20' }],
+      eligibility: ['student', 'unknown'],
+      tags: [' 限时 ', '限时', ''],
+      priority: 9
+    });
+    expect(offer).not.toBeNull();
+    expect(offer?.provider).toBe('wiro-ai');
+    expect(offer?.title).toBe('学生额度');
+    expect(offer?.claimUrl).toBeUndefined();
+    expect(offer?.claimWindow?.end).toBeUndefined();
+    expect(offer?.usageDeadline).toBe('2026-12-05');
+    expect(offer?.grants[0].amount).toBe(20);
+    expect(offer?.eligibility).toEqual(['student']);
+    expect(offer?.tags).toEqual(['限时']);
+    expect(offer?.priority).toBe(0);
+  });
+});
+
+describe('去重与导入计划', () => {
+  const existing = [makeOffer({ id: 'a' })];
+  const incoming = makeOffer({
+    id: '',
+    provider: 'Wiro',
+    title: '学生 $200 额度',
+    claimWindow: { end: '2026-12-05' }
+  });
+
+  it('去重键忽略平台大小写与标题首尾空格', () => {
+    expect(dedupeKey(existing[0])).toBe(dedupeKey(incoming));
+  });
+
+  it('重复时按模式跳过 / 覆盖 / 新建', () => {
+    expect(planImport(existing, [incoming], 'skip').counts).toEqual({ new: 0, update: 0, skip: 1 });
+    expect(planImport(existing, [incoming], 'overwrite').entries[0]).toMatchObject({
+      action: 'update',
+      existingId: 'a'
+    });
+    expect(planImport(existing, [incoming], 'new').counts.new).toBe(1);
+  });
+
+  it('本次导入内重复只保留一条', () => {
+    const plan = planImport([], [incoming, { ...incoming }], 'skip');
+    expect(plan.counts).toEqual({ new: 1, update: 0, skip: 1 });
+  });
+});
+
+describe('CSV 导出与解析', () => {
+  it('带 BOM、转义逗号引号，不含券码', () => {
+    const offer = makeOffer({
+      notes: '含,逗号与"引号"',
+      acquisition: { mode: 'code', code: 'SECRET-CODE' }
+    });
+    const csv = offersToCSV([offer]);
+    expect(csv.startsWith('\uFEFF')).toBe(true);
+    expect(csv).toContain('"含,逗号与""引号"""');
+    expect(csv).not.toContain('SECRET-CODE');
+  });
+
+  it('导出后可重新解析', () => {
+    const offer = makeOffer({
+      notes: '备注',
+      tags: ['限时', '学生'],
+      grants: [{ unit: 'tokens', amount: 1000, scope: 'total', validUntil: '2026-12-31' }]
+    });
+    const [back] = csvToOffers(offersToCSV([offer]));
+    expect(back.provider).toBe('wiro');
+    expect(back.title).toBe(offer.title);
+    expect(back.notes).toBe('备注');
+    expect(back.tags).toEqual(['限时', '学生']);
+    expect(back.claimWindow?.end).toBe('2026-12-05');
+    expect(back.grants[0]).toMatchObject({ unit: 'tokens', amount: 1000, validUntil: '2026-12-31' });
+  });
+});
+
+describe('JSON 备份', () => {
+  it('包含记录与视图，可完整回读', () => {
+    const offer = makeOffer();
+    const views: SavedView[] = [
+      {
+        id: 'v1',
+        name: '学生',
+        filter: { ...defaultFilter(), claim: ['open'] },
+        createdAt: '2026-11-01T00:00:00Z',
+        updatedAt: '2026-11-01T00:00:00Z'
+      }
+    ];
+    const text = buildBackup([offer], views);
+    const parsed = parseBackup(text);
+    expect(parsed.offers).toHaveLength(1);
+    expect(parsed.offers[0].title).toBe(offer.title);
+    expect(parsed.views).toHaveLength(1);
+    expect(parsed.views[0].filter.claim).toEqual(['open']);
+  });
+
+  it('也接受裸数组格式', () => {
+    const parsed = parseBackup(JSON.stringify([makeOffer()]));
+    expect(parsed.offers).toHaveLength(1);
+    expect(parsed.views).toEqual([]);
+  });
+});

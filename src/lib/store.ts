@@ -2,9 +2,12 @@ import { writable } from 'svelte/store';
 import { db } from './db';
 import { periodKey, todayISO } from './dates';
 import { newId } from './id';
-import type { Offer, OpLog } from './types';
+import { planImport, type ConflictMode, type ImportPlan } from './transfer';
+import type { FilterState, SavedView } from './filter';
+import type { Offer, OpLog, OfferStatus, OpType } from './types';
 
 export const offers = writable<Offer[]>([]);
+export const savedViews = writable<SavedView[]>([]);
 
 let cachedClientId = '';
 
@@ -20,9 +23,25 @@ async function ensureClientId(): Promise<string> {
   return cachedClientId;
 }
 
+function makeOp(
+  clientId: string,
+  now: string,
+  type: OpType,
+  entity: 'offer' | 'view',
+  recordId: string,
+  patch: unknown
+): OpLog {
+  return { opId: newId(), clientId, ts: now, type, entity, recordId, patch };
+}
+
 export async function load(): Promise<void> {
   const rows = await db.offers.toArray();
   offers.set(rows.filter((o) => !o.deletedAt));
+}
+
+export async function loadViews(): Promise<void> {
+  const rows = await db.views.orderBy('updatedAt').reverse().toArray();
+  savedViews.set(rows);
 }
 
 export async function saveOffer(input: Offer): Promise<Offer> {
@@ -38,16 +57,7 @@ export async function saveOffer(input: Offer): Promise<Offer> {
     clientId: input.clientId || clientId
   };
 
-  const op: OpLog = {
-    opId: newId(),
-    clientId,
-    ts: now,
-    type: isNew ? 'create' : 'update',
-    entity: 'offer',
-    recordId: record.id,
-    patch: record
-  };
-
+  const op = makeOp(clientId, now, isNew ? 'create' : 'update', 'offer', record.id, record);
   await db.transaction('rw', db.offers, db.ops, async () => {
     await db.offers.put(record);
     await db.ops.put(op);
@@ -66,15 +76,7 @@ export async function removeOffer(id: string): Promise<void> {
 
   await db.transaction('rw', db.offers, db.ops, async () => {
     await db.offers.put(record);
-    await db.ops.put({
-      opId: newId(),
-      clientId,
-      ts: now,
-      type: 'delete',
-      entity: 'offer',
-      recordId: id,
-      patch: { deletedAt: now }
-    });
+    await db.ops.put(makeOp(clientId, now, 'delete', 'offer', id, { deletedAt: now }));
   });
 
   await load();
@@ -91,6 +93,212 @@ export async function markClaimed(offer: Offer): Promise<void> {
       lastClaimedPeriod: periodKey(today, offer.acquisition.cadence)
     }
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* 批量操作                                                             */
+/* ------------------------------------------------------------------ */
+
+async function updateMany(
+  ids: string[],
+  mutate: (offer: Offer) => Partial<Offer>
+): Promise<void> {
+  if (ids.length === 0) return;
+  const clientId = await ensureClientId();
+  const now = new Date().toISOString();
+  const current = await db.offers.bulkGet(ids);
+  const records: Offer[] = [];
+  for (const offer of current) {
+    if (!offer) continue;
+    records.push({
+      ...offer,
+      ...mutate(offer),
+      updatedAt: now,
+      rev: offer.rev + 1,
+      clientId: offer.clientId || clientId
+    });
+  }
+  if (records.length === 0) return;
+
+  await db.transaction('rw', db.offers, db.ops, async () => {
+    for (const record of records) {
+      await db.offers.put(record);
+      await db.ops.put(makeOp(clientId, now, 'update', 'offer', record.id, record));
+    }
+  });
+  await load();
+}
+
+export async function batchClaim(ids: string[]): Promise<void> {
+  const today = todayISO();
+  await updateMany(ids, (offer) => ({
+    status: 'claimed',
+    claimedAt: offer.claimedAt ?? today,
+    acquisition: {
+      ...offer.acquisition,
+      lastClaimedPeriod: periodKey(today, offer.acquisition.cadence)
+    }
+  }));
+}
+
+export async function batchSetStatus(ids: string[], status: OfferStatus): Promise<void> {
+  await updateMany(ids, () => ({ status }));
+}
+
+export async function batchAddTags(ids: string[], tags: string[]): Promise<void> {
+  const clean = tags.map((tag) => tag.trim()).filter(Boolean);
+  if (clean.length === 0) return;
+  await updateMany(ids, (offer) => ({
+    tags: [...offer.tags, ...clean]
+      .filter((tag, index, arr) => arr.indexOf(tag) === index)
+      .slice(0, 20)
+  }));
+}
+
+export async function batchRemove(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const clientId = await ensureClientId();
+  const now = new Date().toISOString();
+  const current = await db.offers.bulkGet(ids);
+  const records: Offer[] = [];
+  for (const offer of current) {
+    if (!offer) continue;
+    records.push({ ...offer, deletedAt: now, updatedAt: now, rev: offer.rev + 1 });
+  }
+  if (records.length === 0) return;
+
+  await db.transaction('rw', db.offers, db.ops, async () => {
+    for (const record of records) {
+      await db.offers.put(record);
+      await db.ops.put(makeOp(clientId, now, 'delete', 'offer', record.id, { deletedAt: now }));
+    }
+  });
+  await load();
+}
+
+/* ------------------------------------------------------------------ */
+/* 保存视图                                                             */
+/* ------------------------------------------------------------------ */
+
+export async function saveView(name: string, filter: FilterState): Promise<SavedView> {
+  const clientId = await ensureClientId();
+  const now = new Date().toISOString();
+  const trimmed = name.trim().slice(0, 40) || '未命名视图';
+  const existing = await db.views.where('name').equals(trimmed).first();
+
+  const view: SavedView = existing
+    ? { ...existing, filter, updatedAt: now }
+    : { id: newId(), name: trimmed, filter, createdAt: now, updatedAt: now };
+
+  await db.transaction('rw', db.views, db.ops, async () => {
+    await db.views.put(view);
+    await db.ops.put(
+      makeOp(clientId, now, existing ? 'update' : 'create', 'view', view.id, view)
+    );
+  });
+
+  await loadViews();
+  return view;
+}
+
+export async function deleteView(id: string): Promise<void> {
+  const clientId = await ensureClientId();
+  const now = new Date().toISOString();
+  const view = await db.views.get(id);
+  if (!view) return;
+
+  await db.transaction('rw', db.views, db.ops, async () => {
+    await db.views.delete(id);
+    await db.ops.put(makeOp(clientId, now, 'delete', 'view', id, { name: view.name }));
+  });
+
+  await loadViews();
+}
+
+/* ------------------------------------------------------------------ */
+/* 导入                                                                 */
+/* ------------------------------------------------------------------ */
+
+export interface ImportResult {
+  plan: ImportPlan;
+  added: number;
+  updated: number;
+  skipped: number;
+  viewsAdded: number;
+}
+
+export async function importOffers(
+  incoming: Offer[],
+  mode: ConflictMode,
+  viewImports: SavedView[] = []
+): Promise<ImportResult> {
+  const clientId = await ensureClientId();
+  const now = new Date().toISOString();
+  const current = await db.offers.toArray();
+  const live = current.filter((offer) => !offer.deletedAt);
+  const plan = planImport(live, incoming, mode);
+  const existingById = new Map(current.map((offer) => [offer.id, offer]));
+
+  const records: Offer[] = [];
+  const types: OpType[] = [];
+  for (const entry of plan.entries) {
+    if (entry.action === 'skip') continue;
+
+    if (entry.action === 'new') {
+      const id =
+        entry.offer.id && !existingById.has(entry.offer.id) ? entry.offer.id : newId();
+      records.push({
+        ...entry.offer,
+        id,
+        createdAt: entry.offer.createdAt || now,
+        updatedAt: now,
+        rev: entry.offer.rev + 1,
+        clientId: entry.offer.clientId || clientId
+      });
+      types.push('create');
+    } else {
+      const old = entry.existingId ? existingById.get(entry.existingId) : undefined;
+      if (!old) continue;
+      records.push({
+        ...entry.offer,
+        id: old.id,
+        createdAt: old.createdAt,
+        updatedAt: now,
+        rev: old.rev + 1,
+        clientId: old.clientId || clientId
+      });
+      types.push('update');
+    }
+  }
+
+  if (records.length > 0) {
+    await db.transaction('rw', db.offers, db.ops, async () => {
+      for (let index = 0; index < records.length; index++) {
+        const record = records[index];
+        await db.offers.put(record);
+        await db.ops.put(makeOp(clientId, now, types[index], 'offer', record.id, record));
+      }
+    });
+  }
+
+  let viewsAdded = 0;
+  for (const view of viewImports) {
+    const exists = await db.views.where('name').equals(view.name).first();
+    if (exists) continue;
+    await db.views.put({ ...view, id: newId(), createdAt: now, updatedAt: now });
+    viewsAdded++;
+  }
+
+  await load();
+  if (viewsAdded > 0) await loadViews();
+
+  return {
+    plan,
+    added: plan.counts.new,
+    updated: plan.counts.update,
+    skipped: plan.counts.skip,
+    viewsAdded
+  };
 }
 
 export function makeEmpty(): Offer {

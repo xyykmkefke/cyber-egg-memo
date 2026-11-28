@@ -10,7 +10,7 @@
 
 ## 状态
 
-进行中（M0）。详见 [STATUS.md](./STATUS.md)。
+进行中（M1 完成，v0.2.0）。详见 [STATUS.md](./STATUS.md)。
 
 ## 依赖与运行环境
 

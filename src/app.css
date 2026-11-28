@@ -84,6 +84,64 @@ header.app-header {
   font-size: 13px;
 }
 
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.viewbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.viewbar .chip.add {
+  border-style: dashed;
+}
+
+.viewbar .chip.saved {
+  color: var(--text);
+}
+
+.viewbar .chip.saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+}
+
+.viewbar .chip-text,
+.viewbar .chip-x {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 5px 0;
+}
+
+.viewbar .chip-x {
+  color: var(--muted);
+  opacity: 0.6;
+  padding-left: 3px;
+}
+
+.viewbar .chip-x:hover {
+  opacity: 1;
+  color: var(--bad);
+}
+
+.view-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+  margin: 0 3px;
+}
+
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -263,6 +321,23 @@ header.app-header {
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
+.row.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+
+.pick {
+  display: inline-flex;
+  align-items: center;
+}
+
+.pick input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+
 .row-actions {
   display: flex;
   flex-direction: column;
@@ -435,5 +510,187 @@ header.app-header {
   }
   .row-actions {
     flex-direction: row;
+  }
+}
+
+.batchbar {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.4);
+  z-index: 15;
+  max-width: calc(100vw - 140px);
+}
+
+.batch-count {
+  font-size: 13px;
+  color: var(--muted);
+  margin-right: 2px;
+}
+
+.batchbar .btn {
+  min-height: 34px;
+  padding: 5px 12px;
+  font-size: 13px;
+}
+
+.toast {
+  position: fixed;
+  top: calc(14px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--surface-2);
+  border: 1px solid var(--accent);
+  color: var(--text);
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  z-index: 30;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 12.5px;
+  margin: 6px 0;
+  line-height: 1.5;
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.plan-summary {
+  margin: 10px 0 6px;
+  font-size: 13px;
+}
+
+.plan-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.plan-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  flex-wrap: wrap;
+}
+
+.plan-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paste-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 8px;
+  flex-wrap: wrap;
+}
+
+.paste-toolbar .hint {
+  margin: 0;
+}
+
+.paste-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px;
+  margin-bottom: 10px;
+}
+
+.paste-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.paste-row:hover {
+  background: var(--surface-2);
+}
+
+.paste-row.bad {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.paste-row input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+
+.paste-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.paste-main strong {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: lowercase;
+}
+
+.paste-main span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paste-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+
+.paste-meta.raw {
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .batchbar {
+    bottom: calc(84px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 24px);
+  }
+  .header-actions {
+    justify-content: flex-start;
   }
 }

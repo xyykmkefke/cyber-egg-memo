@@ -14,6 +14,18 @@ export type HoldingState = 'none' | 'held' | 'partial' | 'used_up' | 'expired';
 
 export type AvailabilityState = 'none' | 'upcoming' | 'active' | 'ended';
 
+export const CLAIM_STATES: ClaimState[] = [
+  'not_started',
+  'open',
+  'closed',
+  'claimed',
+  'auto',
+  'not_required',
+  'invalid'
+];
+
+export const HOLDING_STATES: HoldingState[] = ['none', 'held', 'partial', 'used_up', 'expired'];
+
 export function claimState(offer: Offer, today: string): ClaimState {
   if (offer.status === 'invalid') return 'invalid';
   if (offer.acquisition.mode === 'none') return 'not_required';
