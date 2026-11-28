@@ -12,6 +12,7 @@ import {
 } from './labels';
 import { normalizeFilter, type SavedView } from './filter';
 import { newId } from './id';
+import { canonicalProvider } from './providers';
 import { SCHEMA_VERSION } from './types';
 import type {
   AccessChannel,
@@ -28,19 +29,11 @@ import type {
   Unit
 } from './types';
 
+export { normalizeProvider } from './providers';
+
 /* ------------------------------------------------------------------ */
 /* 归一化与校验                                                         */
 /* ------------------------------------------------------------------ */
-
-export function normalizeProvider(input: string): string {
-  return input
-    .trim()
-    .toLowerCase()
-    .replace(/[\s_]+/g, '-')
-    .replace(/[^a-z0-9-]/g, '')
-    .replace(/-{2,}/g, '-')
-    .replace(/^-+|-+$/g, '');
-}
 
 function asString(value: unknown, max = 500): string | undefined {
   if (typeof value !== 'string') return undefined;
@@ -123,7 +116,7 @@ export function coerceOffer(raw: unknown, now: string = new Date().toISOString()
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
 
-  const provider = normalizeProvider(typeof r.provider === 'string' ? r.provider : '');
+  const provider = canonicalProvider(typeof r.provider === 'string' ? r.provider : '');
   const title = asString(r.title, 120);
   if (!provider || !title) return null;
 
@@ -265,7 +258,7 @@ export function coerceView(raw: unknown, now: string = new Date().toISOString())
 /** 去重键：平台 + 标题 + 领取/可用窗口截止日。 */
 export function dedupeKey(offer: Offer): string {
   const windowEnd = offer.claimWindow?.end ?? offer.availability?.end ?? '';
-  return `${normalizeProvider(offer.provider)}|${offer.title.trim().toLowerCase()}|${windowEnd}`;
+  return `${canonicalProvider(offer.provider)}|${offer.title.trim().toLowerCase()}|${windowEnd}`;
 }
 
 export type ConflictMode = 'skip' | 'overwrite' | 'new';

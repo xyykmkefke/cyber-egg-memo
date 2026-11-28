@@ -1,4 +1,4 @@
-import { normalizeProvider } from './transfer';
+import { canonicalProvider } from './providers';
 import type { AssetType, Grant, Offer, Unit } from './types';
 
 export interface PasteRow {
@@ -88,7 +88,7 @@ export function providerFromUrl(url: string): string {
     const host = new URL(url).hostname.toLowerCase();
     const skip = new Set(['www', 'api', 'app', 'docs', 'm', 'labs', 'platform', 'console', 'cloud']);
     const label = host.split('.').find((part) => part && !skip.has(part)) ?? '';
-    return normalizeProvider(label);
+    return canonicalProvider(label);
   } catch {
     return '';
   }
@@ -175,7 +175,7 @@ function parseLine(
   };
 
   const urlText = get('url', 4);
-  const provider = normalizeProvider(get('provider', 0)) || providerFromUrl(urlText);
+  const provider = canonicalProvider(get('provider', 0)) || providerFromUrl(urlText);
   const title = get('title', 1).slice(0, 120);
   const amountText = get('amount', 2);
   const unitText = get('unit', -1);

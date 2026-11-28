@@ -6,6 +6,7 @@
   import DataPanel from './components/DataPanel.svelte';
   import PasteImport from './components/PasteImport.svelte';
   import SyncPanel from './components/SyncPanel.svelte';
+  import InsightsPanel from './components/InsightsPanel.svelte';
   import {
     batchAddTags,
     batchClaim,
@@ -49,6 +50,7 @@
   let showData = false;
   let showPaste = false;
   let showSync = false;
+  let showInsights = false;
   let today = todayISO();
   let ready = false;
   let selected = new Set<string>();
@@ -160,6 +162,15 @@
     showEditor = true;
   }
 
+  function filterProvider(provider: string): void {
+    filter = { ...defaultFilter(), provider: [provider] };
+  }
+
+  function editFromInsights(offer: Offer): void {
+    showInsights = false;
+    openEdit(offer);
+  }
+
   function closeEditor(): void {
     showEditor = false;
     editing = null;
@@ -227,6 +238,7 @@
       {#if activeFilters > 0}
         <button class="btn ghost" on:click={() => (filter = defaultFilter())}>清空筛选</button>
       {/if}
+      <button class="btn" on:click={() => (showInsights = true)}>统计</button>
       <button class="btn" on:click={() => (showSync = true)}>
         同步
         {#if $syncStatus.pending > 0}
@@ -397,4 +409,15 @@
 
 {#if showSync}
   <SyncPanel onClose={() => (showSync = false)} />
+{/if}
+
+{#if showInsights}
+  <InsightsPanel
+    items={$offers}
+    {today}
+    onClose={() => (showInsights = false)}
+    onDone={notify}
+    onFilter={filterProvider}
+    onEdit={editFromInsights}
+  />
 {/if}

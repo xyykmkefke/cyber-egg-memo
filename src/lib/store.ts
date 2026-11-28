@@ -2,9 +2,10 @@ import { writable } from 'svelte/store';
 import { db } from './db';
 import { periodKey, todayISO } from './dates';
 import { newId } from './id';
+import { canonicalProvider } from './providers';
 import { planImport, type ConflictMode, type ImportPlan } from './transfer';
 import type { FilterState, SavedView } from './filter';
-import type { Offer, OpLog, OfferStatus, OpType } from './types';
+import type { Eligibility, Offer, OpLog, OfferStatus, OpType } from './types';
 
 export const offers = writable<Offer[]>([]);
 export const savedViews = writable<SavedView[]>([]);
@@ -56,6 +57,7 @@ export async function saveOffer(input: Offer): Promise<Offer> {
   const record: Offer = {
     ...input,
     id: input.id || newId(),
+    provider: canonicalProvider(input.provider),
     createdAt: input.createdAt || now,
     updatedAt: now,
     rev: input.rev + 1,
@@ -158,6 +160,32 @@ export async function batchAddTags(ids: string[], tags: string[]): Promise<void>
       .filter((tag, index, arr) => arr.indexOf(tag) === index)
       .slice(0, 20)
   }));
+}
+
+export async function batchAddEligibility(ids: string[], values: Eligibility[]): Promise<void> {
+  if (values.length === 0) return;
+  await updateMany(ids, (offer) => ({
+    eligibility: [...offer.eligibility, ...values].filter(
+      (value, index, arr) => arr.indexOf(value) === index
+    )
+  }));
+}
+
+/** 把历史数据里的平台别名统一成规范 slug；返回改动的记录数。 */
+export async function normalizeProviders(): Promise<number> {
+  const rows = await db.offers.toArray();
+  const targets = new Map<string, string>();
+  for (const offer of rows) {
+    if (offer.deletedAt) continue;
+    const canonical = canonicalProvider(offer.provider);
+    if (canonical !== offer.provider) targets.set(offer.id, canonical);
+  }
+  if (targets.size === 0) return 0;
+
+  await updateMany([...targets.keys()], (offer) => ({
+    provider: targets.get(offer.id) ?? offer.provider
+  }));
+  return targets.size;
 }
 
 export async function batchRemove(ids: string[]): Promise<void> {

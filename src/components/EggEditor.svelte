@@ -1,5 +1,6 @@
 <script lang="ts">
   import { saveOffer } from '../lib/store';
+  import { canonicalProvider } from '../lib/providers';
   import {
     ACCESS_CHANNELS,
     ACQUISITION_LABELS,
@@ -97,6 +98,7 @@
       error = '平台与标题必填';
       return;
     }
+    draft.provider = canonicalProvider(draft.provider);
     if (draft.acquisition.mode === 'manual' && !draft.acquisition.cadence) {
       draft.acquisition.cadence = 'once';
     }
