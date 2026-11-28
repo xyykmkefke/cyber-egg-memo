@@ -1,0 +1,50 @@
+import type { Cadence } from './types';
+
+const SHANGHAI = 'Asia/Shanghai';
+
+/** 统一时区下的「今天」，业务代码禁止自行 new Date() 取日期。 */
+export function todayISO(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: SHANGHAI,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(now);
+  return parts;
+}
+
+export function addDays(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+export function diffDays(from: string, to: string): number {
+  const a = Date.parse(`${from}T00:00:00Z`);
+  const b = Date.parse(`${to}T00:00:00Z`);
+  return Math.round((b - a) / 86_400_000);
+}
+
+export function isPast(iso: string, today: string): boolean {
+  return iso < today;
+}
+
+/** daily → 日期；weekly → ISO 周；monthly → 年月；once → once。 */
+export function periodKey(today: string, cadence: Cadence | undefined): string {
+  const c = cadence ?? 'once';
+  if (c === 'once') return 'once';
+  if (c === 'daily') return today;
+  if (c === 'monthly') return today.slice(0, 7);
+  if (c === 'weekly') return isoWeekKey(today);
+  return today;
+}
+
+export function isoWeekKey(iso: string): string {
+  const date = new Date(`${iso}T00:00:00Z`);
+  const dayNum = date.getUTCDay() || 7;
+  date.setUTCDate(date.getUTCDate() + 4 - dayNum);
+  const year = date.getUTCFullYear();
+  const yearStart = new Date(Date.UTC(year, 0, 1));
+  const week = Math.ceil(((date.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+  return `${year}-W${String(week).padStart(2, '0')}`;
+}

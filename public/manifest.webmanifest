@@ -1,0 +1,19 @@
+{
+  "name": "赛博鸡蛋备忘录",
+  "short_name": "赛博鸡蛋",
+  "description": "个人用的免费 AI 额度台账，本地优先，按结构化字段筛选",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1020",
+  "theme_color": "#0b1020",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

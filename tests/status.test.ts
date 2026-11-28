@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import { makeOffer } from './factory';
+import {
+  canUseInCode,
+  claimState,
+  clientOnly,
+  earliestDeadline,
+  holdingState,
+  isGrantExpired
+} from '../src/lib/status';
+
+const TODAY = '2026-11-29';
+
+describe('claimState', () => {
+  it('一次性手动领取：窗口内可领、窗口后截止', () => {
+    expect(claimState(makeOffer(), TODAY)).toBe('open');
+    expect(claimState(makeOffer(), '2026-12-06')).toBe('closed');
+  });
+
+  it('已标记领取则为 claimed', () => {
+    expect(claimState(makeOffer({ status: 'claimed' }), TODAY)).toBe('claimed');
+  });
+
+  it('每月领取按周期复位', () => {
+    const offer = makeOffer({
+      acquisition: { mode: 'manual', cadence: 'monthly', lastClaimedPeriod: '2026-11' }
+    });
+    expect(claimState(offer, '2026-11-29')).toBe('claimed');
+    expect(claimState(offer, '2026-12-01')).toBe('open');
+  });
+
+  it('无需领取与自动到账不走领取流程', () => {
+    expect(claimState(makeOffer({ acquisition: { mode: 'none' } }), TODAY)).toBe('not_required');
+    expect(claimState(makeOffer({ acquisition: { mode: 'auto' } }), TODAY)).toBe('auto');
+  });
+});
+
+describe('holdingState', () => {
+  it('未领时为 none', () => {
+    expect(holdingState(makeOffer(), TODAY)).toBe('none');
+  });
+
+  it('使用截止已过则过期', () => {
+    expect(
+      holdingState(makeOffer({ status: 'claimed', usageDeadline: '2026-11-28' }), TODAY)
+    ).toBe('expired');
+  });
+
+  it('券的部分使用', () => {
+    expect(
+      holdingState(makeOffer({ status: 'claimed', quantity: { total: 3, used: 1 } }), TODAY)
+    ).toBe('partial');
+  });
+
+  it('无限额度且无日期时保持持有', () => {
+    expect(
+      holdingState(
+        makeOffer({ status: 'claimed', grants: [{ unit: 'tokens', unlimited: true }] }),
+        TODAY
+      )
+    ).toBe('held');
+  });
+});
+
+describe('access 与时限', () => {
+  it('API 与仅客户端判断', () => {
+    expect(canUseInCode(makeOffer())).toBe(true);
+    const client = makeOffer({ access: { channels: ['client'], credential: 'account', apiCompat: 'none' } });
+    expect(canUseInCode(client)).toBe(false);
+    expect(clientOnly(client)).toBe(true);
+  });
+
+  it('earliestDeadline 取所有时间点最早值', () => {
+    const offer = makeOffer({
+      claimWindow: { end: '2026-12-05' },
+      usageDeadline: '2026-11-30',
+      grants: [{ unit: 'usd', amount: 10, validUntil: '2026-12-20' }]
+    });
+    expect(earliestDeadline(offer)).toBe('2026-11-30');
+  });
+
+  it('领取后有效天数按 claimedAt 计算', () => {
+    const grant = { unit: 'days' as const, amount: 7, validDays: 7 };
+    const offer = makeOffer({ status: 'claimed', claimedAt: '2026-11-20' });
+    expect(isGrantExpired(grant, offer, '2026-11-27')).toBe(false);
+    expect(isGrantExpired(grant, offer, '2026-11-28')).toBe(true);
+  });
+});

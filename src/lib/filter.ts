@@ -1,0 +1,202 @@
+import { addDays } from './dates';
+import { claimState, earliestDeadline, holdingState } from './status';
+import type {
+  AccessChannel,
+  AcquisitionMode,
+  AssetType,
+  Eligibility,
+  Unit
+} from './types';
+import type { ClaimState, HoldingState } from './status';
+import type { Offer } from './types';
+
+export type SortMode = 'smart' | 'urgency' | 'updated' | 'priority' | 'provider';
+export type DeadlineFilter = 'any' | 'overdue' | 'today' | 'next7' | 'next30' | 'none';
+
+export interface FilterState {
+  q: string;
+  claim: ClaimState[];
+  holding: HoldingState[];
+  assetType: AssetType[];
+  unit: Unit[];
+  eligibility: Eligibility[];
+  provider: string[];
+  mode: AcquisitionMode[];
+  access: AccessChannel[];
+  deadline: DeadlineFilter;
+  priority: number[];
+  tags: string[];
+  tagsMode: 'any' | 'all';
+  sort: SortMode;
+}
+
+export interface SavedView {
+  id: string;
+  name: string;
+  filter: FilterState;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function defaultFilter(): FilterState {
+  return {
+    q: '',
+    claim: [],
+    holding: [],
+    assetType: [],
+    unit: [],
+    eligibility: [],
+    provider: [],
+    mode: [],
+    access: [],
+    deadline: 'any',
+    priority: [],
+    tags: [],
+    tagsMode: 'all',
+    sort: 'smart'
+  };
+}
+
+const CLAIM_RANK: Record<ClaimState, number> = {
+  open: 0,
+  not_started: 1,
+  auto: 2,
+  not_required: 3,
+  claimed: 4,
+  closed: 5,
+  invalid: 6
+};
+
+export function applyFilter(items: Offer[], filter: FilterState, today: string): Offer[] {
+  const q = filter.q.trim().toLowerCase();
+
+  const result = items.filter((offer) => {
+    if (q) {
+      const haystack = [
+        offer.provider,
+        offer.providerLabel ?? '',
+        offer.title,
+        offer.tags.join(' '),
+        offer.notes ?? ''
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!haystack.includes(q)) return false;
+    }
+
+    if (filter.claim.length > 0 && !filter.claim.includes(claimState(offer, today))) return false;
+    if (filter.holding.length > 0 && !filter.holding.includes(holdingState(offer, today))) return false;
+    if (filter.assetType.length > 0 && !filter.assetType.includes(offer.assetType)) return false;
+    if (filter.mode.length > 0 && !filter.mode.includes(offer.acquisition.mode)) return false;
+
+    if (filter.unit.length > 0 && !offer.grants.some((g) => filter.unit.includes(g.unit))) return false;
+
+    if (filter.eligibility.length > 0 && !offer.eligibility.some((e) => filter.eligibility.includes(e))) {
+      return false;
+    }
+
+    if (filter.provider.length > 0 && !filter.provider.includes(offer.provider)) return false;
+    if (
+      filter.access.length > 0 &&
+      !offer.access.channels.some((c) => filter.access.includes(c))
+    ) {
+      return false;
+    }
+
+    if (filter.priority.length > 0 && !filter.priority.includes(offer.priority)) return false;
+
+    if (filter.tags.length > 0) {
+      const hit =
+        filter.tagsMode === 'all'
+          ? filter.tags.every((t) => offer.tags.includes(t))
+          : filter.tags.some((t) => offer.tags.includes(t));
+      if (!hit) return false;
+    }
+
+    if (filter.deadline !== 'any') {
+      const deadline = earliestDeadline(offer);
+      if (filter.deadline === 'none') return deadline === null;
+      if (!deadline) return false;
+      if (filter.deadline === 'overdue') return deadline < today;
+      if (filter.deadline === 'today') return deadline === today;
+      if (filter.deadline === 'next7') return deadline >= today && deadline <= addDays(today, 7);
+      if (filter.deadline === 'next30') return deadline >= today && deadline <= addDays(today, 30);
+    }
+
+    return true;
+  });
+
+  return result.sort((a, b) => compare(a, b, filter.sort, today));
+}
+
+function compare(a: Offer, b: Offer, sort: SortMode, today: string): number {
+  if (sort === 'updated') return b.updatedAt.localeCompare(a.updatedAt);
+  if (sort === 'priority') {
+    if (b.priority !== a.priority) return b.priority - a.priority;
+    return byDeadline(a, b);
+  }
+  if (sort === 'provider') {
+    const p = a.provider.localeCompare(b.provider);
+    return p !== 0 ? p : a.title.localeCompare(b.title);
+  }
+  if (sort === 'urgency') return byDeadline(a, b);
+
+  const rank = CLAIM_RANK[claimState(a, today)] - CLAIM_RANK[claimState(b, today)];
+  if (rank !== 0) return rank;
+  const d = byDeadline(a, b);
+  if (d !== 0) return d;
+  return b.priority - a.priority;
+}
+
+function byDeadline(a: Offer, b: Offer): number {
+  const da = earliestDeadline(a);
+  const db = earliestDeadline(b);
+  if (da === db) return 0;
+  if (da === null) return 1;
+  if (db === null) return -1;
+  return da.localeCompare(db);
+}
+
+export type FacetGroup =
+  | 'claim'
+  | 'holding'
+  | 'assetType'
+  | 'unit'
+  | 'eligibility'
+  | 'provider'
+  | 'mode'
+  | 'access';
+
+/** 计算某个 chip 的命中数：排除该组自身条件，其余条件照常生效。 */
+export function facetCount(
+  items: Offer[],
+  filter: FilterState,
+  group: FacetGroup,
+  value: string,
+  today: string
+): number {
+  const relaxed = { ...filter, [group]: [] } as unknown as FilterState;
+  return applyFilter(items, relaxed, today).filter((offer) => matchesValue(offer, group, value, today))
+    .length;
+}
+
+function matchesValue(offer: Offer, group: FacetGroup, value: string, today: string): boolean {
+  switch (group) {
+    case 'claim':
+      return claimState(offer, today) === value;
+    case 'holding':
+      return holdingState(offer, today) === value;
+    case 'assetType':
+      return offer.assetType === value;
+    case 'unit':
+      return offer.grants.some((g) => g.unit === value);
+    case 'eligibility':
+      return offer.eligibility.includes(value as Eligibility);
+    case 'provider':
+      return offer.provider === value;
+    case 'mode':
+      return offer.acquisition.mode === value;
+    case 'access':
+      return offer.access.channels.includes(value as AccessChannel);
+  }
+}
