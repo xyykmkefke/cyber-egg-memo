@@ -22,6 +22,7 @@
     savedViews
   } from './lib/store';
   import { initSync, refreshPending, syncStatus } from './lib/sync';
+  import { ensurePersistentStorage, maybeAutoSnapshot } from './lib/snapshots';
   import {
     applyFilter,
     defaultFilter,
@@ -76,6 +77,8 @@
     void load();
     void loadViews();
     void initSync();
+    void ensurePersistentStorage();
+    void maybeAutoSnapshot();
 
     const fromHash = decodeFilterHash(location.hash);
     if (fromHash) {

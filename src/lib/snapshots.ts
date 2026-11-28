@@ -1,0 +1,132 @@
+import { db } from './db';
+import { buildBackup, parseBackup } from './transfer';
+import { newId } from './id';
+import { SCHEMA_VERSION } from './types';
+import type { Snapshot } from './types';
+import { load, loadViews } from './store';
+
+export const MAX_SNAPSHOTS = 7;
+
+/** SHA-256（十六进制），浏览器与 Node 均通过 WebCrypto 提供。 */
+export async function sha256(text: string): Promise<string> {
+  const data = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export async function listSnapshots(): Promise<Snapshot[]> {
+  return db.snapshots.orderBy('createdAt').reverse().toArray();
+}
+
+export async function createSnapshot(
+  kind: 'manual' | 'auto' = 'manual',
+  createdAt: string = new Date().toISOString()
+): Promise<Snapshot> {
+  const [offerRows, viewRows] = await Promise.all([
+    db.offers.toArray(),
+    db.views.toArray()
+  ]);
+  const payload = buildBackup(offerRows, viewRows, createdAt);
+  const snapshot: Snapshot = {
+    id: newId(),
+    createdAt,
+    schemaVersion: SCHEMA_VERSION,
+    payload,
+    hash: await sha256(payload),
+    kind
+  };
+
+  await db.snapshots.put(snapshot);
+  await db.meta.put({ key: 'lastSnapshotAt', value: createdAt });
+  await pruneSnapshots();
+  return snapshot;
+}
+
+async function pruneSnapshots(): Promise<void> {
+  const rows = await db.snapshots.orderBy('createdAt').reverse().toArray();
+  const extra = rows.slice(MAX_SNAPSHOTS);
+  if (extra.length > 0) {
+    await db.snapshots.bulkDelete(extra.map((row) => row.id));
+  }
+}
+
+export async function verifySnapshot(snapshot: Snapshot): Promise<boolean> {
+  if (!snapshot.hash) return false;
+  try {
+    return (await sha256(snapshot.payload)) === snapshot.hash;
+  } catch {
+    return false;
+  }
+}
+
+export interface RestoreResult {
+  offers: number;
+  views: number;
+}
+
+/** 恢复前必须通过 SHA-256 校验；损坏的快照直接拒绝，避免覆盖现有数据。 */
+export async function restoreSnapshot(id: string): Promise<RestoreResult> {
+  const snapshot = await db.snapshots.get(id);
+  if (!snapshot) throw new Error('快照不存在');
+  if (!(await verifySnapshot(snapshot))) throw new Error('快照校验失败：内容已被修改，已拒绝恢复');
+
+  const parsed = parseBackup(snapshot.payload);
+  if (parsed.offers.length === 0 && parsed.views.length === 0) {
+    throw new Error('快照内容为空，已拒绝恢复');
+  }
+
+  await db.transaction('rw', db.offers, db.views, async () => {
+    await db.offers.clear();
+    await db.views.clear();
+    for (const offer of parsed.offers) await db.offers.put(offer);
+    for (const view of parsed.views) await db.views.put(view);
+  });
+
+  await load();
+  await loadViews();
+  return { offers: parsed.offers.length, views: parsed.views.length };
+}
+
+/** 启动时如果距上一份快照超过 maxAgeHours，且本地有数据，则自动快照一次。 */
+export async function maybeAutoSnapshot(maxAgeHours = 12): Promise<Snapshot | null> {
+  const row = await db.meta.get('lastSnapshotAt');
+  const lastAt = typeof row?.value === 'string' ? Date.parse(row.value) : 0;
+  if (lastAt && Date.now() - lastAt < maxAgeHours * 3_600_000) return null;
+  const count = await db.offers.count();
+  if (count === 0) return null;
+  return createSnapshot('auto');
+}
+
+/* ------------------------------------------------------------------ */
+/* 持久化存储申请                                                       */
+/* ------------------------------------------------------------------ */
+
+export type PersistStatus = 'granted' | 'denied' | 'unsupported';
+
+export async function ensurePersistentStorage(): Promise<PersistStatus> {
+  if (typeof navigator === 'undefined' || !navigator.storage?.persist) return 'unsupported';
+  try {
+    if (await navigator.storage.persisted?.()) {
+      await db.meta.put({ key: 'storagePersisted', value: true });
+      return 'granted';
+    }
+    const granted = await navigator.storage.persist();
+    await db.meta.put({ key: 'storagePersisted', value: granted });
+    return granted ? 'granted' : 'denied';
+  } catch {
+    return 'denied';
+  }
+}
+
+export async function getPersistStatus(): Promise<PersistStatus> {
+  if (typeof navigator === 'undefined' || !navigator.storage?.persist) return 'unsupported';
+  try {
+    if (await navigator.storage.persisted?.()) return 'granted';
+  } catch {
+    return 'denied';
+  }
+  const row = await db.meta.get('storagePersisted');
+  return row?.value === true ? 'granted' : 'denied';
+}

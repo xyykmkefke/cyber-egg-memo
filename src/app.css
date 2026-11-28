@@ -725,6 +725,47 @@ header.app-header {
   border-color: color-mix(in srgb, var(--ok) 45%, transparent);
 }
 
+.snapshot-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.snapshot-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+  font-size: 12.5px;
+}
+
+.snapshot-list li:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.snap-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.snap-info .hint {
+  margin: 0;
+}
+
+.snapshot-list .btn {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
 @media (max-width: 640px) {
   .batchbar {
     bottom: calc(84px + env(safe-area-inset-bottom));

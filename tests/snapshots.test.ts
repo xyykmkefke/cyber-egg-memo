@@ -1,0 +1,97 @@
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { db } from '../src/lib/db';
+import {
+  createSnapshot,
+  listSnapshots,
+  MAX_SNAPSHOTS,
+  restoreSnapshot,
+  verifySnapshot
+} from '../src/lib/snapshots';
+import { defaultFilter, type SavedView } from '../src/lib/filter';
+import { makeOffer } from './factory';
+
+function makeView(id: string, name: string): SavedView {
+  return {
+    id,
+    name,
+    filter: { ...defaultFilter(), claim: ['open'] },
+    createdAt: '2026-11-29T00:00:00.000Z',
+    updatedAt: '2026-11-29T00:00:00.000Z'
+  };
+}
+
+beforeEach(async () => {
+  await db.offers.clear();
+  await db.views.clear();
+  await db.ops.clear();
+  await db.snapshots.clear();
+  await db.meta.clear();
+});
+
+describe('快照恢复演练', () => {
+  it('演练 1：创建快照带 SHA-256，回读校验通过', async () => {
+    await db.offers.put(makeOffer({ id: 'o1' }));
+    await db.views.put(makeView('v1', '学生'));
+
+    const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+    expect(snapshot.hash).toMatch(/^[a-f0-9]{64}$/);
+    expect(await verifySnapshot(snapshot)).toBe(true);
+
+    const payload = JSON.parse(snapshot.payload) as { offers: unknown[]; views: unknown[] };
+    expect(payload.offers).toHaveLength(1);
+    expect(payload.views).toHaveLength(1);
+  });
+
+  it('演练 2：篡改内容后校验失败，恢复被拒绝', async () => {
+    await db.offers.put(makeOffer({ id: 'o1' }));
+    const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+    await db.snapshots.put({ ...snapshot, payload: snapshot.payload.replace('wiro', 'evil') });
+
+    const tampered = await db.snapshots.get(snapshot.id);
+    expect(tampered).toBeTruthy();
+    expect(await verifySnapshot(tampered!)).toBe(false);
+    await expect(restoreSnapshot(snapshot.id)).rejects.toThrow('校验失败');
+    expect((await db.offers.get('o1'))?.provider).toBe('wiro');
+  });
+
+  it('演练 3：只保留最新 7 份', async () => {
+    for (let day = 10; day <= 18; day++) {
+      await createSnapshot('manual', `2026-11-${String(day).padStart(2, '0')}T00:00:00.000Z`);
+    }
+    const rows = await listSnapshots();
+    expect(rows).toHaveLength(MAX_SNAPSHOTS);
+    expect(rows[0].createdAt).toBe('2026-11-18T00:00:00.000Z');
+    expect(rows[rows.length - 1].createdAt).toBe('2026-11-12T00:00:00.000Z');
+  });
+
+  it('演练 4：恢复后用快照内容替换当前记录与视图', async () => {
+    await db.offers.put(makeOffer({ id: 'o1', title: '快照内' }));
+    await db.views.put(makeView('v1', '快照视图'));
+    const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+
+    await db.offers.put(makeOffer({ id: 'o2', title: '后来新增' }));
+    await db.views.put(makeView('v2', '后来视图'));
+
+    const result = await restoreSnapshot(snapshot.id);
+    expect(result).toEqual({ offers: 1, views: 1 });
+    expect((await db.offers.toArray()).map((offer) => offer.id)).toEqual(['o1']);
+    expect((await db.views.toArray()).map((view) => view.id)).toEqual(['v1']);
+  });
+
+  it('演练 5：清空本地后可从快照完整恢复', async () => {
+    await db.offers.put(makeOffer({ id: 'o1' }));
+    await db.views.put(makeView('v1', '学生'));
+    const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+
+    await db.offers.clear();
+    await db.views.clear();
+    await db.ops.clear();
+
+    const result = await restoreSnapshot(snapshot.id);
+    expect(result.offers).toBe(1);
+    expect(result.views).toBe(1);
+    expect(await db.offers.get('o1')).toBeTruthy();
+    expect(await db.views.get('v1')).toBeTruthy();
+  });
+});

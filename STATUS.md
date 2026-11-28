@@ -14,19 +14,20 @@
 - [x] 列表 / 筛选条 / 编辑表单
 - [x] M1：保存视图、URL 状态、JSON/CSV 导入导出、批量粘贴导入、批量操作
 - [x] M2：GitHub 私有仓 append-only 同步（oplog/设备.jsonl、回读校验、失败重试）
-- [ ] M3：持久化校验与恢复演练
+- [x] M3：持久化校验与恢复演练
 
 ## 版本
 
 - v0.1.0（2026-11-29）：M0 本地台账，v2.2 模型、筛选、Dexie 存储、PWA 壳。
 - v0.2.0（2026-11-29）：保存视图与预设视图；筛选条件编码进 URL hash；JSON/CSV 导出与带 dry-run 的导入；批量粘贴解析、预览、勾选导入；去重（平台+标题+截止日）与跳过/覆盖/新建三种策略；列表多选与批量改状态/加标签/删除。
 - v0.3.0（2026-11-29）：GitHub 私有仓同步。配置 owner/repo/branch/PAT（仅存本机 IndexedDB）；每设备只追加 `oplog/<设备>.jsonl`；推送后回读校验，失败保留待推送；拉取按记录级 last-write-wins（同时间比 clientId）合并；5xx/429 自动重试；同步状态与待推送数展示。
+- v0.4.0（2026-11-29）：本地快照最多 7 份，含记录与视图，SHA-256 校验；恢复前强制校验，损坏拒绝；启动时超过 12 小时自动快照；申请 `navigator.storage.persist()` 并在数据页展示持久化状态；5 个恢复演练（含篡改、轮转、清空后恢复）通过。
 
 ## 验证记录（2026-11-29）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：55 条通过（dates 4 / status 11 / filter 8 / urlstate 5 / paste 10 / transfer 9 / sync 8）
-- `npm run build`：成功；首屏 JS gzip 81.9 KB（预算 150 KB）
+- `npm run test`：60 条通过（dates 4 / status 11 / filter 8 / urlstate 5 / paste 10 / transfer 9 / sync 8 / snapshots 5）
+- `npm run build`：成功；首屏 JS gzip 83.4 KB（预算 150 KB）
 
 ## 已知取舍
 
@@ -36,3 +37,4 @@
 - CSV 仅导出常用字段（不含券码、重置周期），完整备份请用 JSON。
 - 同步令牌仅保存在本机 IndexedDB；同步仓库需自行创建私有仓，应用不会自动建仓。
 - 同步为记录级 last-write-wins，不提供逐字段合并或冲突可视化；删除以墓碑记录同步。
+- 快照仅存本机；恢复会整体替换记录与视图，并保留快照中的原始时间戳（下次同步仍按 LWW 合并）。

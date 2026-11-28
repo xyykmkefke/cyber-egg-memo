@@ -136,6 +136,9 @@ export interface Snapshot {
   createdAt: string;
   schemaVersion: number;
   payload: string;
+  /** payload 的 SHA-256，用于回读校验。 */
+  hash?: string;
+  kind?: 'manual' | 'auto';
 }
 
 export const SCHEMA_VERSION = 1;

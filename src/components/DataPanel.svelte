@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import {
     buildBackup,
     csvToOffers,
@@ -8,8 +9,16 @@
     type ConflictMode
   } from '../lib/transfer';
   import { importOffers } from '../lib/store';
+  import {
+    createSnapshot,
+    getPersistStatus,
+    listSnapshots,
+    restoreSnapshot,
+    verifySnapshot,
+    type PersistStatus
+  } from '../lib/snapshots';
   import type { SavedView } from '../lib/filter';
-  import type { Offer } from '../lib/types';
+  import type { Offer, Snapshot } from '../lib/types';
 
   export let items: Offer[];
   export let views: SavedView[];
@@ -23,8 +32,57 @@
   let fileName = '';
   let error = '';
   let busy = false;
+  let snapshots: Snapshot[] = [];
+  let verified: Record<string, boolean> = {};
+  let persistStatus: PersistStatus = 'unsupported';
+  let snapBusy = false;
 
   $: plan = pending.length > 0 ? planImport(items, pending, mode) : null;
+  $: persistLabel =
+    persistStatus === 'granted' ? '已授予' : persistStatus === 'denied' ? '未授予' : '不支持';
+
+  onMount(() => {
+    void refreshSnapshots();
+    void (async () => (persistStatus = await getPersistStatus()))();
+  });
+
+  async function refreshSnapshots(): Promise<void> {
+    const rows = await listSnapshots();
+    const checks = await Promise.all(
+      rows.map(async (row) => [row.id, await verifySnapshot(row)] as const)
+    );
+    snapshots = rows;
+    verified = Object.fromEntries(checks);
+  }
+
+  async function takeSnapshot(): Promise<void> {
+    snapBusy = true;
+    error = '';
+    try {
+      await createSnapshot('manual');
+      await refreshSnapshots();
+      onDone('已创建本地快照');
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      snapBusy = false;
+    }
+  }
+
+  async function restoreSnap(id: string): Promise<void> {
+    if (!window.confirm('恢复快照会覆盖当前记录与视图，继续？')) return;
+    snapBusy = true;
+    error = '';
+    try {
+      const result = await restoreSnapshot(id);
+      onDone(`已恢复 ${result.offers} 条记录、${result.views} 个视图`);
+      await refreshSnapshots();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      snapBusy = false;
+    }
+  }
 
   const ACTION_LABELS: Record<string, string> = {
     new: '新增',
@@ -106,6 +164,34 @@
       <h2>导入 / 导出</h2>
       <button class="btn ghost" on:click={onClose}>关闭</button>
     </div>
+
+    <details class="section" open>
+      <summary>本地快照（最多 7 份）</summary>
+      <p class="hint">
+        快照存于本机 IndexedDB，含全部记录与视图，并带 SHA-256 校验；恢复前会先校验，损坏则拒绝。持久化存储：{persistLabel}。
+      </p>
+      <div class="button-row">
+        <button class="btn" on:click={() => void takeSnapshot()} disabled={snapBusy}>立即快照</button>
+      </div>
+      {#if snapshots.length === 0}
+        <p class="hint">还没有快照。</p>
+      {:else}
+        <ul class="snapshot-list">
+          {#each snapshots as snap (snap.id)}
+            <li>
+              <div class="snap-info">
+                <span>{snap.createdAt.replace('T', ' ').slice(0, 19)}</span>
+                <span class="badge" class:ok={verified[snap.id]} class:bad={!verified[snap.id]}>
+                  {verified[snap.id] ? '校验通过' : '校验失败'}
+                </span>
+                <span class="hint">{snap.kind === 'auto' ? '自动' : '手动'} · {Math.max(1, Math.round(snap.payload.length / 1024))} KB</span>
+              </div>
+              <button class="btn" on:click={() => void restoreSnap(snap.id)} disabled={snapBusy}>恢复</button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </details>
 
     <details class="section" open>
       <summary>导出</summary>
