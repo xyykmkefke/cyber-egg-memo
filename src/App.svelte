@@ -24,6 +24,7 @@
   } from './lib/store';
   import { initSync, refreshPending, syncStatus } from './lib/sync';
   import { ensurePersistentStorage, maybeAutoSnapshot } from './lib/snapshots';
+  import { runMigrations } from './lib/migrations';
   import {
     applyFilter,
     defaultFilter,
@@ -76,11 +77,18 @@
   onMount(() => {
     const updateToday = () => (today = todayISO());
     updateToday();
-    void load();
-    void loadViews();
+    void (async () => {
+      try {
+        await runMigrations();
+      } catch (error) {
+        notify(error instanceof Error ? error.message : String(error));
+      }
+      await load();
+      await loadViews();
+      void maybeAutoSnapshot();
+    })();
     void initSync();
     void ensurePersistentStorage();
-    void maybeAutoSnapshot();
 
     const fromHash = decodeFilterHash(location.hash);
     if (fromHash) {

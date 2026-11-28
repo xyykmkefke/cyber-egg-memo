@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { makeOffer } from './factory';
+import { applyFilter, defaultFilter } from '../src/lib/filter';
+import { groupByPlatform } from '../src/lib/insights';
+
+const appCss = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
+
+const TODAY = '2026-11-29';
+
+describe('性能门禁', () => {
+  const offers = Array.from({ length: 1000 }, (_, index) =>
+    makeOffer({
+      id: `o${index}`,
+      provider: `provider-${index % 25}`,
+      title: `额度 ${index}`,
+      tags: [`tag-${index % 10}`],
+      eligibility: index % 2 === 0 ? ['student'] : ['general'],
+      grants: [{ unit: 'usd', amount: index, scope: 'total' }],
+      createdAt: `2026-11-${String((index % 28) + 1).padStart(2, '0')}T00:00:00.000Z`
+    })
+  );
+
+  it('1000 条记录筛选 + 排序低于 150ms', () => {
+    const filter = {
+      ...defaultFilter(),
+      claim: ['open' as const],
+      deadline: 'next30' as const,
+      sort: 'urgency' as const
+    };
+    const started = performance.now();
+    const result = applyFilter(offers, filter, TODAY);
+    const cost = performance.now() - started;
+
+    expect(result.length).toBeGreaterThan(500);
+    expect(cost).toBeLessThan(150);
+  });
+
+  it('1000 条记录平台分组低于 100ms', () => {
+    const started = performance.now();
+    const groups = groupByPlatform(offers, TODAY);
+    const cost = performance.now() - started;
+
+    expect(groups).toHaveLength(25);
+    expect(cost).toBeLessThan(100);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* 对比度门禁（WCAG AA 正文 4.5:1）                                     */
+/* ------------------------------------------------------------------ */
+
+function hexToRgb(hex: string): [number, number, number] {
+  const value = hex.replace('#', '');
+  return [
+    parseInt(value.slice(0, 2), 16),
+    parseInt(value.slice(2, 4), 16),
+    parseInt(value.slice(4, 6), 16)
+  ];
+}
+
+function luminance(hex: string): number {
+  const [r, g, b] = hexToRgb(hex).map((channel) => {
+    const c = channel / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string): number {
+  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (high + 0.05) / (low + 0.05);
+}
+
+function readVars(block: string): Record<string, string> {
+  const vars: Record<string, string> = {};
+  for (const match of block.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})/g)) {
+    vars[match[1]] = match[2];
+  }
+  return vars;
+}
+
+describe('对比度门禁', () => {
+  const lightStart = appCss.indexOf('@media (prefers-color-scheme: light)');
+  const themes: Array<[string, Record<string, string>]> = [
+    ['dark', readVars(appCss.slice(0, lightStart))],
+    ['light', readVars(appCss.slice(lightStart))]
+  ];
+
+  for (const [name, theme] of themes) {
+    it(`${name} 主题正文与弱化文字达到 4.5:1`, () => {
+      expect(theme.text).toBeTruthy();
+      expect(theme.muted).toBeTruthy();
+      expect(contrast(theme.text, theme.bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(theme.muted, theme.bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(theme.text, theme.surface)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(theme.muted, theme.surface)).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+});

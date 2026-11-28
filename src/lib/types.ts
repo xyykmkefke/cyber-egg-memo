@@ -141,4 +141,12 @@ export interface Snapshot {
   kind?: 'manual' | 'auto';
 }
 
-export const SCHEMA_VERSION = 1;
+/**
+ * 数据模型版本：v2.2 冻结。
+ * Offer / Grant / Access / OpLog 的字段语义视为稳定；新增字段必须可缺省，
+ * 破坏性变更须提升 SCHEMA_VERSION 并在 migrations.ts 增加迁移步骤。
+ */
+export const MODEL_VERSION = '2.2';
+
+/** 本地存储 schema 版本（migrations.ts 负责逐级升级）。 */
+export const SCHEMA_VERSION = 2;

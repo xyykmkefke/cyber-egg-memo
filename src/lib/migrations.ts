@@ -1,0 +1,51 @@
+import { db } from './db';
+import { SCHEMA_VERSION } from './types';
+
+export interface Migration {
+  from: number;
+  to: number;
+  description: string;
+  run: () => Promise<void>;
+}
+
+/**
+ * 逐级迁移表。v1 → v2 只是冻结 v2.2 模型，没有结构变化；
+ * 后续破坏性变更在此追加，禁止修改已发布的迁移。
+ */
+export const MIGRATIONS: Migration[] = [
+  {
+    from: 1,
+    to: 2,
+    description: '冻结 v2.2 数据模型（Offer/Grant/Access），无结构变更',
+    run: async () => undefined
+  }
+];
+
+export function pendingMigrations(current: number): Migration[] {
+  const pending: Migration[] = [];
+  let version = current;
+  for (const migration of MIGRATIONS) {
+    if (migration.from !== version) continue;
+    pending.push(migration);
+    version = migration.to;
+  }
+  return pending;
+}
+
+/** 读取 meta.schemaVersion 并逐级执行迁移，返回实际执行的步数。 */
+export async function runMigrations(): Promise<number> {
+  const row = await db.meta.get('schemaVersion');
+  const current = typeof row?.value === 'number' ? row.value : 1;
+  if (current >= SCHEMA_VERSION) {
+    if (current > SCHEMA_VERSION) {
+      throw new Error(`本地数据版本 ${current} 高于应用支持的 ${SCHEMA_VERSION}，请升级应用`);
+    }
+    return 0;
+  }
+
+  const steps = pendingMigrations(current);
+  for (const step of steps) await step.run();
+  const version = steps.length > 0 ? steps[steps.length - 1].to : current;
+  await db.meta.put({ key: 'schemaVersion', value: version });
+  return steps.length;
+}
