@@ -23,6 +23,11 @@ async function ensureClientId(): Promise<string> {
   return cachedClientId;
 }
 
+/** 本机设备标识，同时用作 oplog 文件名。 */
+export function getClientId(): Promise<string> {
+  return ensureClientId();
+}
+
 function makeOp(
   clientId: string,
   now: string,
@@ -76,7 +81,7 @@ export async function removeOffer(id: string): Promise<void> {
 
   await db.transaction('rw', db.offers, db.ops, async () => {
     await db.offers.put(record);
-    await db.ops.put(makeOp(clientId, now, 'delete', 'offer', id, { deletedAt: now }));
+    await db.ops.put(makeOp(clientId, now, 'delete', 'offer', id, record));
   });
 
   await load();
@@ -170,7 +175,7 @@ export async function batchRemove(ids: string[]): Promise<void> {
   await db.transaction('rw', db.offers, db.ops, async () => {
     for (const record of records) {
       await db.offers.put(record);
-      await db.ops.put(makeOp(clientId, now, 'delete', 'offer', record.id, { deletedAt: now }));
+      await db.ops.put(makeOp(clientId, now, 'delete', 'offer', record.id, record));
     }
   });
   await load();

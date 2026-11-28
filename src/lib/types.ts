@@ -127,6 +127,8 @@ export interface OpLog {
   entity: 'offer' | 'view';
   recordId: string;
   patch?: unknown;
+  /** 已推送到远端后置为 true；旧数据缺省视为待推送。 */
+  synced?: boolean;
 }
 
 export interface Snapshot {

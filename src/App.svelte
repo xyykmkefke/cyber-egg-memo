@@ -5,6 +5,7 @@
   import ViewBar from './components/ViewBar.svelte';
   import DataPanel from './components/DataPanel.svelte';
   import PasteImport from './components/PasteImport.svelte';
+  import SyncPanel from './components/SyncPanel.svelte';
   import {
     batchAddTags,
     batchClaim,
@@ -20,6 +21,7 @@
     saveView,
     savedViews
   } from './lib/store';
+  import { initSync, refreshPending, syncStatus } from './lib/sync';
   import {
     applyFilter,
     defaultFilter,
@@ -45,6 +47,7 @@
   let showEditor = false;
   let showData = false;
   let showPaste = false;
+  let showSync = false;
   let today = todayISO();
   let ready = false;
   let selected = new Set<string>();
@@ -72,6 +75,7 @@
     updateToday();
     void load();
     void loadViews();
+    void initSync();
 
     const fromHash = decodeFilterHash(location.hash);
     if (fromHash) {
@@ -124,6 +128,7 @@
     toast = message;
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => (toast = ''), 3200);
+    void refreshPending();
   }
 
   function toggle(
@@ -219,6 +224,12 @@
       {#if activeFilters > 0}
         <button class="btn ghost" on:click={() => (filter = defaultFilter())}>清空筛选</button>
       {/if}
+      <button class="btn" on:click={() => (showSync = true)}>
+        同步
+        {#if $syncStatus.pending > 0}
+          <span class="pending-dot">{$syncStatus.pending}</span>
+        {/if}
+      </button>
       <button class="btn" on:click={() => (showPaste = true)}>批量粘贴</button>
       <button class="btn" on:click={() => (showData = true)}>导入/导出</button>
       <button class="btn primary" on:click={openNew}>新增</button>
@@ -379,4 +390,8 @@
     onClose={() => (showPaste = false)}
     onDone={notify}
   />
+{/if}
+
+{#if showSync}
+  <SyncPanel onClose={() => (showSync = false)} />
 {/if}

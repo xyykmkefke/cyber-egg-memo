@@ -685,6 +685,46 @@ header.app-header {
   white-space: nowrap;
 }
 
+.pending-dot {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 5px;
+  margin-left: 5px;
+  border-radius: 999px;
+  background: var(--warn);
+  color: #1a1300;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.sync-status {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 10px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.sync-status strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.sync-status.phase-error {
+  border-color: var(--bad);
+}
+
+.sync-status.phase-ok {
+  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+}
+
 @media (max-width: 640px) {
   .batchbar {
     bottom: calc(84px + env(safe-area-inset-bottom));
