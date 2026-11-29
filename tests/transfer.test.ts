@@ -90,7 +90,7 @@ describe('CSV 导出与解析', () => {
       tags: ['限时', '学生'],
       grants: [{ unit: 'tokens', amount: 1000, scope: 'total', validUntil: '2026-12-31' }]
     });
-    const [back] = csvToOffers(offersToCSV([offer]));
+    const [back] = csvToOffers(offersToCSV([offer])).offers;
     expect(back.provider).toBe('wiro');
     expect(back.title).toBe(offer.title);
     expect(back.notes).toBe('备注');
@@ -107,7 +107,7 @@ describe('CSV 导出与解析', () => {
         { unit: 'credits', amount: 100, scope: 'per_cycle', reset: { cycle: 'monthly', anchor: '1' } }
       ]
     });
-    const [back] = csvToOffers(offersToCSV([offer]));
+    const [back] = csvToOffers(offersToCSV([offer])).offers;
     expect(back.quantity).toEqual({ total: 5, used: 2 });
     expect(back.acquisition.cost).toEqual({ amount: 10, unit: 'cny' });
     expect(back.grants[0].reset).toEqual({ cycle: 'monthly', anchor: '1' });
@@ -146,5 +146,37 @@ describe('JSON 备份', () => {
     const parsed = parseBackup(JSON.stringify([makeOffer()]));
     expect(parsed.offers).toHaveLength(1);
     expect(parsed.views).toEqual([]);
+  });
+});
+
+describe('导入跳过统计', () => {
+  it('JSON 备份里平台为空或非 slug 的记录计入 skipped，不再静默消失', () => {
+    const text = buildBackup(
+      [
+        makeOffer({ id: 'g', provider: 'openai' }),
+        makeOffer({ id: 'b1', provider: '阿里云' }),
+        makeOffer({ id: 'b2', provider: '' })
+      ],
+      []
+    );
+    const parsed = parseBackup(text);
+
+    expect(parsed.offers).toHaveLength(1);
+    expect(parsed.offers[0].provider).toBe('openai');
+    expect(parsed.skipped).toBe(2);
+  });
+
+  it('CSV 导入报告被跳过的数据行，空行不计入', () => {
+    const csv = offersToCSV([
+      makeOffer({ id: 'g', provider: 'openai' }),
+      makeOffer({ id: 'b', provider: 'wiro', title: '中文平台' })
+    ]);
+    const rows = csv.split('\r\n');
+    rows[2] = rows[2].replace(',wiro,', ',阿里云,');
+    const report = csvToOffers(`${rows.join('\r\n')}\r\n\r\n`);
+
+    expect(report.offers).toHaveLength(1);
+    expect(report.offers[0].provider).toBe('openai');
+    expect(report.skipped).toBe(1);
   });
 });

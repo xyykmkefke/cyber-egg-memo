@@ -328,6 +328,17 @@ export interface BackupPayload {
   views: SavedView[];
 }
 
+/** 解析结果：被丢弃的条目数要和成功条目一起报出来，避免导入静默丢数据。 */
+export interface ParseReport {
+  offers: Offer[];
+  /** 解析失败被丢弃的条目数（平台为空或不是英文 slug、缺标题等）。 */
+  skipped: number;
+}
+
+export interface BackupReport extends ParseReport {
+  views: SavedView[];
+}
+
 export function buildBackup(
   offers: Offer[],
   views: SavedView[],
@@ -346,7 +357,7 @@ export function buildBackup(
 export function parseBackup(
   text: string,
   now: string = new Date().toISOString()
-): { offers: Offer[]; views: SavedView[] } {
+): BackupReport {
   const data = JSON.parse(text) as unknown;
   const container =
     data && typeof data === 'object' && !Array.isArray(data)
@@ -360,9 +371,11 @@ export function parseBackup(
       : [];
   const rawViews = Array.isArray(container?.views) ? (container.views as unknown[]) : [];
 
+  const offers = rawOffers.map((item) => coerceOffer(item, now)).filter((o): o is Offer => o !== null);
   return {
-    offers: rawOffers.map((item) => coerceOffer(item, now)).filter((o): o is Offer => o !== null),
-    views: rawViews.map((item) => coerceView(item, now)).filter((v): v is SavedView => v !== null)
+    offers,
+    views: rawViews.map((item) => coerceView(item, now)).filter((v): v is SavedView => v !== null),
+    skipped: rawOffers.length - offers.length
   };
 }
 
@@ -564,9 +577,9 @@ function parseGrantsCell(cell: string): Grant[] {
 export function csvToOffers(
   text: string,
   now: string = new Date().toISOString()
-): Offer[] {
+): ParseReport {
   const grid = parseCSVGrid(text);
-  if (grid.length === 0) return [];
+  if (grid.length === 0) return { offers: [], skipped: 0 };
 
   const header = grid[0].map((value) => value.trim().toLowerCase());
   const hasHeader = header.includes('provider') && header.includes('title');
@@ -579,6 +592,7 @@ export function csvToOffers(
   };
 
   const offers: Offer[] = [];
+  let skipped = 0;
   for (const row of dataRows) {
     if (!row.some((value) => value.trim() !== '')) continue;
     const raw: Record<string, unknown> = {
@@ -614,6 +628,7 @@ export function csvToOffers(
     };
     const offer = coerceOffer(raw, now);
     if (offer) offers.push(offer);
+    else skipped++;
   }
-  return offers;
+  return { offers, skipped };
 }

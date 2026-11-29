@@ -40,6 +40,7 @@
   let pending: Offer[] = [];
   let pendingViews: SavedView[] = [];
   let fileName = '';
+  let skipped = 0;
   let error = '';
   let busy = false;
   let snapshots: Snapshot[] = [];
@@ -245,17 +246,21 @@
     try {
       const text = await file.text();
       if (file.name.toLowerCase().endsWith('.csv')) {
-        pending = csvToOffers(text);
+        const report = csvToOffers(text);
+        pending = report.offers;
         pendingViews = [];
+        skipped = report.skipped;
       } else {
         const parsed = parseBackup(text);
         pending = parsed.offers;
         pendingViews = parsed.views;
+        skipped = parsed.skipped;
       }
       if (pending.length === 0) error = '没有解析到有效记录（平台与标题必填）';
     } catch (e) {
       pending = [];
       pendingViews = [];
+      skipped = 0;
       error = e instanceof Error ? e.message : String(e);
     } finally {
       input.value = '';
@@ -292,6 +297,7 @@
     pending = [];
     pendingViews = [];
     fileName = '';
+    skipped = 0;
     error = '';
   }
 </script>
@@ -423,7 +429,15 @@
       </label>
 
       {#if fileName}
-        <p class="hint">{fileName} · 解析到 {pending.length} 条，视图 {pendingViews.length} 个</p>
+        <p class="hint">
+          {fileName} · 解析到 {pending.length} 条，视图 {pendingViews.length} 个{#if skipped > 0}
+            ，另有 {skipped} 条无法解析已跳过{/if}
+        </p>
+      {/if}
+      {#if skipped > 0}
+        <p class="hint">
+          跳过的 {skipped} 条缺少平台或平台不是英文 slug（如中文平台名）。请把平台改成英文 slug 后重新导入。
+        </p>
       {/if}
 
       <div class="checks">
