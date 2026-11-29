@@ -31,6 +31,8 @@
 - [x] v1.7.2：三笔缺陷修复——快照恢复清掉被恢复视图的删除墓碑并广播跨标签页变更；批量粘贴「2027年1月5日」这类带年份中文日期按所写年份解析；「自动到账」记录按设计文档算作持有（可进持有筛选、可推导用完/过期）
 - [x] v1.7.3：全文搜索补齐 README 承诺的字段（领取/来源链接、接入 baseUrl、申请要求；券码仍不参与搜索）；URL 平台筛选往返不再丢掉非 slug 平台，别名写法归一为 slug（保存视图导入同路径一并修复）
 
+- [ ] 待发版（2026-11-29 23:22 提交，未发布）：待同步计数补上「删除视图」——视图删除后表里没有对应记录，原来只按行的 updatedAt 统计，会显示为已同步；现在把操作日志里晚于上次同步的视图删除墓碑算进去。
+
 ## 版本
 
 - v0.1.0（2026-11-29）：M0 本地台账，v2.2 模型、筛选、Dexie 存储、PWA 壳。
@@ -56,7 +58,7 @@
 ## 验证记录（2026-11-29）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：161 条通过（dates 4 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 14 / sync 17 / store 8 / snapshots 8 / maintenance 2 / insights 9 / migrations 5 / gates 7 / templates 5 / highlight 4 / labels 27 / providers 7）
+- `npm run test`：163 条通过（dates 4 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 14 / sync 19 / store 8 / snapshots 8 / maintenance 2 / insights 9 / migrations 5 / gates 7 / templates 5 / highlight 4 / labels 27 / providers 7）
 - `npm run build`：成功；首屏 JS gzip 约 101.9 KB（预算 150 KB）
 - `npm run build:pages`：成功；首屏 JS gzip 约 101.9 KB（含 Gist 同步）
 - `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.7.3-<时间戳>`

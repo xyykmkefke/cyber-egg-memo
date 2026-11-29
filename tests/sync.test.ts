@@ -10,6 +10,7 @@ import {
   GistError,
   loadSyncConfig,
   mergePayload,
+  pendingBreakdown,
   resolveConflict,
   syncNow,
   type SyncConfig,
@@ -469,5 +470,37 @@ describe('同步错误诊断', () => {
     expect(diagnoseSyncError(new Error('远端数据无法解析，已保留本地数据')).kind).toBe(
       'remote_corrupt'
     );
+  });
+});
+
+describe('待同步计数', () => {
+  it('删除视图计入待同步，不会显示为已同步', async () => {
+    await db.meta.put({ key: 'lastSyncAt', value: '2026-11-29T00:00:00.000Z' });
+    await db.ops.put({
+      opId: 'del-view',
+      clientId: 'c1',
+      ts: '2026-11-29T01:00:00.000Z',
+      type: 'delete',
+      entity: 'view',
+      recordId: 'v9'
+    });
+
+    const breakdown = await pendingBreakdown();
+
+    expect(breakdown.views).toBe(1);
+  });
+
+  it('已推送（早于上次同步）的视图删除不再计入', async () => {
+    await db.meta.put({ key: 'lastSyncAt', value: '2026-11-29T02:00:00.000Z' });
+    await db.ops.put({
+      opId: 'old-del-view',
+      clientId: 'c1',
+      ts: '2026-11-29T01:00:00.000Z',
+      type: 'delete',
+      entity: 'view',
+      recordId: 'v9'
+    });
+
+    expect((await pendingBreakdown()).views).toBe(0);
   });
 });

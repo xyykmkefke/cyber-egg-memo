@@ -183,10 +183,14 @@ export async function pendingBreakdown(): Promise<{ offers: number; views: numbe
   if (!last) {
     return { offers: await db.offers.count(), views: await db.views.count() };
   }
-  return {
-    offers: await db.offers.filter((offer) => offer.updatedAt > last).count(),
-    views: await db.views.filter((view) => view.updatedAt > last).count()
-  };
+  const [offers, changedViews, viewDeletes] = await Promise.all([
+    db.offers.filter((offer) => offer.updatedAt > last).count(),
+    db.views.filter((view) => view.updatedAt > last).count(),
+    db.ops.filter((op) => op.entity === 'view' && op.type === 'delete' && op.ts > last).toArray()
+  ]);
+  // 视图删除后表里已没有对应记录，只能从操作日志的删除墓碑统计，否则会误显示「已同步」。
+  const deletedViews = new Set(viewDeletes.map((op) => op.recordId));
+  return { offers, views: changedViews + deletedViews.size };
 }
 
 export async function pendingCount(): Promise<number> {
