@@ -70,10 +70,16 @@ export async function saveOffer(input: Offer): Promise<Offer> {
   const clientId = await ensureClientId();
   const now = new Date().toISOString();
   const isNew = !input.createdAt;
+  // 只有 status=claimed 才保留领取痕迹；改回未领/无需领取时清掉，避免统计与有效期按已领算。
+  const claimed = input.status === 'claimed';
   const record: Offer = {
     ...input,
     id: input.id || newId(),
     provider: canonicalProvider(input.provider),
+    claimedAt: claimed ? input.claimedAt : undefined,
+    acquisition: claimed
+      ? input.acquisition
+      : { ...input.acquisition, lastClaimedPeriod: undefined },
     createdAt: input.createdAt || now,
     updatedAt: now,
     rev: input.rev + 1,

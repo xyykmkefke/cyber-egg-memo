@@ -11,6 +11,7 @@ import {
   renameView,
   restoreOffers,
   restoreView,
+  saveOffer,
   setDefaultView
 } from '../src/lib/store';
 import { defaultFilter, type SavedView } from '../src/lib/filter';
@@ -161,5 +162,36 @@ describe('视图重命名唯一性', () => {
     await db.views.put(makeView('v1', '学生'));
     await renameView('v1', '学生');
     expect((await db.views.get('v1'))?.name).toBe('学生');
+  });
+});
+
+describe('领取痕迹与状态一致', () => {
+  it('改回未领时清掉 claimedAt 与 lastClaimedPeriod', async () => {
+    const saved = await saveOffer(
+      makeOffer({
+        id: 'u1',
+        status: 'unclaimed',
+        claimedAt: '2026-11-29',
+        acquisition: { mode: 'manual', cadence: 'once', lastClaimedPeriod: 'once' }
+      })
+    );
+
+    expect(saved.claimedAt).toBeUndefined();
+    expect(saved.acquisition.lastClaimedPeriod).toBeUndefined();
+    expect((await db.offers.get('u1'))?.claimedAt).toBeUndefined();
+  });
+
+  it('已领状态保留领取痕迹', async () => {
+    const saved = await saveOffer(
+      makeOffer({
+        id: 'c1',
+        status: 'claimed',
+        claimedAt: '2026-11-29',
+        acquisition: { mode: 'manual', cadence: 'once', lastClaimedPeriod: 'once' }
+      })
+    );
+
+    expect(saved.claimedAt).toBe('2026-11-29');
+    expect(saved.acquisition.lastClaimedPeriod).toBe('once');
   });
 });
