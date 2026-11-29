@@ -193,11 +193,6 @@ export async function pendingBreakdown(): Promise<{ offers: number; views: numbe
   return { offers, views: changedViews + deletedViews.size };
 }
 
-export async function pendingCount(): Promise<number> {
-  const { offers, views } = await pendingBreakdown();
-  return offers + views;
-}
-
 export async function refreshPending(): Promise<number> {
   const breakdown = await pendingBreakdown();
   const pending = breakdown.offers + breakdown.views;

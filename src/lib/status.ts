@@ -12,8 +12,6 @@ export type ClaimState =
 
 export type HoldingState = 'none' | 'held' | 'partial' | 'used_up' | 'expired';
 
-export type AvailabilityState = 'none' | 'upcoming' | 'active' | 'ended';
-
 export const CLAIM_STATES: ClaimState[] = [
   'not_started',
   'open',
@@ -44,14 +42,6 @@ export function claimState(offer: Offer, today: string): ClaimState {
   if (start && today < start) return 'not_started';
   if (end && today > end) return 'closed';
   return 'open';
-}
-
-export function availabilityState(offer: Offer, today: string): AvailabilityState {
-  const window = offer.availability;
-  if (!window?.start && !window?.end) return 'none';
-  if (window.start && today < window.start) return 'upcoming';
-  if (window.end && today > window.end) return 'ended';
-  return 'active';
 }
 
 export function isGrantExpired(grant: Grant, offer: Offer, today: string): boolean {

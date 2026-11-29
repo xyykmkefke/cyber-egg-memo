@@ -25,10 +25,6 @@ export function diffDays(from: string, to: string): number {
   return Math.round((b - a) / 86_400_000);
 }
 
-export function isPast(iso: string, today: string): boolean {
-  return iso < today;
-}
-
 /** daily → 日期；weekly → ISO 周；monthly → 年月；once → once。 */
 export function periodKey(today: string, cadence: Cadence | undefined): string {
   const c = cadence ?? 'once';

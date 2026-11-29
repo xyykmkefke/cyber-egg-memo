@@ -9,6 +9,7 @@ import {
   verifySnapshot
 } from '../src/lib/snapshots';
 import { defaultFilter, type SavedView } from '../src/lib/filter';
+import { importOffers } from '../src/lib/store';
 import { makeOffer } from './factory';
 
 function makeView(id: string, name: string): SavedView {
@@ -155,5 +156,25 @@ describe('恢复快照的跨标签页通知', () => {
     } finally {
       bus.close();
     }
+  });
+});
+
+describe('导入后撤销', () => {
+  it('恢复导入前快照得到完全一致的记录集，墓碑也保留', async () => {
+    await db.offers.put(makeOffer({ id: 'o1', title: '原有记录' }));
+    await db.offers.put(
+      makeOffer({ id: 'dead', title: '已删除记录', deletedAt: '2026-11-01T00:00:00.000Z' })
+    );
+    const snapshot = await createSnapshot('manual');
+
+    await importOffers([makeOffer({ id: 'n1', title: '导入记录' })], 'skip');
+    expect((await db.offers.toArray()).map((row) => row.id).sort()).toEqual(['dead', 'n1', 'o1']);
+
+    await restoreSnapshot(snapshot.id, { allowEmpty: true });
+
+    const rows = await db.offers.toArray();
+    expect(rows.map((row) => row.id).sort()).toEqual(['dead', 'o1']);
+    expect(rows.find((row) => row.id === 'dead')?.deletedAt).toBe('2026-11-01T00:00:00.000Z');
+    expect(rows.find((row) => row.id === 'o1')?.title).toBe('原有记录');
   });
 });
