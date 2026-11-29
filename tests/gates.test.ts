@@ -116,3 +116,41 @@ describe('对比度门禁', () => {
     });
   }
 });
+
+describe('搜索性能门禁', () => {
+  const offers = Array.from({ length: 1000 }, (_, index) =>
+    makeOffer({
+      id: `s${index}`,
+      provider: `provider-${index % 25}`,
+      title: `额度 ${index}`,
+      tags: [`tag-${index % 10}`],
+      notes: index % 7 === 0 ? '学生认证后可领，附赠教育邮箱权益' : '',
+      claimUrl: `https://provider-${index % 25}.example.com/claim/${index}`,
+      acquisition: {
+        mode: 'apply',
+        cadence: 'once',
+        requirements: index % 3 === 0 ? ['学生证', '教育邮箱'] : []
+      }
+    })
+  );
+
+  it('1000 条记录带关键词（含链接/申请要求字段）筛选低于 150ms', () => {
+    const filter = { ...defaultFilter(), q: '学生证' };
+    const started = performance.now();
+    const result = applyFilter(offers, filter, TODAY);
+    const cost = performance.now() - started;
+
+    expect(result.length).toBeGreaterThan(200);
+    expect(cost).toBeLessThan(150);
+  });
+
+  it('1000 条记录按链接域名搜索低于 150ms', () => {
+    const filter = { ...defaultFilter(), q: 'provider-7.example.com' };
+    const started = performance.now();
+    const result = applyFilter(offers, filter, TODAY);
+    const cost = performance.now() - started;
+
+    expect(result.length).toBe(40);
+    expect(cost).toBeLessThan(150);
+  });
+});
