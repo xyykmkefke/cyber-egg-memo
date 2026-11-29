@@ -58,6 +58,9 @@
   let toast = '';
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
+  /** Pages 本地版构建通过 VITE_SYNC=off 关闭跨设备同步入口。 */
+  const SYNC_ENABLED = import.meta.env.VITE_SYNC !== 'off';
+
   const deadlineOptions: { value: DeadlineFilter; text: string }[] = [
     { value: 'any', text: '任何时限' },
     { value: 'overdue', text: '已过期' },
@@ -87,7 +90,7 @@
       await loadViews();
       void maybeAutoSnapshot();
     })();
-    void initSync();
+    if (SYNC_ENABLED) void initSync();
     void ensurePersistentStorage();
 
     const fromHash = decodeFilterHash(location.hash);
@@ -141,7 +144,7 @@
     toast = message;
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => (toast = ''), 3200);
-    void refreshPending();
+    if (SYNC_ENABLED) void refreshPending();
   }
 
   function toggle(
@@ -247,12 +250,14 @@
         <button class="btn ghost" on:click={() => (filter = defaultFilter())}>清空筛选</button>
       {/if}
       <button class="btn" on:click={() => (showInsights = true)}>统计</button>
-      <button class="btn" on:click={() => (showSync = true)}>
-        同步
-        {#if $syncStatus.pending > 0}
-          <span class="pending-dot">{$syncStatus.pending}</span>
-        {/if}
-      </button>
+      {#if SYNC_ENABLED}
+        <button class="btn" on:click={() => (showSync = true)}>
+          同步
+          {#if $syncStatus.pending > 0}
+            <span class="pending-dot">{$syncStatus.pending}</span>
+          {/if}
+        </button>
+      {/if}
       <button class="btn" on:click={() => (showPaste = true)}>批量粘贴</button>
       <button class="btn" on:click={() => (showData = true)}>导入/导出</button>
       <button class="btn primary" on:click={openNew}>新增</button>
@@ -415,7 +420,7 @@
   />
 {/if}
 
-{#if showSync}
+{#if SYNC_ENABLED && showSync}
   <SyncPanel onClose={() => (showSync = false)} />
 {/if}
 

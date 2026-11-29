@@ -10,7 +10,7 @@
 
 ## 状态
 
-已完成（v1.0.0，2026-11-29）。详见 [STATUS.md](./STATUS.md)。
+已完成（v1.1.0，2026-11-29）。详见 [STATUS.md](./STATUS.md)。当前提供两个构建：开发/完整版（含跨设备同步）与 GitHub Pages 本地版（关闭同步入口）。
 
 ## 功能
 
@@ -69,8 +69,18 @@ npm run dev        # 开发预览
 npm run test       # 单元测试
 npm run check      # svelte-check 类型检查
 npm run build      # 产物输出到 dist/
+npm run build:pages# 本地版产物（隐藏跨设备同步，供 GitHub Pages）
 npm run verify     # check + test + build（提交前必跑）
 ```
+
+### 本地版（无跨设备同步）
+
+`npm run build:pages` 读取 `.env.pages` 中的 `VITE_SYNC=off`：隐藏「同步」入口、启动时不自动同步，数据只保存在本机浏览器 IndexedDB。页面本身仍可离线使用。
+
+- GitHub Pages 工作流：`.github/workflows/pages.yml`（push main 后自动 build + 部署）。
+- 仓库只托管静态文件；个人记录不会进入仓库。
+- 数据按 origin 隔离：`localhost` 与 Pages 域名是两套数据，切换前先导出 JSON。
+- Service Worker 壳缓存版本写在 `public/sw.js`（`cyber-egg-shell-v2`），每次发版递增。
 
 ## 门禁
 
