@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../src/lib/db';
 import {
+  batchSetStatus,
   batchSetVerified,
   clearAllData,
   getBackupStatus,
@@ -193,5 +194,25 @@ describe('领取痕迹与状态一致', () => {
 
     expect(saved.claimedAt).toBe('2026-11-29');
     expect(saved.acquisition.lastClaimedPeriod).toBe('once');
+  });
+});
+
+describe('批量状态与领取痕迹', () => {
+  it('批量标记失效时清掉领取痕迹，与 saveOffer 口径一致', async () => {
+    await db.offers.put(
+      makeOffer({
+        id: 'b1',
+        status: 'claimed',
+        claimedAt: '2026-11-29',
+        acquisition: { mode: 'manual', cadence: 'once', lastClaimedPeriod: 'once' }
+      })
+    );
+
+    await batchSetStatus(['b1'], 'invalid');
+
+    const row = await db.offers.get('b1');
+    expect(row?.status).toBe('invalid');
+    expect(row?.claimedAt).toBeUndefined();
+    expect(row?.acquisition.lastClaimedPeriod).toBeUndefined();
   });
 });

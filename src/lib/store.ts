@@ -174,7 +174,16 @@ export async function batchClaim(ids: string[]): Promise<void> {
 }
 
 export async function batchSetStatus(ids: string[], status: OfferStatus): Promise<void> {
-  await updateMany(ids, () => ({ status }));
+  // 与 saveOffer 口径一致：只有 claimed 才保留领取痕迹。
+  await updateMany(ids, (offer) =>
+    status === 'claimed'
+      ? { status }
+      : {
+          status,
+          claimedAt: undefined,
+          acquisition: { ...offer.acquisition, lastClaimedPeriod: undefined }
+        }
+  );
 }
 
 export async function batchAddTags(ids: string[], tags: string[]): Promise<void> {
