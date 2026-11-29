@@ -9,6 +9,7 @@
     type OfferTemplate
   } from '../lib/templates';
   import { canonicalProvider } from '../lib/providers';
+import { windowIssue } from '../lib/dates';
   import {
     ACCESS_CHANNELS,
     ACQUISITION_LABELS,
@@ -188,6 +189,13 @@
     draft.availability = availability;
     if (draft.acquisition.mode === 'recharge') draft.acquisition.cost = cost;
     if (draft.acquisition.mode === 'none') draft.status = 'available';
+    const windowError =
+      windowIssue(claimWindow?.start, claimWindow?.end) ??
+      windowIssue(availability?.start, availability?.end);
+    if (windowError) {
+      error = windowError;
+      return;
+    }
 
     saving = true;
     try {

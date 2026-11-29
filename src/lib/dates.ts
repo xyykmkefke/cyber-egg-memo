@@ -47,6 +47,12 @@ export function monthISO(value: string): string {
   }).format(date);
 }
 
+/** 起止日期倒挂时返回提示；缺一端或顺序正常返回 null。 */
+export function windowIssue(start?: string, end?: string): string | null {
+  if (!start || !end) return null;
+  return start > end ? '领取/可用截止不能早于开始日期' : null;
+}
+
 export function addDays(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);

@@ -4,6 +4,7 @@ import {
   diffDays,
   monthISO,
   msUntilNextDay,
+  windowIssue,
   periodKey,
   todayISO
 } from '../src/lib/dates';
@@ -67,5 +68,14 @@ describe('零点边界', () => {
   it('正好零点时返回整天的毫秒数', () => {
     // 2026-11-30T16:00:00Z = 上海 12-01 00:00:00
     expect(msUntilNextDay(new Date('2026-11-30T16:00:00.000Z'))).toBe(86_400_000);
+  });
+});
+
+describe('时间窗口校验', () => {
+  it('起止倒挂时给出提示，缺一端或顺序正确时不报错', () => {
+    expect(windowIssue('2026-12-31', '2026-12-01')).toBe('领取/可用截止不能早于开始日期');
+    expect(windowIssue('2026-12-01', '2026-12-31')).toBeNull();
+    expect(windowIssue('2026-12-01', undefined)).toBeNull();
+    expect(windowIssue(undefined, undefined)).toBeNull();
   });
 });
