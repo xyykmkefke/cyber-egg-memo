@@ -927,11 +927,24 @@ header.app-header {
     /* 手机端整体下移：避开刘海/状态栏，并留出一点呼吸空间 */
     padding-top: calc(32px + env(safe-area-inset-top));
   }
+  header.app-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .app-title {
+    flex-wrap: wrap;
+  }
+  .header-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .toolbar select {
+    flex: 1 1 100px;
+    min-width: 0;
+  }
   .batchbar {
     bottom: calc(84px + env(safe-area-inset-bottom));
     max-width: calc(100vw - 24px);
-  }
-  .header-actions {
-    justify-content: flex-start;
   }
 }

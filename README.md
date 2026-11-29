@@ -12,7 +12,7 @@
 
 ## 状态
 
-已完成（v1.3.1，2026-11-29）。详见 [STATUS.md](./STATUS.md)。线上为 GitHub Pages 构建，支持 Gist 同步。
+已完成（v1.3.2，2026-11-29）。详见 [STATUS.md](./STATUS.md)。线上为 GitHub Pages 构建，支持 Gist 同步。
 
 ## 功能
 
@@ -89,7 +89,7 @@ npm run verify     # check + test + build（提交前必跑）
 - GitHub Pages 工作流：`.github/workflows/pages.yml`（push main 后自动 build + 部署）。
 - 仓库只托管静态文件；个人记录不会进入仓库。
 - 数据按 origin 隔离：`localhost` 与 Pages 域名是两套数据，切换前先导出 JSON 或同步。
-- Service Worker 壳缓存版本写在 `public/sw.js`（`cyber-egg-shell-v5`），每次发版递增。
+- Service Worker 壳缓存版本写在 `public/sw.js`（`cyber-egg-shell-v6`），每次发版递增。
 
 ## 门禁
 
@@ -112,4 +112,4 @@ npm run verify     # check + test + build（提交前必跑）
 ## 日期
 
 - 创建：2026-11-29
-- 最后更新：2026-11-29（v1.3.1）
+- 最后更新：2026-11-29（v1.3.2）

@@ -1,5 +1,5 @@
 // 应用壳缓存。发版时递增版本号，激活阶段会清掉旧壳缓存。
-const SHELL_CACHE = 'cyber-egg-shell-v5';
+const SHELL_CACHE = 'cyber-egg-shell-v6';
 const SHELL = ['./', './manifest.webmanifest', './icon.svg', './icons/icon-180.png'];
 
 const offline = () => new Response('', { status: 504, statusText: 'Offline' });
