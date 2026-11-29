@@ -321,6 +321,9 @@ export async function renameView(id: string, name: string): Promise<void> {
   if (!current) return;
   const trimmed = name.trim().slice(0, 40);
   if (!trimmed) return;
+  // 视图名是「保存当前视图」的覆盖键，重名会让之后的保存落到别人的视图上。
+  const sameName = await db.views.where('name').equals(trimmed).first();
+  if (sameName && sameName.id !== id) throw new Error('已有同名视图');
   const clientId = await ensureClientId();
   const now = new Date().toISOString();
   const view: SavedView = { ...current, name: trimmed, updatedAt: now };

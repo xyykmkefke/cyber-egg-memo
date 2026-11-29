@@ -33,6 +33,8 @@
 
 - [x] v1.7.4：待同步计数补上「删除视图」（原来删掉视图后仍显示已同步）；另含两项内部改进：搜索性能门禁、浮层开关清单合并为单一来源
 
+- [ ] 待发版（2026-11-30 00:20 提交，未发布）：视图重命名查重——重命名成已有视图名会留下两个同名视图，之后「保存当前视图」只命中第一个、可能覆盖别人的视图；现在重命名直接拒绝并提示「已有同名视图」。
+
 ## 版本
 
 - v0.1.0（2026-11-29）：M0 本地台账，v2.2 模型、筛选、Dexie 存储、PWA 壳。
@@ -60,7 +62,7 @@
 ## 验证记录（2026-11-29）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：163 条通过（dates 4 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 14 / sync 19 / store 8 / snapshots 8 / maintenance 2 / insights 9 / migrations 5 / gates 7 / templates 5 / highlight 4 / labels 27 / providers 7）
+- `npm run test`：165 条通过（dates 4 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 14 / sync 19 / store 10 / snapshots 8 / maintenance 2 / insights 9 / migrations 5 / gates 7 / templates 5 / highlight 4 / labels 27 / providers 7）
 - `npm run build`：成功；首屏 JS gzip 约 101.9 KB（预算 150 KB）
 - `npm run build:pages`：成功；首屏 JS gzip 约 101.9 KB（含 Gist 同步）
 - `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.7.4-<时间戳>`

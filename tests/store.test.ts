@@ -16,10 +16,10 @@ import {
 import { defaultFilter, type SavedView } from '../src/lib/filter';
 import { makeOffer } from './factory';
 
-function makeView(id: string): SavedView {
+function makeView(id: string, name = '学生'): SavedView {
   return {
     id,
-    name: '学生',
+    name,
     filter: { ...defaultFilter(), claim: ['open'] },
     createdAt: '2026-11-01T00:00:00.000Z',
     updatedAt: '2026-11-01T00:00:00.000Z'
@@ -143,5 +143,23 @@ describe('平台别名归一', () => {
     expect((await db.offers.get('b'))?.provider).toBe('阿里云');
     expect((await db.offers.get('c'))?.provider).toBe('openai');
     expect((await db.offers.get('d'))?.provider).toBe('claude');
+  });
+});
+
+describe('视图重命名唯一性', () => {
+  it('重命名成已有视图名时拒绝，保持名字唯一', async () => {
+    await db.views.put(makeView('v1', '学生'));
+    await db.views.put(makeView('v2', '备用'));
+
+    await expect(renameView('v2', '学生')).rejects.toThrow('已有同名视图');
+
+    expect((await db.views.get('v2'))?.name).toBe('备用');
+    expect((await db.views.get('v1'))?.name).toBe('学生');
+  });
+
+  it('改成自己的名字仍然允许', async () => {
+    await db.views.put(makeView('v1', '学生'));
+    await renameView('v1', '学生');
+    expect((await db.views.get('v1'))?.name).toBe('学生');
   });
 });
