@@ -2,3 +2,5 @@ node_modules/
 dist/
 *.local
 .DS_Store
+# 临时脚本、探针与本地构建日志（不提交）
+.loop/
