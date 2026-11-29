@@ -10,6 +10,7 @@
   export let onEdit: (offer: Offer) => void;
   export let onDelete: (offer: Offer) => void;
   export let onClaim: (offer: Offer) => void;
+  export let onDuplicate: (offer: Offer) => void;
   export let selectable = false;
   export let selected = false;
   export let onSelect: (offer: Offer) => void = () => {};
@@ -127,6 +128,7 @@
         on:click|stopPropagation={() => onClaim(offer)}
       >标记已领</button>
     {/if}
+    <button class="btn" on:click|stopPropagation={() => onDuplicate(offer)}>复制</button>
     <button class="btn danger" on:click|stopPropagation={() => onDelete(offer)}>删除</button>
   </div>
 </div>

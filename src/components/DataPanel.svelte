@@ -21,10 +21,12 @@
     type PersistStatus
   } from '../lib/snapshots';
   import { compactOps, getStorageStats, type StorageStats } from '../lib/maintenance';
+  import { deleteTemplate, listTemplates, type OfferTemplate } from '../lib/templates';
   import type { SavedView } from '../lib/filter';
   import type { Offer, Snapshot } from '../lib/types';
 
   export let items: Offer[];
+  export let filteredItems: Offer[] = [];
   export let views: SavedView[];
   export let today: string;
   export let onClose: () => void;
@@ -48,6 +50,7 @@
   let lastExportAt = '';
   let stats: StorageStats | null = null;
   let statsBusy = false;
+  let templates: OfferTemplate[] = [];
 
   $: plan = pending.length > 0 ? planImport(items, pending, mode) : null;
   $: persistLabel =
@@ -57,8 +60,18 @@
     void refreshSnapshots();
     void refreshBackup();
     void refreshStats();
+    void refreshTemplates();
     void (async () => (persistStatus = await getPersistStatus()))();
   });
+
+  async function refreshTemplates(): Promise<void> {
+    templates = await listTemplates();
+  }
+
+  async function removeTemplate(id: string): Promise<void> {
+    await deleteTemplate(id);
+    await refreshTemplates();
+  }
 
   async function refreshStats(): Promise<void> {
     stats = await getStorageStats();
@@ -186,6 +199,23 @@
     anchor.download = name;
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  /** 当前筛选导出只含记录，不标记「已备份」，避免掩盖未备份的改动。 */
+  function exportFilteredJSON(): void {
+    download(
+      `cyber-egg-filtered-${today}.json`,
+      buildBackup(filteredItems, []),
+      'application/json'
+    );
+  }
+
+  function exportFilteredCSV(): void {
+    download(
+      `cyber-egg-filtered-${today}.csv`,
+      offersToCSV(filteredItems),
+      'text/csv;charset=utf-8'
+    );
   }
 
   async function exportJSON(): Promise<void> {
@@ -332,16 +362,53 @@
       </div>
     </details>
 
+    <details class="section">
+      <summary>记录模板（{templates.length}）</summary>
+      <p class="hint">
+        模板只存本机、不参与同步；在「新增记录」顶部选择模板即可带出平台、额度、标签等字段。
+      </p>
+      {#if templates.length === 0}
+        <p class="hint">还没有模板。编辑或新增记录时可点「存为模板」。</p>
+      {:else}
+        <ul class="snapshot-list">
+          {#each templates as template (template.id)}
+            <li>
+              <div class="snap-info">
+                <span>{template.name}</span>
+                <span class="hint">{template.offer.provider} · {template.offer.title}</span>
+              </div>
+              <button class="btn danger" on:click={() => void removeTemplate(template.id)}>删除</button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </details>
+
     <details class="section" open>
       <summary>导出</summary>
       <p class="hint">JSON 含记录与保存视图，可用于完整备份；CSV 带 BOM，可直接用 Excel 打开（不含券码）。</p>
       <p class="hint">
-        {#if lastExportAt}上次导出：{lastExportAt.replace('T', ' ').slice(0, 19)}{:else}还没有导出过{/if}
+        当前筛选 {filteredItems.length} 条 · 全部 {items.length} 条
+        {#if lastExportAt}· 上次完整导出：{lastExportAt.replace('T', ' ').slice(0, 19)}{:else}· 还没有完整导出过{/if}
         · 待备份改动 {backupPending} 次
       </p>
+      {#if filteredItems.length !== items.length}
+        <div class="button-row">
+          <button
+            class="btn"
+            on:click={exportFilteredJSON}
+            disabled={filteredItems.length === 0}
+          >导出当前筛选 JSON（{filteredItems.length} 条）</button>
+          <button
+            class="btn"
+            on:click={exportFilteredCSV}
+            disabled={filteredItems.length === 0}
+          >导出当前筛选 CSV</button>
+        </div>
+      {/if}
       <div class="button-row">
-        <button class="btn" on:click={() => void exportJSON()}>导出 JSON（{items.length} 条）</button>
-        <button class="btn" on:click={() => void exportCSV()}>导出 CSV</button>
+        <button class="btn" on:click={() => void exportJSON()}>导出全部 JSON（{items.length} 条）</button>
+        <button class="btn" on:click={() => void exportCSV()}>导出全部 CSV</button>
         <button class="btn" on:click={() => void exportMarkdown()}>导出 Markdown</button>
       </div>
     </details>

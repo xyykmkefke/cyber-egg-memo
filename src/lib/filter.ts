@@ -145,72 +145,71 @@ const CLAIM_RANK: Record<ClaimState, number> = {
   invalid: 6
 };
 
+function matches(offer: Offer, filter: FilterState, today: string, q: string): boolean {
+  if (q) {
+    const haystack = [
+      offer.provider,
+      offer.providerLabel ?? '',
+      offer.title,
+      offer.tags.join(' '),
+      offer.notes ?? ''
+    ]
+      .join(' ')
+      .toLowerCase();
+    if (!haystack.includes(q)) return false;
+  }
+
+  if (filter.claim.length > 0 && !filter.claim.includes(claimState(offer, today))) return false;
+  if (filter.holding.length > 0 && !filter.holding.includes(holdingState(offer, today))) return false;
+  if (filter.assetType.length > 0 && !filter.assetType.includes(offer.assetType)) return false;
+  if (filter.mode.length > 0 && !filter.mode.includes(offer.acquisition.mode)) return false;
+
+  if (filter.unit.length > 0 && !offer.grants.some((g) => filter.unit.includes(g.unit))) return false;
+
+  if (filter.eligibility.length > 0 && !offer.eligibility.some((e) => filter.eligibility.includes(e))) {
+    return false;
+  }
+
+  if (filter.provider.length > 0 && !filter.provider.includes(offer.provider)) return false;
+  if (
+    filter.access.length > 0 &&
+    !offer.access.channels.some((c) => filter.access.includes(c))
+  ) {
+    return false;
+  }
+
+  if (filter.priority.length > 0 && !filter.priority.includes(offer.priority)) return false;
+
+  if (filter.review === 'due') {
+    const due =
+      offer.status !== 'invalid' && (!offer.verifiedAt || diffDays(offer.verifiedAt, today) > 30);
+    if (!due) return false;
+  }
+
+  if (filter.tags.length > 0) {
+    const hit =
+      filter.tagsMode === 'all'
+        ? filter.tags.every((t) => offer.tags.includes(t))
+        : filter.tags.some((t) => offer.tags.includes(t));
+    if (!hit) return false;
+  }
+
+  if (filter.deadline !== 'any') {
+    const deadline = earliestDeadline(offer);
+    if (filter.deadline === 'none') return deadline === null;
+    if (!deadline) return false;
+    if (filter.deadline === 'overdue') return deadline < today;
+    if (filter.deadline === 'today') return deadline === today;
+    if (filter.deadline === 'next7') return deadline >= today && deadline <= addDays(today, 7);
+    if (filter.deadline === 'next30') return deadline >= today && deadline <= addDays(today, 30);
+  }
+
+  return true;
+}
+
 export function applyFilter(items: Offer[], filter: FilterState, today: string): Offer[] {
   const q = filter.q.trim().toLowerCase();
-
-  const result = items.filter((offer) => {
-    if (q) {
-      const haystack = [
-        offer.provider,
-        offer.providerLabel ?? '',
-        offer.title,
-        offer.tags.join(' '),
-        offer.notes ?? ''
-      ]
-        .join(' ')
-        .toLowerCase();
-      if (!haystack.includes(q)) return false;
-    }
-
-    if (filter.claim.length > 0 && !filter.claim.includes(claimState(offer, today))) return false;
-    if (filter.holding.length > 0 && !filter.holding.includes(holdingState(offer, today))) return false;
-    if (filter.assetType.length > 0 && !filter.assetType.includes(offer.assetType)) return false;
-    if (filter.mode.length > 0 && !filter.mode.includes(offer.acquisition.mode)) return false;
-
-    if (filter.unit.length > 0 && !offer.grants.some((g) => filter.unit.includes(g.unit))) return false;
-
-    if (filter.eligibility.length > 0 && !offer.eligibility.some((e) => filter.eligibility.includes(e))) {
-      return false;
-    }
-
-    if (filter.provider.length > 0 && !filter.provider.includes(offer.provider)) return false;
-    if (
-      filter.access.length > 0 &&
-      !offer.access.channels.some((c) => filter.access.includes(c))
-    ) {
-      return false;
-    }
-
-    if (filter.priority.length > 0 && !filter.priority.includes(offer.priority)) return false;
-
-    if (filter.review === 'due') {
-      const due =
-        offer.status !== 'invalid' &&
-        (!offer.verifiedAt || diffDays(offer.verifiedAt, today) > 30);
-      if (!due) return false;
-    }
-
-    if (filter.tags.length > 0) {
-      const hit =
-        filter.tagsMode === 'all'
-          ? filter.tags.every((t) => offer.tags.includes(t))
-          : filter.tags.some((t) => offer.tags.includes(t));
-      if (!hit) return false;
-    }
-
-    if (filter.deadline !== 'any') {
-      const deadline = earliestDeadline(offer);
-      if (filter.deadline === 'none') return deadline === null;
-      if (!deadline) return false;
-      if (filter.deadline === 'overdue') return deadline < today;
-      if (filter.deadline === 'today') return deadline === today;
-      if (filter.deadline === 'next7') return deadline >= today && deadline <= addDays(today, 7);
-      if (filter.deadline === 'next30') return deadline >= today && deadline <= addDays(today, 30);
-    }
-
-    return true;
-  });
-
+  const result = items.filter((offer) => matches(offer, filter, today, q));
   return result.sort((a, b) => compare(a, b, filter.sort, today));
 }
 
@@ -261,8 +260,12 @@ export function facetCount(
   today: string
 ): number {
   const relaxed = { ...filter, [group]: [] } as unknown as FilterState;
-  return applyFilter(items, relaxed, today).filter((offer) => matchesValue(offer, group, value, today))
-    .length;
+  const q = relaxed.q.trim().toLowerCase();
+  let count = 0;
+  for (const offer of items) {
+    if (matches(offer, relaxed, today, q) && matchesValue(offer, group, value, today)) count++;
+  }
+  return count;
 }
 
 function matchesValue(offer: Offer, group: FacetGroup, value: string, today: string): boolean {

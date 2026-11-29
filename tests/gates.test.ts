@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { makeOffer } from './factory';
-import { applyFilter, defaultFilter } from '../src/lib/filter';
+import { applyFilter, defaultFilter, facetCount } from '../src/lib/filter';
 import { groupByPlatform } from '../src/lib/insights';
+import { ACCESS_CHANNELS, ASSET_TYPES } from '../src/lib/labels';
+import { CLAIM_STATES, HOLDING_STATES } from '../src/lib/status';
 
 const appCss = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
 
@@ -34,6 +36,22 @@ describe('性能门禁', () => {
 
     expect(result.length).toBeGreaterThan(500);
     expect(cost).toBeLessThan(150);
+  });
+
+  it('1000 条记录全部筛选分组计数低于 100ms', () => {
+    const filter = { ...defaultFilter(), claim: ['open' as const], deadline: 'next30' as const };
+    const started = performance.now();
+    const counts = [
+      ...CLAIM_STATES.map((value) => facetCount(offers, filter, 'claim', value, TODAY)),
+      ...HOLDING_STATES.map((value) => facetCount(offers, filter, 'holding', value, TODAY)),
+      ...ASSET_TYPES.map((value) => facetCount(offers, filter, 'assetType', value, TODAY)),
+      ...ACCESS_CHANNELS.map((value) => facetCount(offers, filter, 'access', value, TODAY))
+    ];
+    const cost = performance.now() - started;
+
+    expect(counts.length).toBeGreaterThan(20);
+    expect(counts.some((count) => count > 0)).toBe(true);
+    expect(cost).toBeLessThan(100);
   });
 
   it('1000 条记录平台分组低于 100ms', () => {

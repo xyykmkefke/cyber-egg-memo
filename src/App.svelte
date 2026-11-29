@@ -29,6 +29,7 @@
     renameView,
     restoreOffers,
     restoreView,
+    saveOffer,
     saveView,
     savedViews,
     setDefaultView
@@ -56,7 +57,11 @@
   } from './lib/labels';
   import { CLAIM_STATES, HOLDING_STATES } from './lib/status';
   import { decodeFilterHash, encodeFilterHash } from './lib/urlstate';
+  import { freshOfferFrom } from './lib/templates';
   import type { Offer } from './lib/types';
+
+  /** 首屏与筛选后分批渲染，避免上千条记录一次性重建 DOM。 */
+  const PAGE_SIZE = 60;
 
   let filter: FilterState = defaultFilter();
   let editing: Offer | null = null;
@@ -79,6 +84,7 @@
   let toast = '';
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let undoAction: { label: string; run: () => Promise<void> } | null = null;
+  let renderCount = PAGE_SIZE;
 
   /** Pages 本地版构建通过 VITE_SYNC=off 关闭跨设备同步入口。 */
   const SYNC_ENABLED = import.meta.env.VITE_SYNC !== 'off';
@@ -258,6 +264,7 @@
   });
 
   $: filtered = applyFilter($offers, filter, today);
+  $: visibleOffers = filtered.slice(0, renderCount);
   $: providers = Array.from(new Set($offers.map((o) => o.provider).filter(Boolean))).sort();
   $: activeFilters =
     filter.claim.length +
@@ -286,6 +293,7 @@
     const signature = JSON.stringify(filter);
     if (uiState.filterSignature !== signature) {
       uiState.filterSignature = signature;
+      renderCount = PAGE_SIZE;
       if (selected.size > 0) selected = new Set();
     }
   }
@@ -337,6 +345,23 @@
     selected = next;
   }
 
+  function loadMore(): void {
+    renderCount = Math.min(renderCount + PAGE_SIZE, filtered.length);
+  }
+
+  /** 列表底部哨兵进入视野时继续分批渲染。 */
+  function autoLoadMore(node: HTMLElement) {
+    if (typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) loadMore();
+      },
+      { rootMargin: '600px 0px' }
+    );
+    observer.observe(node);
+    return { destroy: () => observer.disconnect() };
+  }
+
   function openNew(): void {
     editing = makeEmpty();
     showEditor = true;
@@ -380,6 +405,16 @@
       label: '撤销',
       run: async () => {
         await restoreOffers([snapshot]);
+      }
+    });
+  }
+
+  async function duplicate(offer: Offer): Promise<void> {
+    const copy = await saveOffer(freshOfferFrom(offer, '（副本）'));
+    notify(`已复制「${copy.title}」`, {
+      label: '撤销',
+      run: async () => {
+        await removeOffer(copy.id);
       }
     });
   }
@@ -667,7 +702,7 @@
     </div>
   {:else}
     <div class="list">
-      {#each filtered as offer (offer.id)}
+      {#each visibleOffers as offer (offer.id)}
         <EggRow
           {offer}
           {today}
@@ -678,8 +713,16 @@
           onEdit={openEdit}
           onDelete={(o) => void remove(o)}
           onClaim={(o) => void claim(o)}
+          onDuplicate={(o) => void duplicate(o)}
         />
       {/each}
+      {#if renderCount < filtered.length}
+        <div class="list-more" use:autoLoadMore>
+          <button class="btn" on:click={loadMore}>
+            继续加载（已显示 {Math.min(renderCount, filtered.length)} / {filtered.length} 条）
+          </button>
+        </div>
+      {/if}
     </div>
   {/if}
 
@@ -714,6 +757,7 @@
 {#if showData}
   <DataPanel
     items={$offers}
+    filteredItems={filtered}
     views={$savedViews}
     {today}
     onClose={() => (showData = false)}
