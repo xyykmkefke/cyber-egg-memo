@@ -923,6 +923,10 @@ header.app-header {
 }
 
 @media (max-width: 640px) {
+  .app {
+    /* 手机端整体下移：避开刘海/状态栏，并留出一点呼吸空间 */
+    padding-top: calc(32px + env(safe-area-inset-top));
+  }
   .batchbar {
     bottom: calc(84px + env(safe-area-inset-bottom));
     max-width: calc(100vw - 24px);
