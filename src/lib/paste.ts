@@ -140,6 +140,13 @@ export function parseDateLoose(text: string, today: string): string | null {
   const full = /(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(cleaned);
   if (full) return buildDate(Number(full[1]), Number(full[2]), Number(full[3]));
 
+  // 「2027年1月5日」这类带年份的中文写法必须先于「12月5日」匹配，
+  // 否则会被补成今天所在年，把明年的日期悄悄解析成已过期的今年日期。
+  const chineseFull = /(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?/.exec(cleaned);
+  if (chineseFull) {
+    return buildDate(Number(chineseFull[1]), Number(chineseFull[2]), Number(chineseFull[3]));
+  }
+
   const year = Number(today.slice(0, 4));
   const monthDay = /(\d{1,2})[-/.](\d{1,2})/.exec(cleaned);
   if (monthDay) return buildDate(year, Number(monthDay[1]), Number(monthDay[2]));

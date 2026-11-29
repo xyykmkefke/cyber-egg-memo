@@ -96,3 +96,16 @@ describe('rowToOffer', () => {
     expect(rowToOffer(row).claimWindow?.end).toBe('2026-12-05');
   });
 });
+
+describe('中文日期带年份', () => {
+  it('带年份的中文日期按写的年份解析，不退回今天所在年', () => {
+    expect(parseDateLoose('2027年1月5日', TODAY)).toBe('2027-01-05');
+    expect(parseDateLoose('2026年12月5日', TODAY)).toBe('2026-12-05');
+    expect(parseDateLoose('2027年12月31日前', TODAY)).toBe('2027-12-31');
+  });
+
+  it('未写年份仍按今天所在年补，非法日期返回 null', () => {
+    expect(parseDateLoose('12月5日', TODAY)).toBe('2026-12-05');
+    expect(parseDateLoose('2027年2月30日', TODAY)).toBeNull();
+  });
+});

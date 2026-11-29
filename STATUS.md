@@ -28,7 +28,7 @@
 - [x] v1.6.0：同步错误分类与可执行提示、面板内重试、待同步明细；存储占用统计、旧操作日志压缩、单份快照删除
 - [x] v1.7.0：记录复制、记录模板、按当前筛选导出；千条记录实测与分批渲染、分组计数去排序优化
 - [x] v1.7.1：平台 slug 归一一类缺陷三处修复（编辑器先归一化再校验、别名归一不再把中文平台写成空 slug、导入不再静默丢弃无法解析的记录而是报出跳过条数）
-- [ ] 待发版（2026-11-29 18:25 提交，未发布）：快照恢复两处一致性修复——① 恢复出来的视图会清掉自己的删除墓碑，否则下次同步合并会按墓碑把刚恢复的视图再删一次；② 恢复后广播跨标签页变更，其他标签页不再停留在旧数据上。
+- [ ] 待发版（2026-11-29 18:50 提交，未发布）：① 快照恢复两处一致性修复——恢复出来的视图会清掉自己的删除墓碑（否则下次同步按墓碑再删一次）、恢复后广播跨标签页变更；② 批量粘贴日期解析修复——「2027年1月5日」这类带年份中文日期按所写年份解析，不再退回今天所在年（原来会在跨年时把明年日期解析成今年已过期日期）。
 
 ## 版本
 
@@ -53,7 +53,7 @@
 ## 验证记录（2026-11-29）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：149 条通过（dates 4 / status 11 / filter 9 / urlstate 5 / paste 10 / transfer 13 / sync 17 / store 8 / snapshots 8 / maintenance 2 / insights 9 / migrations 5 / gates 5 / templates 5 / highlight 4 / labels 27 / providers 7）
+- `npm run test`：151 条通过（dates 4 / status 11 / filter 9 / urlstate 5 / paste 12 / transfer 13 / sync 17 / store 8 / snapshots 8 / maintenance 2 / insights 9 / migrations 5 / gates 5 / templates 5 / highlight 4 / labels 27 / providers 7）
 - `npm run build`：成功；首屏 JS gzip 约 101.8 KB（预算 150 KB）
 - `npm run build:pages`：成功；首屏 JS gzip 约 101.8 KB（含 Gist 同步）
 - `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.7.1-<时间戳>`
