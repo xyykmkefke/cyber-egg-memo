@@ -29,7 +29,7 @@
 - [x] v1.7.0：记录复制、记录模板、按当前筛选导出；千条记录实测与分批渲染、分组计数去排序优化
 - [x] v1.7.1：平台 slug 归一一类缺陷三处修复（编辑器先归一化再校验、别名归一不再把中文平台写成空 slug、导入不再静默丢弃无法解析的记录而是报出跳过条数）
 - [x] v1.7.2：三笔缺陷修复——快照恢复清掉被恢复视图的删除墓碑并广播跨标签页变更；批量粘贴「2027年1月5日」这类带年份中文日期按所写年份解析；「自动到账」记录按设计文档算作持有（可进持有筛选、可推导用完/过期）
-- [ ] 待发版（2026-11-29 20:20 提交，未发布）：全文搜索补齐 README 承诺的字段——领取/来源链接、接入 baseUrl、申请要求都参与搜索（原来只搜平台/标题/标签/备注，搜链接或「学生证」搜不到）；券码仍不参与搜索，与「券码默认打码」一致。
+- [ ] 待发版（2026-11-29 20:20 提交，未发布）：全文搜索补齐 README 承诺的字段——领取/来源链接、接入 baseUrl、申请要求都参与搜索（原来只搜平台/标题/标签/备注，搜链接或「学生证」搜不到）；券码仍不参与搜索，与「券码默认打码」一致；另修 URL 平台筛选的往返——非 slug 平台（如中文名）不再因归一为空被  丢掉，别名写法恢复时归一为规范 slug。
 
 ## 版本
 
@@ -55,7 +55,7 @@
 ## 验证记录（2026-11-29）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：156 条通过（dates 4 / status 14 / filter 11 / urlstate 5 / paste 12 / transfer 13 / sync 17 / store 8 / snapshots 8 / maintenance 2 / insights 9 / migrations 5 / gates 5 / templates 5 / highlight 4 / labels 27 / providers 7）
+- `npm run test`：158 条通过（dates 4 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 13 / sync 17 / store 8 / snapshots 8 / maintenance 2 / insights 9 / migrations 5 / gates 5 / templates 5 / highlight 4 / labels 27 / providers 7）
 - `npm run build`：成功；首屏 JS gzip 约 101.9 KB（预算 150 KB）
 - `npm run build:pages`：成功；首屏 JS gzip 约 101.9 KB（含 Gist 同步）
 - `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.7.2-<时间戳>`

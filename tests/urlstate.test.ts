@@ -45,3 +45,19 @@ describe('URL 筛选状态', () => {
     expect(decoded?.tags).toEqual(['ok']);
   });
 });
+
+describe('平台筛选的 URL 往返', () => {
+  it('非 slug 平台（中文名）也能往返，不因归一为空被丢掉', () => {
+    const filter = { ...defaultFilter(), provider: ['阿里云'] };
+    const hash = encodeFilterHash(filter);
+    expect(decodeFilterHash(`#${hash}`)).toEqual(filter);
+  });
+
+  it('别名写法恢复时归一为规范 slug', () => {
+    const post = (data: unknown): string => {
+      const raw = btoa(JSON.stringify(data));
+      return `#f=${raw.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+    };
+    expect(decodeFilterHash(post({ p: ['ChatGPT'] }))?.provider).toEqual(['openai']);
+  });
+});

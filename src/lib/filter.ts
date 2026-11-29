@@ -1,4 +1,5 @@
 import { addDays, diffDays } from './dates';
+import { canonicalProvider } from './providers';
 import { CLAIM_STATES, claimState, earliestDeadline, holdingState, HOLDING_STATES } from './status';
 import {
   ACCESS_CHANNELS,
@@ -112,7 +113,13 @@ export function normalizeFilter(input: unknown): FilterState {
     : [];
   const provider = Array.isArray(raw.provider)
     ? raw.provider
-        .filter((p): p is string => typeof p === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(p))
+        .filter(
+          (p): p is string =>
+            typeof p === 'string' && p.trim().length > 0 && p.trim().length <= 40
+        )
+        // 别名归一为规范 slug；中文等非 slug 原文要保留（归一为空不能当结果），
+        // 否则 URL 往返会把这类平台筛选整条丢掉、刷新后筛选被悄悄放宽。
+        .map((p) => canonicalProvider(p) || p.trim())
         .filter((p, i, arr) => arr.indexOf(p) === i)
     : [];
 
