@@ -4,6 +4,7 @@ import { newId } from './id';
 import { SCHEMA_VERSION } from './types';
 import type { Snapshot } from './types';
 import { load, loadViews } from './store';
+import { broadcastChange } from './crosstab';
 
 export const MAX_SNAPSHOTS = 7;
 
@@ -84,15 +85,23 @@ export async function restoreSnapshot(
     throw new Error('快照内容为空，已拒绝恢复');
   }
 
-  await db.transaction('rw', db.offers, db.views, async () => {
+  const restoredViewIds = new Set(parsed.views.map((view) => view.id));
+  await db.transaction('rw', db.offers, db.views, db.ops, async () => {
     await db.offers.clear();
     await db.views.clear();
     for (const offer of parsed.offers) await db.offers.put(offer);
     for (const view of parsed.views) await db.views.put(view);
+    // 视图已按快照恢复，清掉它们的删除墓碑；否则下次同步合并会按墓碑把刚恢复的视图再删一遍。
+    await db.ops
+      .filter(
+        (op) => op.entity === 'view' && op.type === 'delete' && restoredViewIds.has(op.recordId)
+      )
+      .delete();
   });
 
   await load();
   await loadViews();
+  broadcastChange();
   return { offers: parsed.offers.length, views: parsed.views.length };
 }
 

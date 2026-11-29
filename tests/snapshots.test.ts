@@ -105,3 +105,55 @@ describe('快照恢复演练', () => {
     expect(await db.offers.count()).toBe(0);
   });
 });
+
+describe('恢复快照与视图墓碑', () => {
+  it('恢复视图时清掉它的删除标记，否则下次同步会按墓碑再删一次', async () => {
+    await db.views.put(makeView('v1', '学生'));
+    const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+
+    // 快照之后才有 v2；随后 v1、v2 都被删掉
+    await db.views.put(makeView('v2', '备用'));
+    for (const id of ['v1', 'v2']) {
+      await db.views.delete(id);
+      await db.ops.put({
+        opId: `del-${id}`,
+        clientId: 'c1',
+        ts: '2026-11-29T01:00:00.000Z',
+        type: 'delete',
+        entity: 'view',
+        recordId: id
+      });
+    }
+
+    await restoreSnapshot(snapshot.id);
+
+    expect((await db.views.get('v1'))?.name).toBe('学生');
+    expect(await db.views.get('v2')).toBeUndefined();
+    const deleteOps = await db.ops
+      .filter((op) => op.entity === 'view' && op.type === 'delete')
+      .toArray();
+    expect(deleteOps.map((op) => op.recordId)).toEqual(['v2']);
+  });
+});
+
+describe('恢复快照的跨标签页通知', () => {
+  it('恢复后广播变更，让其他标签页重新读库', async () => {
+    await db.offers.put(makeOffer({ id: 'o1' }));
+    const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+    const bus = new BroadcastChannel('cyber-egg-memo-tab');
+    const message = new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('没有收到跨标签页广播')), 1000);
+      bus.addEventListener('message', (event) => {
+        clearTimeout(timer);
+        resolve(String(event.data));
+      });
+    });
+
+    try {
+      await restoreSnapshot(snapshot.id);
+      expect(await message).toBe('changed');
+    } finally {
+      bus.close();
+    }
+  });
+});
