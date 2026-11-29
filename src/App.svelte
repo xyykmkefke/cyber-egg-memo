@@ -93,15 +93,13 @@
     'serviceWorker' in navigator &&
     !!navigator.serviceWorker.controller;
 
-  $: modalOpen =
-    showEditor ||
-    showData ||
-    showPaste ||
-    showSync ||
-    showInsights ||
-    showSettings ||
-    showCommand ||
-    showViewManager;
+  /** 除命令面板外的浮层开关；`inert` 隔离与快捷键拦截共用这一份清单。
+   *  注意用响应式数组而不是函数调用，否则 Svelte 追不到 showEditor 等依赖。 */
+  let panels: boolean[] = [];
+  $: panels = [showEditor, showData, showPaste, showSync, showInsights, showSettings, showViewManager];
+  const anyPanelOpen = (): boolean => panels.some(Boolean);
+
+  $: modalOpen = showCommand || panels.some(Boolean);
 
   $: if (typeof document !== 'undefined') {
     document.body.classList.toggle('modal-open', modalOpen);
@@ -194,19 +192,10 @@
       );
     };
 
-    const anotherModalOpen = () =>
-      showEditor ||
-      showData ||
-      showPaste ||
-      showSync ||
-      showInsights ||
-      showSettings ||
-      showViewManager;
-
     const onKeydown = (event: KeyboardEvent) => {
       const commandKey = event.metaKey || event.ctrlKey;
       if (commandKey && event.key.toLowerCase() === 'k') {
-        if (!showCommand && anotherModalOpen()) return;
+        if (!showCommand && anyPanelOpen()) return;
         event.preventDefault();
         showCommand = !showCommand;
         return;
@@ -220,7 +209,7 @@
         return;
       }
       if (commandKey || event.altKey) return;
-      if (showCommand || anotherModalOpen()) return;
+      if (modalOpen) return;
       if (isTyping(event.target)) return;
 
       if (event.key === 'n') {
