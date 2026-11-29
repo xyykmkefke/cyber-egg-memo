@@ -72,7 +72,12 @@
   role="button"
   tabindex="0"
   on:click={open}
-  on:keydown={(e) => e.key === 'Enter' && open()}
+  on:keydown={(e) => {
+    // role="button" 约定 Enter 与 Space 都激活；Space 要阻止页面滚动。
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    open();
+  }}
   on:touchstart={onTouchStart}
   on:touchend={onTouchEnd}
 >

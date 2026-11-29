@@ -205,3 +205,15 @@ describe('视图导入的平台筛选', () => {
     expect(parsed.views[1].filter.provider).toEqual(['openai']);
   });
 });
+
+describe('CSV 引号与换行', () => {
+  it('备注里的逗号、引号与换行能完整还原', () => {
+    const notes = '第一行,\n第二行 "引号"';
+    const csv = offersToCSV([makeOffer({ id: 'q1', notes })]);
+    const report = csvToOffers(csv);
+
+    expect(report.skipped).toBe(0);
+    expect(report.offers).toHaveLength(1);
+    expect(report.offers[0].notes).toBe(notes);
+  });
+});
