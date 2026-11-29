@@ -64,11 +64,11 @@
 ## 验证记录（2026-11-29）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：166 条通过（dates 4 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 14 / sync 19 / store 10 / snapshots 9 / maintenance 2 / insights 9 / migrations 5 / gates 7 / templates 5 / highlight 4 / labels 27 / providers 7）
+- `npm run test`：170 条通过（dates 4 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 14 / sync 19 / store 10 / snapshots 9 / maintenance 2 / insights 9 / migrations 5 / gates 7 / templates 5 / highlight 4 / labels 27 / providers 7 / prefs 4）
 - `npm run build`：成功；首屏 JS gzip 约 101.9 KB（预算 150 KB）
 - `npm run build:pages`：成功；首屏 JS gzip 约 101.9 KB（含 Gist 同步）
 - `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.7.5-<时间戳>`
-- 线上冒烟（2026-11-30 v1.7.4 发布后）：`index.html` / `manifest.webmanifest` / `sw.js` / PNG 图标均 200；`sw.js` 缓存名为 `cyber-egg-shell-1.7.4-<时间戳>`；线上 JS 与本地 `build:pages` 产物同哈希（`index-dCyqhCZb.js`）；线上 JS 仍含 Gist 同步文案（v1.2.0 起 Pages 构建启用同步）
+- 线上冒烟（2026-11-30 v1.7.5 发布后）：`index.html` / `manifest.webmanifest` / `sw.js` / PNG 图标均 200；`sw.js` 缓存名为 `cyber-egg-shell-1.7.5-<时间戳>`；线上 JS 与本地 `build:pages` 产物同哈希（`index-72G4SZu_.js`）；线上 JS 仍含 Gist 同步文案（v1.2.0 起 Pages 构建启用同步）
 - 性能与对比度门禁：均通过
 - 1000 条实测（生产构建，Chromium 960×571，Long Task API）：一次性渲染 1000 条约 630ms 长任务；改为分批渲染后筛选变更约 55ms、清空筛选无 >50ms 长任务，初始 DOM 节点约 22k 降到约 1.6k；滚动到底自动续载到 360 条正常
 
