@@ -40,11 +40,34 @@ export interface SyncConflict {
   remote: Offer;
 }
 
+/** 同步失败的分类，供面板给出可执行的提示。 */
+export type SyncErrorKind =
+  | 'auth'
+  | 'permission'
+  | 'rate_limit'
+  | 'network'
+  | 'conflict'
+  | 'missing_gist'
+  | 'remote_corrupt'
+  | 'readback'
+  | 'unknown';
+
+export interface SyncDiagnosis {
+  kind: SyncErrorKind;
+  title: string;
+  hint: string;
+  retryable: boolean;
+}
+
 export interface SyncState {
   phase: 'idle' | 'syncing' | 'ok' | 'error';
   pending: number;
+  pendingOffers: number;
+  pendingViews: number;
   lastSyncAt: string;
   message: string;
+  hint: string;
+  kind: SyncErrorKind | '';
 }
 
 export interface SyncPayload {
@@ -59,8 +82,12 @@ export interface SyncPayload {
 export const syncStatus = writable<SyncState>({
   phase: 'idle',
   pending: 0,
+  pendingOffers: 0,
+  pendingViews: 0,
   lastSyncAt: '',
-  message: ''
+  message: '',
+  hint: '',
+  kind: ''
 });
 
 const API = 'https://api.github.com';
@@ -151,19 +178,31 @@ export async function resolveConflict(id: string, choice: 'local' | 'remote'): P
   broadcastChange();
 }
 
-export async function pendingCount(): Promise<number> {
+export async function pendingBreakdown(): Promise<{ offers: number; views: number }> {
   const last = await getLastSyncAt();
   if (!last) {
-    return (await db.offers.count()) + (await db.views.count());
+    return { offers: await db.offers.count(), views: await db.views.count() };
   }
-  const offers = await db.offers.filter((offer) => offer.updatedAt > last).count();
-  const views = await db.views.filter((view) => view.updatedAt > last).count();
+  return {
+    offers: await db.offers.filter((offer) => offer.updatedAt > last).count(),
+    views: await db.views.filter((view) => view.updatedAt > last).count()
+  };
+}
+
+export async function pendingCount(): Promise<number> {
+  const { offers, views } = await pendingBreakdown();
   return offers + views;
 }
 
 export async function refreshPending(): Promise<number> {
-  const pending = await pendingCount();
-  syncStatus.update((state) => ({ ...state, pending }));
+  const breakdown = await pendingBreakdown();
+  const pending = breakdown.offers + breakdown.views;
+  syncStatus.update((state) => ({
+    ...state,
+    pending,
+    pendingOffers: breakdown.offers,
+    pendingViews: breakdown.views
+  }));
   return pending;
 }
 
@@ -171,7 +210,7 @@ export async function refreshPending(): Promise<number> {
 /* GitHub Gist API                                                     */
 /* ------------------------------------------------------------------ */
 
-class GistError extends Error {
+export class GistError extends Error {
   status: number;
 
   constructor(status: number, message: string) {
@@ -179,6 +218,94 @@ class GistError extends Error {
     this.name = 'GistError';
     this.status = status;
   }
+}
+
+/** 把底层错误归类成用户能理解、能行动的提示。 */
+export function diagnoseSyncError(error: unknown): SyncDiagnosis {
+  const message = error instanceof Error ? error.message : String(error);
+
+  if (error instanceof GistError) {
+    if (error.status === 401) {
+      return {
+        kind: 'auth',
+        title: 'Token 无效或已过期',
+        hint: '请在 GitHub 重新生成带 gist 权限的 Token，再回到这里保存并同步。',
+        retryable: false
+      };
+    }
+    if (error.status === 403 && /rate limit|secondary rate/i.test(message)) {
+      return {
+        kind: 'rate_limit',
+        title: 'GitHub 限流，稍后再试',
+        hint: '请求过于频繁，等待几分钟后点「重试同步」；不要连续快速点击。',
+        retryable: true
+      };
+    }
+    if (error.status === 403) {
+      return {
+        kind: 'permission',
+        title: 'Token 权限不足',
+        hint: '确认 Token 勾选了 gist 权限，且账号没有限制第三方访问。',
+        retryable: false
+      };
+    }
+    if (error.status === 404) {
+      return {
+        kind: 'missing_gist',
+        title: 'Gist 不存在或无权限',
+        hint: '清空 Gist ID 让应用重新查找或创建；如果 Gist 被删除，先确认账号一致。',
+        retryable: false
+      };
+    }
+    if (error.status === 409 || error.status === 412) {
+      return {
+        kind: 'conflict',
+        title: '远端同时被修改',
+        hint: '已自动重试仍未成功，请稍后再点「重试同步」；本地数据不会丢失。',
+        retryable: true
+      };
+    }
+    if (error.status === 429) {
+      return {
+        kind: 'rate_limit',
+        title: 'GitHub 限流，稍后再试',
+        hint: '等待几分钟后重试，或减少短时间内反复同步的次数。',
+        retryable: true
+      };
+    }
+    if (error.status === 0 || error.status >= 500) {
+      return {
+        kind: 'network',
+        title: '网络或 GitHub 暂时不可用',
+        hint: '检查网络连接后点「重试同步」；本地改动已保存，联网后会自动补同步。',
+        retryable: true
+      };
+    }
+  }
+
+  if (/回读校验失败/.test(message)) {
+    return {
+      kind: 'readback',
+      title: '同步后校验不一致',
+      hint: '写入内容与回读不一致，本地数据未改动；可稍后重试，若持续出现请导出 JSON 备份。',
+      retryable: true
+    };
+  }
+  if (/无法解析|截断/.test(message)) {
+    return {
+      kind: 'remote_corrupt',
+      title: '远端 Gist 内容异常',
+      hint: '已停止同步并保留本地数据。确认远端文件后，可清空 Gist 中的 cyber-egg.json 再同步。',
+      retryable: false
+    };
+  }
+
+  return {
+    kind: 'unknown',
+    title: '同步失败',
+    hint: message || '未知错误，可稍后重试。',
+    retryable: true
+  };
 }
 
 function isRetryable(error: unknown): boolean {
@@ -646,7 +773,13 @@ export async function syncNow(config: SyncConfig, deps: SyncDeps = {}): Promise<
     deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const retries = deps.retries ?? 3;
 
-  syncStatus.update((state) => ({ ...state, phase: 'syncing', message: '同步中…' }));
+  syncStatus.update((state) => ({
+    ...state,
+    phase: 'syncing',
+    message: '同步中…',
+    hint: '',
+    kind: ''
+  }));
   serverNow = '';
 
   try {
@@ -668,22 +801,32 @@ export async function syncNow(config: SyncConfig, deps: SyncDeps = {}): Promise<
     const lastSyncAt = serverNow && skew < 120_000 ? serverNow : clientNow;
     await db.meta.put({ key: LAST_KEY, value: lastSyncAt });
     await db.meta.put({ key: 'lastConflicts', value: result.conflicts });
-    const pending = await pendingCount();
+    const breakdown = await pendingBreakdown();
     const conflictNote =
       result.conflicts.length > 0 ? `，冲突 ${result.conflicts.length} 条` : '';
     syncStatus.set({
       phase: 'ok',
-      pending,
+      pending: breakdown.offers + breakdown.views,
+      pendingOffers: breakdown.offers,
+      pendingViews: breakdown.views,
       lastSyncAt,
       message: result.created
         ? `已创建 secret Gist，上传 ${result.pushed} 条`
-        : `拉取 ${result.pulled} 条，应用 ${result.applied} 条，上传 ${result.pushed} 条${conflictNote}`
+        : `拉取 ${result.pulled} 条，应用 ${result.applied} 条，上传 ${result.pushed} 条${conflictNote}`,
+      hint: '',
+      kind: ''
     });
 
     return { ...result, lastSyncAt };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    syncStatus.update((state) => ({ ...state, phase: 'error', message }));
+    const diagnosis = diagnoseSyncError(error);
+    syncStatus.update((state) => ({
+      ...state,
+      phase: 'error',
+      message: diagnosis.title,
+      hint: diagnosis.hint,
+      kind: diagnosis.kind
+    }));
     throw error;
   }
 }

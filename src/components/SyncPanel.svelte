@@ -3,6 +3,7 @@
   import { focusTrap } from '../lib/modal';
   import {
     clearSyncConfig,
+    diagnoseSyncError,
     getLastConflicts,
     getLastSyncAt,
     loadSyncConfig,
@@ -11,7 +12,8 @@
     saveSyncConfig,
     syncNow,
     syncStatus,
-    type SyncConflict
+    type SyncConflict,
+    type SyncDiagnosis
   } from '../lib/sync';
   import { getClientId } from '../lib/store';
 
@@ -24,6 +26,7 @@
   let conflicts: SyncConflict[] = [];
   let busy = false;
   let error = '';
+  let diagnosis: SyncDiagnosis | null = null;
   let notice = '';
 
   onMount(() => {
@@ -62,6 +65,8 @@
 
   async function run(): Promise<void> {
     notice = '';
+    error = '';
+    diagnosis = null;
     if (!validate()) return;
     busy = true;
     try {
@@ -79,7 +84,8 @@
         notice = `同步完成：拉取 ${report.pulled} · 应用 ${report.applied} · 上传 ${report.pushed}`;
       }
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      diagnosis = diagnoseSyncError(e);
+      error = diagnosis.title;
     } finally {
       busy = false;
     }
@@ -105,6 +111,7 @@
   async function choose(conflictId: string, choice: 'local' | 'remote'): Promise<void> {
     busy = true;
     error = '';
+    diagnosis = null;
     const label = choice === 'local' ? '本机' : '远端';
     try {
       await resolveConflict(conflictId, choice);
@@ -121,7 +128,8 @@
       conflicts = report.conflicts;
       notice = `已保留${label}版本并同步上传`;
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      diagnosis = diagnoseSyncError(e);
+      error = diagnosis.title;
     } finally {
       busy = false;
     }
@@ -183,10 +191,23 @@
     <div class="sync-status phase-{$syncStatus.phase}">
       <div>
         <strong>待同步</strong> {$syncStatus.pending} 条
+        {#if $syncStatus.pending > 0}
+          <span class="hint">（记录 {$syncStatus.pendingOffers} / 视图 {$syncStatus.pendingViews}）</span>
+        {/if}
         <span class="view-divider"></span>
-        <strong>最近同步</strong> {lastSyncAt ? lastSyncAt.replace('T', ' ').slice(0, 19) : '从未'}
+        <strong>最近成功</strong> {lastSyncAt ? lastSyncAt.replace('T', ' ').slice(0, 19) : '从未'}
       </div>
       <div>{$syncStatus.message || '尚未同步'}</div>
+      {#if $syncStatus.phase === 'error'}
+        {#if $syncStatus.hint}
+          <div class="hint">{$syncStatus.hint}</div>
+        {/if}
+        <div class="button-row">
+          <button class="btn" disabled={busy} on:click={() => void run()}>
+            {busy ? '同步中…' : '重试同步'}
+          </button>
+        </div>
+      {/if}
     </div>
 
     {#if conflicts.length > 0}
@@ -220,8 +241,20 @@
     {#if notice}
       <p class="hint">{notice}</p>
     {/if}
-    {#if error}
-      <p class="error">{error}</p>
+    {#if error && $syncStatus.phase !== 'error'}
+      <div class="sync-status phase-error">
+        <div><strong>{error}</strong></div>
+        {#if diagnosis?.hint}
+          <div class="hint">{diagnosis.hint}</div>
+        {/if}
+        {#if diagnosis?.retryable}
+          <div class="button-row">
+            <button class="btn" disabled={busy} on:click={() => void run()}>
+              {busy ? '重试中…' : '重试同步'}
+            </button>
+          </div>
+        {/if}
+      </div>
     {/if}
   </div>
 </div>

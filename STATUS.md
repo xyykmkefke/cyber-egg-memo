@@ -4,7 +4,7 @@
 - 创建日期：2026-11-29
 - 最后更新：2026-11-29
 - 一句话说明：个人用的免费 AI 额度台账，本地优先 PWA，按结构化字段筛选。
-- 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.5.0，支持 Gist 同步）
+- 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.6.0，支持 Gist 同步）
 - 归档原因（仅已归档时填）：
 
 ## 当前进度
@@ -25,6 +25,7 @@
 - [x] v1.3.3：手机端所有弹窗/抽屉顶部同样下移，避开刘海/状态栏
 - [x] v1.4.0：错误横幅、弹窗可访问性、多标签页、主题/字号、待复核筛选、快捷键/命令面板、搜索高亮、Markdown/备份提醒、手势、在线补同步、冲突逐条选择、Gist 分页、CSV 补全
 - [x] v1.5.0：弹窗背景 true 隔离、视图重命名/默认/删除撤销、导入一键撤销、前台/清空/冲突后自动同步、同步状态点、PWA 更新提示、SW 缓存版本自动生成
+- [x] v1.6.0：同步错误分类与可执行提示、面板内重试、待同步明细；存储占用统计、旧操作日志压缩、单份快照删除
 
 ## 版本
 
@@ -42,14 +43,15 @@
 - v1.3.3（2026-11-29）：手机端新增/编辑、导入导出、同步、统计、批量粘贴等所有弹窗与抽屉统一顶部 `32px + env(safe-area-inset-top)`，与主页对齐；SW 壳缓存升到 v7。
 - v1.4.0（2026-11-29）：可靠性 + 体验补全。全局错误横幅（含配额/隐私模式提示）；所有弹窗 Esc 关闭、焦点陷阱、移动端 44px 触控；多标签页自动重读；导入前自动快照；主题/字号设置；待复核筛选；搜索高亮；`n` / `/` / `Ctrl/Cmd+K` 命令面板；Markdown 导出与备份提醒；CSV 补全重置/数量/费用；移动端左右滑操作；断网恢复自动补同步；同步冲突逐条选择保留本机/远端；Gist 发现分页；使用 GitHub 响应时间校正同步时间；SW 壳缓存升到 v8。
 - v1.5.0（2026-11-29）：收尾补全。弹窗打开时主界面 `inert`/`aria-hidden` 并锁定滚动；新增视图管理面板（重命名、设为默认、删除可撤销），默认视图在无 URL 筛选时自动套用；文件导入与批量粘贴支持一键撤销（恢复导入前快照，空库也可撤销）；回到前台、恢复联网、清空数据、处理完冲突后自动同步（60 秒节流）；顶部同步按钮显示同步中/成功/失败状态点；PWA 检测到新版本时显示刷新提示；SW 缓存版本改为构建期自动写入「版本号-时间戳」。
+- v1.6.0（2026-11-29）：长期使用可靠性。同步错误按 Token 失效、权限不足、限流、网络、Gist 不存在、回读校验、远端损坏分类，给出可执行提示；可重试错误在面板内直接重试；待同步显示记录/视图明细，最近成功时间单独展示。数据面板新增本地存储统计（占用/配额、记录、墓碑、视图、日志、快照）、压缩 30 天前普通操作日志（保留视图删除记录）、单份快照删除。
 
 ## 验证记录（2026-11-29）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：97 条通过（dates 4 / status 11 / filter 9 / urlstate 5 / paste 10 / transfer 11 / sync 12 / store 7 / snapshots 6 / insights 9 / migrations 5 / gates 4 / highlight 4）
-- `npm run build`：成功；首屏 JS gzip 97.4 KB（预算 150 KB）
-- `npm run build:pages`：成功；首屏 JS gzip 97.4 KB（含 Gist 同步）
-- `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.5.0-<时间戳>`
+- `npm run test`：104 条通过（dates 4 / status 11 / filter 9 / urlstate 5 / paste 10 / transfer 11 / sync 17 / store 7 / snapshots 6 / maintenance 2 / insights 9 / migrations 5 / gates 4 / highlight 4）
+- `npm run build`：成功；首屏 JS gzip 99.5 KB（预算 150 KB）
+- `npm run build:pages`：成功；首屏 JS gzip 99.5 KB（含 Gist 同步）
+- `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.6.0-<时间戳>`
 - 线上冒烟（2026-11-29）：`index.html` / `manifest.webmanifest` / `sw.js` / PNG 图标均 200；线上 JS 不含同步面板文案
 - 性能与对比度门禁：均通过
 

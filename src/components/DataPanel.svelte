@@ -13,12 +13,14 @@
   import { clearAllData, getBackupStatus, importOffers, markExported } from '../lib/store';
   import {
     createSnapshot,
+    deleteSnapshot,
     getPersistStatus,
     listSnapshots,
     restoreSnapshot,
     verifySnapshot,
     type PersistStatus
   } from '../lib/snapshots';
+  import { compactOps, getStorageStats, type StorageStats } from '../lib/maintenance';
   import type { SavedView } from '../lib/filter';
   import type { Offer, Snapshot } from '../lib/types';
 
@@ -44,6 +46,8 @@
   let snapBusy = false;
   let backupPending = 0;
   let lastExportAt = '';
+  let stats: StorageStats | null = null;
+  let statsBusy = false;
 
   $: plan = pending.length > 0 ? planImport(items, pending, mode) : null;
   $: persistLabel =
@@ -52,8 +56,54 @@
   onMount(() => {
     void refreshSnapshots();
     void refreshBackup();
+    void refreshStats();
     void (async () => (persistStatus = await getPersistStatus()))();
   });
+
+  async function refreshStats(): Promise<void> {
+    stats = await getStorageStats();
+  }
+
+  function formatBytes(value: number | null): string {
+    if (value === null) return '未知';
+    if (value < 1024) return `${value} B`;
+    if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+    return `${(value / 1024 / 1024).toFixed(1)} MB`;
+  }
+
+  async function compactLogs(): Promise<void> {
+    statsBusy = true;
+    error = '';
+    try {
+      const result = await compactOps(30);
+      await refreshStats();
+      onDone(
+        result.removed > 0
+          ? `已清理 ${result.removed} 条 30 天前的操作日志，保留 ${result.kept} 条`
+          : '没有需要清理的旧操作日志'
+      );
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      statsBusy = false;
+    }
+  }
+
+  async function removeSnapshot(id: string): Promise<void> {
+    if (!window.confirm('删除这份本地快照？')) return;
+    snapBusy = true;
+    error = '';
+    try {
+      await deleteSnapshot(id);
+      await refreshSnapshots();
+      await refreshStats();
+      onDone('快照已删除');
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      snapBusy = false;
+    }
+  }
 
   async function refreshBackup(): Promise<void> {
     const status = await getBackupStatus();
@@ -76,6 +126,7 @@
     try {
       await createSnapshot('manual');
       await refreshSnapshots();
+      await refreshStats();
       onDone('已创建本地快照');
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -92,6 +143,7 @@
       const result = await restoreSnapshot(id);
       onDone(`已恢复 ${result.offers} 条记录、${result.views} 个视图`);
       await refreshSnapshots();
+      await refreshStats();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -110,6 +162,7 @@
       await createSnapshot('manual');
       const result = await clearAllData();
       await refreshSnapshots();
+      await refreshStats();
       onCleared();
       onDone(`已清空 ${result.offers} 条记录、${result.views} 个视图；清空前快照已保留`);
     } catch (e) {
@@ -186,6 +239,7 @@
     try {
       const snapshot = await createSnapshot('manual');
       const result = await importOffers(pending, mode, pendingViews);
+      await refreshStats();
       const viewPart = result.viewsAdded > 0 ? `，视图 ${result.viewsAdded}` : '';
       onDone(
         `导入完成：新增 ${result.added}，覆盖 ${result.updated}，跳过 ${result.skipped}${viewPart}；导入前快照已保留`,
@@ -246,11 +300,36 @@
                 </span>
                 <span class="hint">{snap.kind === 'auto' ? '自动' : '手动'} · {Math.max(1, Math.round(snap.payload.length / 1024))} KB</span>
               </div>
-              <button class="btn" on:click={() => void restoreSnap(snap.id)} disabled={snapBusy}>恢复</button>
+              <span class="button-row">
+                <button class="btn" on:click={() => void restoreSnap(snap.id)} disabled={snapBusy}>恢复</button>
+                <button class="btn danger" on:click={() => void removeSnapshot(snap.id)} disabled={snapBusy}>删除</button>
+              </span>
             </li>
           {/each}
         </ul>
       {/if}
+    </details>
+
+    <details class="section">
+      <summary>本地存储</summary>
+      <p class="hint">
+        {#if stats}
+          占用 {formatBytes(stats.usage)} / 配额 {formatBytes(stats.quota)}
+          · 记录 {stats.offers} · 墓碑 {stats.tombstones} · 视图 {stats.views}
+          · 操作日志 {stats.ops} · 快照 {stats.snapshots}
+        {:else}
+          正在读取存储占用…
+        {/if}
+      </p>
+      <p class="hint">
+        操作日志用于备份提醒和视图删除时间戳；压缩只清理 30 天前的普通日志，保留视图删除记录。记录墓碑会保留，避免同步时把已删数据从其他设备带回来。
+      </p>
+      <div class="button-row">
+        <button class="btn" on:click={() => void refreshStats()} disabled={statsBusy}>刷新占用</button>
+        <button class="btn" on:click={() => void compactLogs()} disabled={statsBusy}>
+          {statsBusy ? '清理中…' : '压缩旧日志（30 天前）'}
+        </button>
+      </div>
     </details>
 
     <details class="section" open>

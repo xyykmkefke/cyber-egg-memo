@@ -20,6 +20,10 @@ export async function listSnapshots(): Promise<Snapshot[]> {
   return db.snapshots.orderBy('createdAt').reverse().toArray();
 }
 
+export async function deleteSnapshot(id: string): Promise<void> {
+  await db.snapshots.delete(id);
+}
+
 export async function createSnapshot(
   kind: 'manual' | 'auto' = 'manual',
   createdAt: string = new Date().toISOString()

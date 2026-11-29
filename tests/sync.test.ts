@@ -4,8 +4,10 @@ import { db } from '../src/lib/db';
 import { defaultFilter, type SavedView } from '../src/lib/filter';
 import {
   canonicalPayload,
+  diagnoseSyncError,
   getLastSyncAt,
   getLastConflicts,
+  GistError,
   loadSyncConfig,
   mergePayload,
   resolveConflict,
@@ -428,5 +430,44 @@ describe('Gist 同步', () => {
 
     expect((await db.offers.get('o1'))?.title).toBe('远端版本');
     expect(await getLastConflicts()).toEqual([]);
+  });
+});
+
+describe('同步错误诊断', () => {
+  it('401 归类为 Token 失效且不可重试', () => {
+    const diagnosis = diagnoseSyncError(new GistError(401, 'Bad credentials'));
+    expect(diagnosis).toMatchObject({ kind: 'auth', retryable: false });
+    expect(diagnosis.hint).toContain('Token');
+  });
+
+  it('403 区分限流与权限不足', () => {
+    expect(
+      diagnoseSyncError(new GistError(403, 'API rate limit exceeded')).kind
+    ).toBe('rate_limit');
+    expect(diagnoseSyncError(new GistError(403, 'Forbidden')).kind).toBe('permission');
+  });
+
+  it('404 提示 Gist 不存在或无权限', () => {
+    expect(diagnoseSyncError(new GistError(404, 'Not Found'))).toMatchObject({
+      kind: 'missing_gist',
+      retryable: false
+    });
+  });
+
+  it('网络错误与 5xx 可重试', () => {
+    expect(diagnoseSyncError(new GistError(0, 'Failed to fetch'))).toMatchObject({
+      kind: 'network',
+      retryable: true
+    });
+    expect(diagnoseSyncError(new GistError(502, 'Bad Gateway')).kind).toBe('network');
+  });
+
+  it('回读校验与远端损坏分别归类', () => {
+    expect(diagnoseSyncError(new Error('回读校验失败：远端内容与写入不一致')).kind).toBe(
+      'readback'
+    );
+    expect(diagnoseSyncError(new Error('远端数据无法解析，已保留本地数据')).kind).toBe(
+      'remote_corrupt'
+    );
   });
 });
