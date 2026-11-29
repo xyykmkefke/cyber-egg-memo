@@ -1,4 +1,4 @@
-import { diffDays } from './dates';
+import { diffDays, monthISO } from './dates';
 import { claimState, earliestDeadline } from './status';
 import { dedupeKey } from './transfer';
 import type { Eligibility, Offer, Unit } from './types';
@@ -79,13 +79,13 @@ export function monthlyStats(offers: Offer[], month: string, today: string): Mon
 
   for (const offer of offers) {
     if (offer.deletedAt) continue;
-    if (offer.createdAt.slice(0, 7) === month) added++;
-    if (offer.claimedAt && offer.claimedAt.slice(0, 7) === month) claimed++;
+    if (monthISO(offer.createdAt) === month) added++;
+    if (offer.claimedAt && monthISO(offer.claimedAt) === month) claimed++;
 
     const deadline = earliestDeadline(offer);
     if (
       deadline &&
-      deadline.slice(0, 7) === month &&
+      monthISO(deadline) === month &&
       deadline < today &&
       offer.status !== 'invalid'
     ) {

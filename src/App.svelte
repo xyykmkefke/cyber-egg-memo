@@ -617,7 +617,7 @@
     <input
       bind:this={searchInput}
       type="search"
-      placeholder="本地搜索：平台 / 标题 / 标签 / 备注"
+      placeholder="本地搜索：平台 / 标题 / 标签 / 备注 / 链接 / 要求"
       value={filter.q}
       on:input={(e) => (filter = { ...filter, q: (e.currentTarget as HTMLInputElement).value })}
     />

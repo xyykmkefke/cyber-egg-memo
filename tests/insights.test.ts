@@ -155,3 +155,24 @@ describe('平台别名归一', () => {
     expect(dedupeKey(a)).toBe(dedupeKey(b));
   });
 });
+
+describe('月度统计的时区口径', () => {
+  it('创建时间按上海月份归桶，不按 UTC 月份', () => {
+    // 2026-11-30T18:00:00Z = 上海 12-01 02:00，应计入 12 月
+    const offer = makeOffer({ id: 'boundary', createdAt: '2026-11-30T18:00:00.000Z' });
+
+    expect(monthlyStats([offer], '2026-12', '2026-12-05').added).toBe(1);
+    expect(monthlyStats([offer], '2026-11', '2026-12-05').added).toBe(0);
+  });
+
+  it('带时间的领取时间同样按上海月份归桶', () => {
+    const offer = makeOffer({
+      id: 'claimed-boundary',
+      status: 'claimed',
+      claimedAt: '2026-11-30T18:00:00.000Z'
+    });
+
+    expect(monthlyStats([offer], '2026-12', '2026-12-05').claimed).toBe(1);
+    expect(monthlyStats([offer], '2026-11', '2026-12-05').claimed).toBe(0);
+  });
+});
