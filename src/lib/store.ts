@@ -2,7 +2,7 @@ import { writable } from 'svelte/store';
 import { db } from './db';
 import { periodKey, todayISO } from './dates';
 import { newId } from './id';
-import { canonicalProvider } from './providers';
+import { canonicalProvider, providerAliasTarget } from './providers';
 import { broadcastChange } from './crosstab';
 import { planImport, type ConflictMode, type ImportPlan } from './transfer';
 import type { FilterState, SavedView } from './filter';
@@ -196,8 +196,9 @@ export async function normalizeProviders(): Promise<number> {
   const targets = new Map<string, string>();
   for (const offer of rows) {
     if (offer.deletedAt) continue;
-    const canonical = canonicalProvider(offer.provider);
-    if (canonical !== offer.provider) targets.set(offer.id, canonical);
+    const target = providerAliasTarget(offer.provider);
+    // 中文等非 slug 原文没有归一目标（target 为 null），保留原值，不能归一成空串。
+    if (target) targets.set(offer.id, target);
   }
   if (targets.size === 0) return 0;
 

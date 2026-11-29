@@ -39,3 +39,12 @@ export function canonicalProvider(input: string): string {
   const slug = normalizeProvider(input);
   return PROVIDER_ALIASES[slug] ?? slug;
 }
+
+/**
+ * 需要归一的目标 slug；已是规范写法、或是非 slug 原文（如中文平台名）时返回 null。
+ * 空 slug 不能当作「归一结果」，否则会把中文平台名写成空串。
+ */
+export function providerAliasTarget(provider: string): string | null {
+  const canonical = canonicalProvider(provider);
+  return canonical && canonical !== provider ? canonical : null;
+}

@@ -7,6 +7,7 @@ import {
   getBackupStatus,
   getDefaultViewId,
   markExported,
+  normalizeProviders,
   renameView,
   restoreOffers,
   restoreView,
@@ -123,5 +124,24 @@ describe('视图管理', () => {
 
     await setDefaultView(null);
     expect(await getDefaultViewId()).toBe('');
+  });
+});
+
+describe('平台别名归一', () => {
+  it('只改别名，不把非 slug 平台（中文）改成空串', async () => {
+    await db.offers.bulkPut([
+      makeOffer({ id: 'a', provider: 'ChatGPT', title: '别名写法' }),
+      makeOffer({ id: 'b', provider: '阿里云', title: '中文平台' }),
+      makeOffer({ id: 'c', provider: 'openai', title: '已是规范' }),
+      makeOffer({ id: 'd', provider: 'claude', title: '墓碑', deletedAt: '2026-11-29T00:00:00.000Z' })
+    ]);
+
+    const changed = await normalizeProviders();
+
+    expect(changed).toBe(1);
+    expect((await db.offers.get('a'))?.provider).toBe('openai');
+    expect((await db.offers.get('b'))?.provider).toBe('阿里云');
+    expect((await db.offers.get('c'))?.provider).toBe('openai');
+    expect((await db.offers.get('d'))?.provider).toBe('claude');
   });
 });

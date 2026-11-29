@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { PROVIDER_ALIASES, canonicalProvider, normalizeProvider } from '../src/lib/providers';
+import {
+  PROVIDER_ALIASES,
+  canonicalProvider,
+  normalizeProvider,
+  providerAliasTarget
+} from '../src/lib/providers';
 import { dedupeKey } from '../src/lib/transfer';
 import { makeOffer } from './factory';
 
@@ -43,5 +48,14 @@ describe('去重键依赖平台 slug', () => {
     const a = makeOffer({ id: 'a', provider: 'ChatGPT', title: '免费额度' });
     const b = makeOffer({ id: 'b', provider: 'openai', title: '免费额度' });
     expect(dedupeKey(a)).toBe(dedupeKey(b));
+  });
+});
+describe('providerAliasTarget', () => {
+  it('别名返回目标 slug，规范写法与非 slug 原文返回 null', () => {
+    expect(providerAliasTarget('ChatGPT')).toBe('openai');
+    expect(providerAliasTarget('deep-seek')).toBe('deepseek');
+    expect(providerAliasTarget('openai')).toBeNull();
+    expect(providerAliasTarget('阿里云')).toBeNull();
+    expect(providerAliasTarget('')).toBeNull();
   });
 });

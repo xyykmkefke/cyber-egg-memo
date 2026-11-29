@@ -27,7 +27,7 @@
 - [x] v1.5.0：弹窗背景 true 隔离、视图重命名/默认/删除撤销、导入一键撤销、前台/清空/冲突后自动同步、同步状态点、PWA 更新提示、SW 缓存版本自动生成
 - [x] v1.6.0：同步错误分类与可执行提示、面板内重试、待同步明细；存储占用统计、旧操作日志压缩、单份快照删除
 - [x] v1.7.0：记录复制、记录模板、按当前筛选导出；千条记录实测与分批渲染、分组计数去排序优化
-- [ ] 待发版（2026-11-29 16:30 提交，未发布）：编辑器先归一化再校验平台，中文/纯符号平台不再静默存成空 slug（会让去重键退化、跨平台误判重复）；本地已通过 verify，等 2 小时发版窗口后随下一次 `v1.7.1` 一起发布
+- [ ] 待发版（2026-11-29 17:20 前提交，未发布）：同一类缺陷两处——① 编辑器先归一化再校验平台；② 统计面板「平台别名归一」只改真别名、不再把中文平台写成空 slug（原来会写库改动数据）。两处都让平台字段被静默清空，导致去重键退化、跨平台误判重复。本地 verify 与浏览器实测均通过，等 2 小时发版窗口后随下一次 `v1.7.1` 一起发布
 
 ## 版本
 
@@ -51,7 +51,7 @@
 ## 验证记录（2026-11-29）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：143 条通过（dates 4 / status 11 / filter 9 / urlstate 5 / paste 10 / transfer 11 / sync 17 / store 7 / snapshots 6 / maintenance 2 / insights 9 / migrations 5 / gates 5 / templates 5 / highlight 4 / labels 27 / providers 6）
+- `npm run test`：145 条通过（dates 4 / status 11 / filter 9 / urlstate 5 / paste 10 / transfer 11 / sync 17 / store 8 / snapshots 6 / maintenance 2 / insights 9 / migrations 5 / gates 5 / templates 5 / highlight 4 / labels 27 / providers 7）
 - `npm run build`：成功；首屏 JS gzip 约 101.6 KB（预算 150 KB）
 - `npm run build:pages`：成功；首屏 JS gzip 约 101.6 KB（含 Gist 同步）
 - `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.7.0-<时间戳>`

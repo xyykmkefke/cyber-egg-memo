@@ -11,7 +11,7 @@
     type PlatformGroup,
     type RuleSuggestion
   } from '../lib/insights';
-  import { canonicalProvider } from '../lib/providers';
+  import { providerAliasTarget } from '../lib/providers';
   import { batchAddEligibility, batchAddTags, batchSetVerified, normalizeProviders } from '../lib/store';
   import { diffDays } from '../lib/dates';
   import { earliestDeadline } from '../lib/status';
@@ -39,7 +39,7 @@
     .filter((entry) => entry.suggestion.tags.length > 0 || entry.suggestion.eligibility.length > 0)
     .slice(0, 8);
   $: aliasCount = items.filter(
-    (offer) => !offer.deletedAt && canonicalProvider(offer.provider) !== offer.provider
+    (offer) => !offer.deletedAt && providerAliasTarget(offer.provider) !== null
   ).length;
   $: reviewDue = items.filter(
     (offer) =>
