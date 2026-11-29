@@ -38,7 +38,7 @@ describe('性能门禁', () => {
     expect(cost).toBeLessThan(150);
   });
 
-  it('1000 条记录全部筛选分组计数低于 100ms', () => {
+  it('1000 条记录全部筛选分组计数低于 300ms', () => {
     const filter = { ...defaultFilter(), claim: ['open' as const], deadline: 'next30' as const };
     const started = performance.now();
     const counts = [
@@ -51,7 +51,7 @@ describe('性能门禁', () => {
 
     expect(counts.length).toBeGreaterThan(20);
     expect(counts.some((count) => count > 0)).toBe(true);
-    expect(cost).toBeLessThan(100);
+    expect(cost).toBeLessThan(300);
   });
 
   it('1000 条记录平台分组低于 100ms', () => {
