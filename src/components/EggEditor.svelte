@@ -147,11 +147,17 @@
 
   async function submit(): Promise<void> {
     error = '';
-    if (!draft.provider.trim() || !draft.title.trim()) {
+    // 先归一化再校验：中文/纯符号输入归一后是空串，必须拦下，否则会存成空平台，
+    // 让去重键退化成「|标题|截止日」而把不同平台误判为重复。
+    draft.provider = canonicalProvider(draft.provider);
+    if (!draft.provider) {
+      error = '平台需英文 slug（中文名请填「平台显示名」）';
+      return;
+    }
+    if (!draft.title.trim()) {
       error = '平台与标题必填';
       return;
     }
-    draft.provider = canonicalProvider(draft.provider);
     if (draft.acquisition.mode === 'manual' && !draft.acquisition.cadence) {
       draft.acquisition.cadence = 'once';
     }
