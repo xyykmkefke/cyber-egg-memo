@@ -58,7 +58,7 @@
 - `npm run build`：成功；首屏 JS gzip 约 101.9 KB（预算 150 KB）
 - `npm run build:pages`：成功；首屏 JS gzip 约 101.9 KB（含 Gist 同步）
 - `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.7.2-<时间戳>`
-- 线上冒烟（2026-11-29 v1.7.1 发布后）：`index.html` / `manifest.webmanifest` / `sw.js` / PNG 图标均 200；`sw.js` 缓存名为 `cyber-egg-shell-1.7.1-<时间戳>`；线上 JS 与本地 `build:pages` 产物同哈希（`index-CEm-4_bK.js`），且含本次新增文案「平台需英文 slug」「无法解析已跳过」，确认修复已上线；线上 JS 含 Gist 同步文案（v1.2.0 起 Pages 构建启用同步，v1.1.0 时代「线上 JS 不含同步面板文案」的结论已失效）
+- 线上冒烟（2026-11-29 v1.7.2 发布后）：`index.html` / `manifest.webmanifest` / `sw.js` / PNG 图标均 200；`sw.js` 缓存名为 `cyber-egg-shell-1.7.2-<时间戳>`；线上 JS 与本地 `build:pages` 产物同哈希（`index-LH0GbMlf.js`）；线上 JS 仍含 Gist 同步文案（v1.2.0 起 Pages 构建启用同步）
 - 性能与对比度门禁：均通过
 - 1000 条实测（生产构建，Chromium 960×571，Long Task API）：一次性渲染 1000 条约 630ms 长任务；改为分批渲染后筛选变更约 55ms、清空筛选无 >50ms 长任务，初始 DOM 节点约 22k 降到约 1.6k；滚动到底自动续载到 360 条正常
 
