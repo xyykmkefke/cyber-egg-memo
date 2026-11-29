@@ -13,6 +13,26 @@ export function todayISO(now: Date = new Date()): string {
   return parts;
 }
 
+/**
+ * 距「业务时区（默认上海）下一个零点」的毫秒数，用于跨零点刷新「今天」。
+ * 页面长期开着不动时，`today` 不刷新会让到期/可领状态停在昨天。
+ */
+export function msUntilNextDay(now: Date = new Date(), timeZone = SHANGHAI): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour12: false,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  }).formatToParts(now);
+  const at = (type: string): number =>
+    Number(parts.find((part) => part.type === type)?.value ?? 0);
+  const elapsed =
+    ((at('hour') % 24) * 3_600 + at('minute') * 60 + at('second')) * 1_000 +
+    now.getMilliseconds();
+  return 86_400_000 - elapsed;
+}
+
 export function addDays(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);

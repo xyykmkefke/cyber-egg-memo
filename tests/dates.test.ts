@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, diffDays, periodKey, todayISO } from '../src/lib/dates';
+import { addDays, diffDays, msUntilNextDay, periodKey, todayISO } from '../src/lib/dates';
 
 describe('dates', () => {
   it('todayISO 使用 Asia/Shanghai 时区', () => {
@@ -23,5 +23,16 @@ describe('dates', () => {
     expect(periodKey('2026-11-29', 'daily')).toBe('2026-11-29');
     expect(periodKey('2026-11-29', 'monthly')).toBe('2026-11');
     expect(periodKey('2026-11-29', 'weekly')).toMatch(/^2026-W\d{2}$/);
+  });
+});
+
+describe('跨零点刷新', () => {
+  it('msUntilNextDay 按上海时区算到下一个零点', () => {
+    // 2026-11-30T00:00:00Z = 上海 08:00 → 距次日零点 16 小时
+    expect(msUntilNextDay(new Date('2026-11-30T00:00:00.000Z'))).toBe(16 * 3_600_000);
+    // 2026-11-30T15:59:59Z = 上海 23:59:59 → 还差 1 秒
+    expect(msUntilNextDay(new Date('2026-11-30T15:59:59.000Z'))).toBe(1_000);
+    // 带毫秒
+    expect(msUntilNextDay(new Date('2026-11-30T15:59:59.500Z'))).toBe(500);
   });
 });

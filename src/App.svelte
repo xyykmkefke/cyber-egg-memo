@@ -47,7 +47,7 @@
     type FilterState,
     type SortMode
   } from './lib/filter';
-  import { todayISO } from './lib/dates';
+  import { msUntilNextDay, todayISO } from './lib/dates';
   import {
     ACCESS_CHANNELS,
     ASSET_TYPES,
@@ -142,6 +142,20 @@
   onMount(() => {
     const updateToday = () => (today = todayISO());
     updateToday();
+
+    // 页面长期开着（例如桌面端过夜）时也要跨零点刷新「今天」，否则到期/可领状态停在昨天。
+    let dayTimer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleDayTick = () => {
+      if (dayTimer) clearTimeout(dayTimer);
+      dayTimer = setTimeout(
+        () => {
+          updateToday();
+          scheduleDayTick();
+        },
+        Math.max(1000, msUntilNextDay())
+      );
+    };
+    scheduleDayTick();
 
     const fromHash = decodeFilterHash(location.hash);
     if (fromHash) {
@@ -249,6 +263,7 @@
       }
       offTab();
       if (toastTimer) clearTimeout(toastTimer);
+      if (dayTimer) clearTimeout(dayTimer);
     };
   });
 
