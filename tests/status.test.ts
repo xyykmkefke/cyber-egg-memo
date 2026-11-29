@@ -86,3 +86,39 @@ describe('access 与时限', () => {
     expect(isGrantExpired(grant, offer, '2026-11-28')).toBe(true);
   });
 });
+
+describe('持有状态：自动到账', () => {
+  it('自动到账记录无需手动标记已领也算持有', () => {
+    expect(holdingState(makeOffer({ acquisition: { mode: 'auto', cadence: 'once' } }), TODAY)).toBe(
+      'held'
+    );
+  });
+
+  it('自动到账记录同样按日期推导过期与用完', () => {
+    expect(
+      holdingState(
+        makeOffer({ acquisition: { mode: 'auto' }, usageDeadline: '2026-11-28' }),
+        TODAY
+      )
+    ).toBe('expired');
+    expect(
+      holdingState(
+        makeOffer({ acquisition: { mode: 'auto' }, quantity: { total: 2, used: 2 } }),
+        TODAY
+      )
+    ).toBe('used_up');
+    expect(
+      holdingState(
+        makeOffer({ acquisition: { mode: 'auto' }, quantity: { total: 2, used: 1 } }),
+        TODAY
+      )
+    ).toBe('partial');
+  });
+
+  it('失效记录与无需领取记录仍为 none', () => {
+    expect(
+      holdingState(makeOffer({ acquisition: { mode: 'auto' }, status: 'invalid' }), TODAY)
+    ).toBe('none');
+    expect(holdingState(makeOffer({ acquisition: { mode: 'none' } }), TODAY)).toBe('none');
+  });
+});

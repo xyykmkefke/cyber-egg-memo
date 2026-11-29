@@ -69,7 +69,10 @@ export function remainingTotal(offer: Offer): number | null {
 }
 
 export function holdingState(offer: Offer, today: string): HoldingState {
-  if (offer.status !== 'claimed') return 'none';
+  if (offer.status === 'invalid') return 'none';
+  // 「自动到账」按设计文档注册/登录后即持有，不要求手动标记已领。
+  const held = offer.status === 'claimed' || offer.acquisition.mode === 'auto';
+  if (!held) return 'none';
   if (offer.usageDeadline && today > offer.usageDeadline) return 'expired';
   if (offer.grants.length > 0 && offer.grants.every((g) => isGrantExpired(g, offer, today))) {
     return 'expired';
