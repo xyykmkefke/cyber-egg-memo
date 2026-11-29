@@ -24,6 +24,16 @@ export interface SyncReport {
   pushed: number;
   gistId: string;
   lastSyncAt: string;
+  conflicts: SyncConflict[];
+}
+
+/** 两端自上次同步后都改过同一条记录，已按更新时间保留其中一版。 */
+export interface SyncConflict {
+  id: string;
+  title: string;
+  winner: 'local' | 'remote';
+  localUpdatedAt: string;
+  remoteUpdatedAt: string;
 }
 
 export interface SyncState {
@@ -91,6 +101,11 @@ export async function clearSyncConfig(): Promise<void> {
 export async function getLastSyncAt(): Promise<string> {
   const row = await db.meta.get(LAST_KEY);
   return typeof row?.value === 'string' ? row.value : '';
+}
+
+export async function getLastConflicts(): Promise<SyncConflict[]> {
+  const row = await db.meta.get('lastConflicts');
+  return Array.isArray(row?.value) ? (row.value as SyncConflict[]) : [];
 }
 
 export async function pendingCount(): Promise<number> {
@@ -357,6 +372,10 @@ export function isNewerOffer(
   return (incoming.rev ?? 0) > (current.rev ?? 0);
 }
 
+function sameOffer(a: Offer, b: Offer): boolean {
+  return JSON.stringify(coerceOffer(a)) === JSON.stringify(coerceOffer(b));
+}
+
 export function canonicalPayload(payload: SyncPayload): string {
   const normalized = normalizePayload(payload);
   const offers = [...normalized.offers].sort((a, b) => a.id.localeCompare(b.id));
@@ -398,13 +417,31 @@ async function buildLocalPayload(): Promise<SyncPayload> {
 
 export function mergePayload(
   local: SyncPayload,
-  remote: SyncPayload | null
-): { merged: SyncPayload; pulled: number } {
+  remote: SyncPayload | null,
+  lastSyncAt = ''
+): { merged: SyncPayload; pulled: number; conflicts: SyncConflict[] } {
   const offers = new Map<string, Offer>(local.offers.map((offer) => [offer.id, offer]));
+  const conflicts: SyncConflict[] = [];
   let pulled = 0;
 
   for (const incoming of remote?.offers ?? []) {
     const current = offers.get(incoming.id);
+    if (
+      current &&
+      lastSyncAt &&
+      current.updatedAt > lastSyncAt &&
+      incoming.updatedAt > lastSyncAt &&
+      !sameOffer(current, incoming)
+    ) {
+      const remoteWins = isNewerOffer(incoming, current);
+      conflicts.push({
+        id: incoming.id,
+        title: remoteWins ? incoming.title : current.title,
+        winner: remoteWins ? 'remote' : 'local',
+        localUpdatedAt: current.updatedAt,
+        remoteUpdatedAt: incoming.updatedAt
+      });
+    }
     if (!current || isNewerOffer(incoming, current)) {
       offers.set(incoming.id, incoming);
       pulled++;
@@ -444,7 +481,8 @@ export function mergePayload(
       views: [...views.values()],
       viewDeletes
     },
-    pulled
+    pulled,
+    conflicts
   };
 }
 
@@ -495,6 +533,7 @@ interface RunResult {
   pushed: number;
   gistId: string;
   created: boolean;
+  conflicts: SyncConflict[];
 }
 
 async function runSync(
@@ -520,12 +559,14 @@ async function runSync(
       applied: 0,
       pushed: local.offers.length + local.views.length,
       gistId: createdId,
-      created: true
+      created: true,
+      conflicts: []
     };
   }
 
   const remote = await readGist(fetchImpl, config.token, gistId);
-  const { merged, pulled } = mergePayload(local, remote.payload);
+  const lastSyncAt = await getLastSyncAt();
+  const { merged, pulled, conflicts } = mergePayload(local, remote.payload, lastSyncAt);
   const applied = await applyMerged(merged);
 
   let pushed = 0;
@@ -539,7 +580,7 @@ async function runSync(
     pushed = merged.offers.length + merged.views.length;
   }
 
-  return { pulled, applied, pushed, gistId, created: false };
+  return { pulled, applied, pushed, gistId, created: false, conflicts };
 }
 
 export async function syncNow(config: SyncConfig, deps: SyncDeps = {}): Promise<SyncReport> {
@@ -563,14 +604,17 @@ export async function syncNow(config: SyncConfig, deps: SyncDeps = {}): Promise<
 
     const lastSyncAt = new Date().toISOString();
     await db.meta.put({ key: LAST_KEY, value: lastSyncAt });
+    await db.meta.put({ key: 'lastConflicts', value: result.conflicts });
     const pending = await pendingCount();
+    const conflictNote =
+      result.conflicts.length > 0 ? `，冲突 ${result.conflicts.length} 条` : '';
     syncStatus.set({
       phase: 'ok',
       pending,
       lastSyncAt,
       message: result.created
-        ? `已创建私有 Gist，上传 ${result.pushed} 条`
-        : `拉取 ${result.pulled} 条，应用 ${result.applied} 条，上传 ${result.pushed} 条`
+        ? `已创建 secret Gist，上传 ${result.pushed} 条`
+        : `拉取 ${result.pulled} 条，应用 ${result.applied} 条，上传 ${result.pushed} 条${conflictNote}`
     });
 
     return { ...result, lastSyncAt };

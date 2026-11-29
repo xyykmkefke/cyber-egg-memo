@@ -209,6 +209,64 @@ export async function batchRemove(ids: string[]): Promise<void> {
   await load();
 }
 
+/** 撤销删除/批量操作：把快照整条写回，更新时间与 rev 前进，避免被旧墓碑盖掉。 */
+export async function restoreOffers(records: Offer[]): Promise<void> {
+  if (records.length === 0) return;
+  const clientId = await ensureClientId();
+  const now = new Date().toISOString();
+  const restored: Offer[] = records.map((record) => {
+    const { deletedAt: _deletedAt, ...rest } = record;
+    return {
+      ...rest,
+      updatedAt: now,
+      rev: record.rev + 1,
+      clientId: record.clientId || clientId
+    };
+  });
+
+  await db.transaction('rw', db.offers, db.ops, async () => {
+    for (const record of restored) {
+      await db.offers.put(record);
+      await db.ops.put(makeOp(clientId, now, 'restore', 'offer', record.id, record));
+    }
+  });
+  await load();
+}
+
+export async function batchSetVerified(ids: string[], date: string): Promise<void> {
+  if (ids.length === 0) return;
+  await updateMany(ids, () => ({ verifiedAt: date }));
+}
+
+/** 清空全部记录与视图。记录以墓碑写回，保证同步时能删除其他设备上的同一批数据。 */
+export async function clearAllData(): Promise<{ offers: number; views: number }> {
+  const clientId = await ensureClientId();
+  const now = new Date().toISOString();
+  const [offerRows, viewRows] = await Promise.all([db.offers.toArray(), db.views.toArray()]);
+  const live = offerRows.filter((offer) => !offer.deletedAt);
+
+  await db.transaction('rw', db.offers, db.views, db.ops, async () => {
+    for (const offer of live) {
+      const record: Offer = {
+        ...offer,
+        deletedAt: now,
+        updatedAt: now,
+        rev: offer.rev + 1
+      };
+      await db.offers.put(record);
+      await db.ops.put(makeOp(clientId, now, 'delete', 'offer', record.id, record));
+    }
+    for (const view of viewRows) {
+      await db.views.delete(view.id);
+      await db.ops.put(makeOp(clientId, now, 'delete', 'view', view.id, view));
+    }
+  });
+
+  await load();
+  await loadViews();
+  return { offers: live.length, views: viewRows.length };
+}
+
 /* ------------------------------------------------------------------ */
 /* 保存视图                                                             */
 /* ------------------------------------------------------------------ */

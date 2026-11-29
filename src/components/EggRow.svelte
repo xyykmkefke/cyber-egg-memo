@@ -21,6 +21,9 @@
   $: extraGrants = offer.grants.length > 1 ? ` +${offer.grants.length - 1}` : '';
   $: api = canUseInCode(offer);
   $: onlyClient = clientOnly(offer);
+  $: reviewDue =
+    offer.status !== 'invalid' &&
+    (!offer.verifiedAt || diffDays(offer.verifiedAt, today) > 30);
 
   function deadlineText(): string {
     if (!deadline || remainingDays === null) return '无期限';
@@ -58,6 +61,9 @@
       <span class="badge" class:ok={holding === 'held'} class:warn={holding === 'partial'} class:bad={holding === 'expired'}>
         {HOLDING_LABELS[holding]}
       </span>
+      {#if reviewDue}
+        <span class="badge warn" title="超过 30 天未核实">待复核</span>
+      {/if}
       {#if api}
         <span class="badge api">API</span>
       {:else if onlyClient}

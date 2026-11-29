@@ -11,7 +11,7 @@
     type RuleSuggestion
   } from '../lib/insights';
   import { canonicalProvider } from '../lib/providers';
-  import { batchAddEligibility, batchAddTags, normalizeProviders } from '../lib/store';
+  import { batchAddEligibility, batchAddTags, batchSetVerified, normalizeProviders } from '../lib/store';
   import { diffDays } from '../lib/dates';
   import { earliestDeadline } from '../lib/status';
   import type { Offer, Unit } from '../lib/types';
@@ -40,6 +40,12 @@
   $: aliasCount = items.filter(
     (offer) => !offer.deletedAt && canonicalProvider(offer.provider) !== offer.provider
   ).length;
+  $: reviewDue = items.filter(
+    (offer) =>
+      !offer.deletedAt &&
+      offer.status !== 'invalid' &&
+      (!offer.verifiedAt || diffDays(offer.verifiedAt, today) > 30)
+  );
 
   function totalsText(group: PlatformGroup): string {
     const parts = Object.entries(group.totals).map(([unit, amount]) =>
@@ -76,6 +82,30 @@
     try {
       const count = await normalizeProviders();
       onDone(count > 0 ? `已归一化 ${count} 条记录的平台名` : '没有需要归一化的平台');
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function verifyOne(id: string): Promise<void> {
+    busy = true;
+    try {
+      await batchSetVerified([id], today);
+      onDone('已标记为已核实');
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function verifyAll(): Promise<void> {
+    if (reviewDue.length === 0) return;
+    busy = true;
+    try {
+      await batchSetVerified(
+        reviewDue.map((offer) => offer.id),
+        today
+      );
+      onDone(`已核实 ${reviewDue.length} 条记录`);
     } finally {
       busy = false;
     }
@@ -165,6 +195,30 @@
             </li>
           {/each}
         </ul>
+      {/if}
+    </details>
+
+    <details class="section" open>
+      <summary>待复核（{reviewDue.length}）</summary>
+      <p class="hint">从未核实或超过 30 天未核实的记录；核实日期写入今天。</p>
+      {#if reviewDue.length === 0}
+        <p class="hint">全部已核实。</p>
+      {:else}
+        <ul class="group-list">
+          {#each reviewDue.slice(0, 8) as offer (offer.id)}
+            <li>
+              <button class="link" on:click={() => { onEdit(offer); onClose(); }}>{offer.title}</button>
+              <span class="group-total">{offer.verifiedAt ?? '从未核实'}</span>
+              <button class="btn" disabled={busy} on:click={() => void verifyOne(offer.id)}>标记核实</button>
+            </li>
+          {/each}
+        </ul>
+        {#if reviewDue.length > 8}
+          <p class="hint">另有 {reviewDue.length - 8} 条…</p>
+        {/if}
+        <button class="btn" disabled={busy} on:click={() => void verifyAll()}>
+          全部标记已核实（{reviewDue.length}）
+        </button>
       {/if}
     </details>
 

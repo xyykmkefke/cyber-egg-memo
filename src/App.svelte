@@ -12,6 +12,7 @@
     batchClaim,
     batchRemove,
     batchSetStatus,
+    batchSetVerified,
     deleteView,
     load,
     loadViews,
@@ -19,6 +20,7 @@
     markClaimed,
     offers,
     removeOffer,
+    restoreOffers,
     saveView,
     savedViews
   } from './lib/store';
@@ -57,6 +59,7 @@
   let selected = new Set<string>();
   let toast = '';
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  let undoAction: { label: string; run: () => Promise<void> } | null = null;
 
   /** Pages 本地版构建通过 VITE_SYNC=off 关闭跨设备同步入口。 */
   const SYNC_ENABLED = import.meta.env.VITE_SYNC !== 'off';
@@ -140,11 +143,35 @@
     }
   }
 
-  function notify(message: string): void {
+  function notify(
+    message: string,
+    undo?: { label: string; run: () => Promise<void> }
+  ): void {
     toast = message;
+    undoAction = undo ?? null;
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (toast = ''), 3200);
+    toastTimer = setTimeout(
+      () => {
+        toast = '';
+        undoAction = null;
+      },
+      undo ? 8000 : 3200
+    );
     if (SYNC_ENABLED) void refreshPending();
+  }
+
+  async function runUndo(): Promise<void> {
+    const action = undoAction;
+    undoAction = null;
+    toast = '';
+    if (toastTimer) clearTimeout(toastTimer);
+    if (!action) return;
+    try {
+      await action.run();
+      notify('已撤销');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error));
+    }
   }
 
   function toggle(
@@ -188,41 +215,95 @@
   }
 
   async function claim(offer: Offer): Promise<void> {
+    const snapshot = structuredClone(offer);
     await markClaimed(offer);
-    notify('已标记为已领');
+    notify('已标记为已领', {
+      label: '撤销',
+      run: async () => {
+        await restoreOffers([snapshot]);
+      }
+    });
   }
 
   async function remove(offer: Offer): Promise<void> {
     if (!window.confirm(`删除「${offer.title}」？`)) return;
+    const snapshot = structuredClone(offer);
     await removeOffer(offer.id);
-    notify('已删除');
+    notify('已删除', {
+      label: '撤销',
+      run: async () => {
+        await restoreOffers([snapshot]);
+      }
+    });
+  }
+
+  function selectedSnapshots(): Offer[] {
+    return $offers
+      .filter((offer) => selected.has(offer.id))
+      .map((offer) => structuredClone(offer));
   }
 
   async function batchClaimSelected(): Promise<void> {
+    const snapshots = selectedSnapshots();
     await batchClaim([...selected]);
     selected = new Set();
-    notify('已标记为已领');
+    notify('已标记为已领', {
+      label: '撤销',
+      run: async () => {
+        await restoreOffers(snapshots);
+      }
+    });
   }
 
   async function batchInvalid(): Promise<void> {
+    const snapshots = selectedSnapshots();
     await batchSetStatus([...selected], 'invalid');
     selected = new Set();
-    notify('已标记为失效');
+    notify('已标记为失效', {
+      label: '撤销',
+      run: async () => {
+        await restoreOffers(snapshots);
+      }
+    });
   }
 
   async function batchTag(): Promise<void> {
     const input = window.prompt('追加标签（逗号分隔）');
     if (!input?.trim()) return;
+    const snapshots = selectedSnapshots();
     await batchAddTags([...selected], input.split(/[,，]/));
     selected = new Set();
-    notify('标签已追加');
+    notify('标签已追加', {
+      label: '撤销',
+      run: async () => {
+        await restoreOffers(snapshots);
+      }
+    });
+  }
+
+  async function batchVerify(): Promise<void> {
+    const snapshots = selectedSnapshots();
+    await batchSetVerified([...selected], today);
+    selected = new Set();
+    notify('已标记为已核实', {
+      label: '撤销',
+      run: async () => {
+        await restoreOffers(snapshots);
+      }
+    });
   }
 
   async function batchDelete(): Promise<void> {
     if (!window.confirm(`删除选中的 ${selected.size} 条记录？`)) return;
+    const snapshots = selectedSnapshots();
     await batchRemove([...selected]);
     selected = new Set();
-    notify('已删除');
+    notify('已删除', {
+      label: '撤销',
+      run: async () => {
+        await restoreOffers(snapshots);
+      }
+    });
   }
 
   async function handleSaveView(): Promise<void> {
@@ -386,6 +467,7 @@
   <div class="batchbar">
     <span class="batch-count">已选 {selected.size} 条</span>
     <button class="btn" on:click={() => void batchClaimSelected()}>标记已领</button>
+    <button class="btn" on:click={() => void batchVerify()}>标记核实</button>
     <button class="btn" on:click={() => void batchInvalid()}>标记失效</button>
     <button class="btn" on:click={() => void batchTag()}>加标签</button>
     <button class="btn danger" on:click={() => void batchDelete()}>删除</button>
@@ -394,7 +476,12 @@
 {/if}
 
 {#if toast}
-  <div class="toast" role="status">{toast}</div>
+  <div class="toast" role="status">
+    <span>{toast}</span>
+    {#if undoAction}
+      <button class="toast-action" on:click={() => void runUndo()}>{undoAction.label}</button>
+    {/if}
+  </div>
 {/if}
 
 {#if showEditor && editing}

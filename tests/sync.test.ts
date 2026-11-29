@@ -360,4 +360,39 @@ describe('Gist 同步', () => {
     expect(pulled).toBe(1);
     expect(canonicalPayload(merged)).toContain('远端新');
   });
+
+  it('两端自上次同步后都改过同一条时报告冲突', () => {
+    const local = payload([
+      makeOffer({
+        id: 'a',
+        title: '本地改法',
+        clientId: 'dev-a',
+        updatedAt: '2026-11-29T00:00:00.000Z'
+      })
+    ]);
+    const remote = payload([
+      makeOffer({
+        id: 'a',
+        title: '远端改法',
+        clientId: 'dev-b',
+        updatedAt: '2026-11-30T00:00:00.000Z'
+      })
+    ]);
+
+    const { conflicts } = mergePayload(local, remote, '2026-11-20T00:00:00.000Z');
+    expect(conflicts).toHaveLength(1);
+    expect(conflicts[0]).toMatchObject({ id: 'a', winner: 'remote', title: '远端改法' });
+  });
+
+  it('只有一端在同步后改过时不报冲突', () => {
+    const local = payload([
+      makeOffer({ id: 'a', title: '本地', updatedAt: '2026-11-10T00:00:00.000Z' })
+    ]);
+    const remote = payload([
+      makeOffer({ id: 'a', title: '远端', updatedAt: '2026-11-30T00:00:00.000Z' })
+    ]);
+
+    const { conflicts } = mergePayload(local, remote, '2026-11-20T00:00:00.000Z');
+    expect(conflicts).toEqual([]);
+  });
 });

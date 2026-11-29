@@ -8,7 +8,7 @@
     planImport,
     type ConflictMode
   } from '../lib/transfer';
-  import { importOffers } from '../lib/store';
+  import { clearAllData, importOffers } from '../lib/store';
   import {
     createSnapshot,
     getPersistStatus,
@@ -81,6 +81,25 @@
       error = e instanceof Error ? e.message : String(e);
     } finally {
       snapBusy = false;
+    }
+  }
+
+  async function clearAll(): Promise<void> {
+    const answer = window.prompt(
+      '这会删除全部记录与视图，并同步删除其他设备上的同一批数据。输入「清空」确认：'
+    );
+    if (answer !== '清空') return;
+    busy = true;
+    error = '';
+    try {
+      await createSnapshot('manual');
+      const result = await clearAllData();
+      await refreshSnapshots();
+      onDone(`已清空 ${result.offers} 条记录、${result.views} 个视图；清空前快照已保留`);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      busy = false;
     }
   }
 
@@ -255,6 +274,14 @@
           </button>
         </div>
       {/if}
+    </details>
+
+    <details class="section">
+      <summary>危险操作</summary>
+      <p class="hint">
+        清空会删除全部记录与视图，并通过同步删除其他设备上的同一批数据。清空前会自动创建一份本地快照，可从上方恢复。
+      </p>
+      <button class="btn danger" on:click={() => void clearAll()} disabled={busy}>清空全部数据</button>
     </details>
 
     {#if error}

@@ -2,12 +2,14 @@
   import { onMount } from 'svelte';
   import {
     clearSyncConfig,
+    getLastConflicts,
     getLastSyncAt,
     loadSyncConfig,
     refreshPending,
     saveSyncConfig,
     syncNow,
-    syncStatus
+    syncStatus,
+    type SyncConflict
   } from '../lib/sync';
   import { getClientId } from '../lib/store';
 
@@ -17,6 +19,7 @@
   let gistId = '';
   let deviceId = '';
   let lastSyncAt = '';
+  let conflicts: SyncConflict[] = [];
   let busy = false;
   let error = '';
   let notice = '';
@@ -32,6 +35,7 @@
         deviceId = await getClientId();
       }
       lastSyncAt = await getLastSyncAt();
+      conflicts = await getLastConflicts();
       await refreshPending();
     })();
   });
@@ -64,6 +68,7 @@
       const report = await syncNow(config);
       gistId = report.gistId;
       lastSyncAt = report.lastSyncAt;
+      conflicts = report.conflicts;
       if (report.pushed > 0 && report.pulled === 0) {
         notice = `已上传 ${report.pushed} 条到 Gist`;
       } else if (report.pushed === 0 && report.pulled > 0) {
@@ -150,6 +155,26 @@
       </div>
       <div>{$syncStatus.message || '尚未同步'}</div>
     </div>
+
+    {#if conflicts.length > 0}
+      <div class="sync-status phase-error">
+        <div><strong>上次同步冲突 {conflicts.length} 条</strong>（已保留较新版本）</div>
+        <ul class="group-list">
+          {#each conflicts.slice(0, 8) as conflict (conflict.id)}
+            <li>
+              <span class="plan-title">{conflict.title}</span>
+              <span class="group-total">
+                {conflict.winner === 'remote' ? '保留远端' : '保留本机'}
+                · {conflict.localUpdatedAt.slice(0, 16)} / {conflict.remoteUpdatedAt.slice(0, 16)}
+              </span>
+            </li>
+          {/each}
+        </ul>
+        {#if conflicts.length > 8}
+          <div class="hint">另有 {conflicts.length - 8} 条…</div>
+        {/if}
+      </div>
+    {/if}
 
     {#if notice}
       <p class="hint">{notice}</p>
