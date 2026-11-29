@@ -2,6 +2,8 @@ import { writable } from 'svelte/store';
 import { db } from './db';
 import { coerceOffer, coerceView } from './transfer';
 import { getClientId, load, loadViews } from './store';
+import { newId } from './id';
+import { broadcastChange } from './crosstab';
 import { SCHEMA_VERSION } from './types';
 import type { Offer } from './types';
 import type { SavedView } from './filter';
@@ -34,6 +36,8 @@ export interface SyncConflict {
   winner: 'local' | 'remote';
   localUpdatedAt: string;
   remoteUpdatedAt: string;
+  local: Offer;
+  remote: Offer;
 }
 
 export interface SyncState {
@@ -64,6 +68,8 @@ const FILE_NAME = 'cyber-egg.json';
 const DESCRIPTION = 'cyber-egg-memo-sync';
 const CONFIG_KEY = 'gistSyncConfig';
 const LAST_KEY = 'lastSyncAt';
+
+let serverNow = '';
 
 /* ------------------------------------------------------------------ */
 /* 配置（Token 只存本机 IndexedDB）                                     */
@@ -106,6 +112,43 @@ export async function getLastSyncAt(): Promise<string> {
 export async function getLastConflicts(): Promise<SyncConflict[]> {
   const row = await db.meta.get('lastConflicts');
   return Array.isArray(row?.value) ? (row.value as SyncConflict[]) : [];
+}
+
+/** 对单条冲突选择保留本机或远端；写入后需要再同步一次才会推到云端。 */
+export async function resolveConflict(id: string, choice: 'local' | 'remote'): Promise<void> {
+  const conflicts = await getLastConflicts();
+  const conflict = conflicts.find((item) => item.id === id);
+  if (!conflict) return;
+
+  const source = choice === 'local' ? conflict.local : conflict.remote;
+  const clientId = await getClientId();
+  const now = new Date().toISOString();
+  const record: Offer = {
+    ...source,
+    updatedAt: now,
+    rev: Math.max(conflict.local.rev ?? 0, conflict.remote.rev ?? 0, source.rev ?? 0) + 1,
+    clientId
+  };
+
+  await db.transaction('rw', db.offers, db.ops, async () => {
+    await db.offers.put(record);
+    await db.ops.put({
+      opId: newId(),
+      clientId,
+      ts: now,
+      type: 'restore',
+      entity: 'offer',
+      recordId: record.id,
+      patch: record
+    });
+  });
+
+  await db.meta.put({
+    key: 'lastConflicts',
+    value: conflicts.filter((item) => item.id !== id)
+  });
+  await load();
+  broadcastChange();
 }
 
 export async function pendingCount(): Promise<number> {
@@ -195,6 +238,11 @@ async function gistRequest(
     }
     throw new GistError(response.status, message);
   }
+  const dateHeader = response.headers.get('date');
+  if (dateHeader) {
+    const parsed = new Date(dateHeader);
+    if (!Number.isNaN(parsed.getTime())) serverNow = parsed.toISOString();
+  }
   return response;
 }
 
@@ -210,13 +258,20 @@ interface GistBody {
 }
 
 async function findGist(fetchImpl: typeof fetch, token: string): Promise<string | null> {
-  const response = await gistRequest(fetchImpl, token, `${API}/gists?per_page=100`);
-  const list = (await response.json()) as GistBody[];
-  if (!Array.isArray(list)) return null;
-  for (const gist of list) {
-    if (gist.description === DESCRIPTION && gist.files?.[FILE_NAME]) {
-      return gist.id ?? null;
+  for (let page = 1; page <= 5; page++) {
+    const response = await gistRequest(
+      fetchImpl,
+      token,
+      `${API}/gists?per_page=100&page=${page}`
+    );
+    const list = (await response.json()) as GistBody[];
+    if (!Array.isArray(list) || list.length === 0) return null;
+    for (const gist of list) {
+      if (gist.description === DESCRIPTION && gist.files?.[FILE_NAME]) {
+        return gist.id ?? null;
+      }
     }
+    if (list.length < 100) return null;
   }
   return null;
 }
@@ -439,7 +494,9 @@ export function mergePayload(
         title: remoteWins ? incoming.title : current.title,
         winner: remoteWins ? 'remote' : 'local',
         localUpdatedAt: current.updatedAt,
-        remoteUpdatedAt: incoming.updatedAt
+        remoteUpdatedAt: incoming.updatedAt,
+        local: current,
+        remote: incoming
       });
     }
     if (!current || isNewerOffer(incoming, current)) {
@@ -590,6 +647,7 @@ export async function syncNow(config: SyncConfig, deps: SyncDeps = {}): Promise<
   const retries = deps.retries ?? 3;
 
   syncStatus.update((state) => ({ ...state, phase: 'syncing', message: '同步中…' }));
+  serverNow = '';
 
   try {
     const result = await withRetry(() => runSync(config, fetchImpl), retries, sleep);
@@ -602,7 +660,12 @@ export async function syncNow(config: SyncConfig, deps: SyncDeps = {}): Promise<
       });
     }
 
-    const lastSyncAt = new Date().toISOString();
+    const clientNow = new Date().toISOString();
+    const skew = serverNow
+      ? Math.abs(Date.parse(serverNow) - Date.parse(clientNow))
+      : Number.POSITIVE_INFINITY;
+    // 服务端时间只用于小幅校正；偏差过大时仍用本机时间，避免待同步统计失真。
+    const lastSyncAt = serverNow && skew < 120_000 ? serverNow : clientNow;
     await db.meta.put({ key: LAST_KEY, value: lastSyncAt });
     await db.meta.put({ key: 'lastConflicts', value: result.conflicts });
     const pending = await pendingCount();

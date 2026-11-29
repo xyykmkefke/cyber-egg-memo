@@ -6,6 +6,7 @@ import {
   csvToOffers,
   dedupeKey,
   offersToCSV,
+  offersToMarkdown,
   parseBackup,
   planImport
 } from '../src/lib/transfer';
@@ -96,6 +97,28 @@ describe('CSV 导出与解析', () => {
     expect(back.tags).toEqual(['限时', '学生']);
     expect(back.claimWindow?.end).toBe('2026-12-05');
     expect(back.grants[0]).toMatchObject({ unit: 'tokens', amount: 1000, validUntil: '2026-12-31' });
+  });
+
+  it('CSV 补齐重置周期、数量与费用', () => {
+    const offer = makeOffer({
+      quantity: { total: 5, used: 2 },
+      acquisition: { mode: 'recharge', cadence: 'once', cost: { amount: 10, unit: 'cny' } },
+      grants: [
+        { unit: 'credits', amount: 100, scope: 'per_cycle', reset: { cycle: 'monthly', anchor: '1' } }
+      ]
+    });
+    const [back] = csvToOffers(offersToCSV([offer]));
+    expect(back.quantity).toEqual({ total: 5, used: 2 });
+    expect(back.acquisition.cost).toEqual({ amount: 10, unit: 'cny' });
+    expect(back.grants[0].reset).toEqual({ cycle: 'monthly', anchor: '1' });
+  });
+
+  it('Markdown 导出为表格并转义竖线', () => {
+    const offer = makeOffer({ title: '学生 | 额度', tags: ['限时'] });
+    const md = offersToMarkdown([offer]);
+    expect(md).toContain('| 平台 | 标题 |');
+    expect(md).toContain('学生 \\| 额度');
+    expect(md).toContain('| 限时 |');
   });
 });
 

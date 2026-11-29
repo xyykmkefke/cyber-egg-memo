@@ -10,11 +10,12 @@
   --warn: #fbbf24;
   --bad: #f87171;
   --radius: 14px;
+  --fs: 1;
   color-scheme: dark;
 }
 
 @media (prefers-color-scheme: light) {
-  :root {
+  :root:not([data-theme]) {
     --bg: #f5f7fb;
     --surface: #ffffff;
     --surface-2: #eef2fa;
@@ -27,6 +28,28 @@
     --bad: #b91c1c;
     color-scheme: light;
   }
+}
+
+:root[data-theme='light'] {
+  --bg: #f5f7fb;
+  --surface: #ffffff;
+  --surface-2: #eef2fa;
+  --border: #d8dfef;
+  --text: #141a2f;
+  --muted: #5b6784;
+  --accent: #2563eb;
+  --ok: #15803d;
+  --warn: #b45309;
+  --bad: #b91c1c;
+  color-scheme: light;
+}
+
+:root[data-font='small'] {
+  --fs: 0.92;
+}
+
+:root[data-font='large'] {
+  --fs: 1.1;
 }
 
 * {
@@ -75,13 +98,13 @@ header.app-header {
 }
 
 .app-title h1 {
-  font-size: 20px;
+  font-size: calc(20px * var(--fs));
   margin: 0;
 }
 
 .app-title .count {
   color: var(--muted);
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
 }
 
 .header-actions {
@@ -213,7 +236,7 @@ header.app-header {
 .filter-row .row-label {
   width: 72px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   flex: 0 0 auto;
 }
 
@@ -222,7 +245,7 @@ header.app-header {
   background: transparent;
   border-radius: 999px;
   padding: 5px 10px;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--fs));
   color: var(--muted);
 }
 
@@ -253,6 +276,14 @@ header.app-header {
   border-radius: var(--radius);
   padding: 12px 14px;
   cursor: pointer;
+  touch-action: pan-y;
+}
+
+mark {
+  background: color-mix(in srgb, var(--warn) 35%, transparent);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
 }
 
 .row:hover {
@@ -272,13 +303,13 @@ header.app-header {
 
 .provider {
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--fs));
   text-transform: lowercase;
 }
 
 .row h3 {
   margin: 2px 0 6px;
-  font-size: 15px;
+  font-size: calc(15px * var(--fs));
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -290,7 +321,7 @@ header.app-header {
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   color: var(--muted);
 }
 
@@ -298,7 +329,7 @@ header.app-header {
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 1px 6px;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--fs));
 }
 
 .badge.ok {
@@ -348,7 +379,7 @@ header.app-header {
 .row-actions .btn {
   min-height: 30px;
   padding: 4px 10px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
 }
 
 .empty {
@@ -369,7 +400,7 @@ header.app-header {
   border: none;
   background: var(--accent);
   color: #06122b;
-  font-size: 26px;
+  font-size: calc(26px * var(--fs));
   line-height: 1;
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
 }
@@ -402,7 +433,7 @@ header.app-header {
 
 .modal h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: calc(17px * var(--fs));
 }
 
 .field {
@@ -413,7 +444,7 @@ header.app-header {
 }
 
 .field > span {
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   color: var(--muted);
 }
 
@@ -425,7 +456,7 @@ header.app-header {
   border-radius: 9px;
   padding: 9px 10px;
   min-height: 40px;
-  font-size: 16px;
+  font-size: calc(16px * var(--fs));
 }
 
 .field textarea {
@@ -450,7 +481,7 @@ header.app-header {
 .section summary {
   cursor: pointer;
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--fs));
 }
 
 .checks {
@@ -464,7 +495,7 @@ header.app-header {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
 }
 
 .grant {
@@ -481,7 +512,7 @@ header.app-header {
 
 .error {
   color: var(--bad);
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   margin: 6px 0;
 }
 
@@ -513,6 +544,14 @@ header.app-header {
   .row-actions {
     flex-direction: row;
   }
+  .btn,
+  .toolbar input[type='search'],
+  .toolbar select {
+    min-height: 44px;
+  }
+  .chip {
+    padding: 7px 12px;
+  }
 }
 
 .batchbar {
@@ -534,7 +573,7 @@ header.app-header {
 }
 
 .batch-count {
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   color: var(--muted);
   margin-right: 2px;
 }
@@ -542,7 +581,7 @@ header.app-header {
 .batchbar .btn {
   min-height: 34px;
   padding: 5px 12px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
 }
 
 .toast {
@@ -555,7 +594,7 @@ header.app-header {
   color: var(--text);
   padding: 8px 16px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   z-index: 30;
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
   display: flex;
@@ -575,9 +614,77 @@ header.app-header {
   white-space: nowrap;
 }
 
+.error-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--bad);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bad) 12%, var(--surface));
+  color: var(--text);
+  font-size: calc(13px * var(--fs));
+}
+
+.error-banner .btn {
+  margin-left: auto;
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: calc(12px * var(--fs));
+}
+
+.command-modal {
+  align-self: flex-start;
+  height: auto;
+  max-height: 80vh;
+  margin-top: 12vh;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+
+.command-input {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: 0 12px;
+}
+
+.command-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.command-item {
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: calc(14px * var(--fs));
+}
+
+.command-item:hover,
+.command-item.on {
+  background: var(--surface-2);
+  border-color: var(--accent);
+}
+
 .hint {
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--fs));
   margin: 6px 0;
   line-height: 1.5;
 }
@@ -591,7 +698,7 @@ header.app-header {
 
 .plan-summary {
   margin: 10px 0 6px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
 }
 
 .plan-list {
@@ -607,7 +714,7 @@ header.app-header {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--fs));
   flex-wrap: wrap;
 }
 
@@ -647,7 +754,7 @@ header.app-header {
   gap: 8px;
   padding: 6px 8px;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   cursor: pointer;
 }
 
@@ -675,7 +782,7 @@ header.app-header {
 
 .paste-main strong {
   font-weight: 600;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   color: var(--muted);
   text-transform: lowercase;
 }
@@ -691,7 +798,7 @@ header.app-header {
   align-items: center;
   gap: 5px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   flex-wrap: wrap;
 }
 
@@ -710,7 +817,7 @@ header.app-header {
   border-radius: 999px;
   background: var(--warn);
   color: #1a1300;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs));
   font-weight: 700;
   line-height: 18px;
   text-align: center;
@@ -721,7 +828,7 @@ header.app-header {
   border-radius: var(--radius);
   background: var(--surface);
   padding: 10px 12px;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--fs));
   color: var(--muted);
   display: flex;
   flex-direction: column;
@@ -758,7 +865,7 @@ header.app-header {
   gap: 8px;
   padding-top: 6px;
   border-top: 1px dashed var(--border);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--fs));
 }
 
 .snapshot-list li:first-child {
@@ -780,7 +887,7 @@ header.app-header {
 .snapshot-list .btn {
   min-height: 30px;
   padding: 4px 10px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
 }
 
 .stat-row {
@@ -798,7 +905,7 @@ header.app-header {
 }
 
 .stat-n {
-  font-size: 22px;
+  font-size: calc(22px * var(--fs));
   font-weight: 700;
   line-height: 1.1;
 }
@@ -811,7 +918,7 @@ header.app-header {
 .stat-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--fs));
 }
 
 .stat-table th,
@@ -853,7 +960,7 @@ header.app-header {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   border-top: 1px dashed var(--border);
   padding-top: 6px;
 }
@@ -915,7 +1022,7 @@ header.app-header {
 
 .sug-title {
   font-weight: 600;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
 }
 
 .sug-chips {

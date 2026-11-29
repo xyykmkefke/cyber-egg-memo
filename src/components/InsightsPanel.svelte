@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusTrap } from '../lib/modal';
   import { formatAmount, label } from '../lib/labels';
   import {
     findDuplicates,
@@ -113,7 +114,13 @@
 </script>
 
 <div class="modal-backdrop" role="presentation" on:click|self={onClose}>
-  <div class="modal" role="dialog" aria-modal="true">
+  <div
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    tabindex="-1"
+    use:focusTrap={{ onEscape: onClose }}
+  >
     <div class="modal-header">
       <h2>统计与建议</h2>
       <button class="btn ghost" on:click={onClose}>关闭</button>

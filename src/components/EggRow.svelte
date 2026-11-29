@@ -1,5 +1,6 @@
 <script lang="ts">
   import { diffDays } from '../lib/dates';
+  import { highlight } from '../lib/highlight';
   import { formatAmount, CLAIM_LABELS, HOLDING_LABELS, label } from '../lib/labels';
   import { canUseInCode, claimState, clientOnly, earliestDeadline, holdingState } from '../lib/status';
   import type { Offer } from '../lib/types';
@@ -12,6 +13,7 @@
   export let selectable = false;
   export let selected = false;
   export let onSelect: (offer: Offer) => void = () => {};
+  export let query = '';
 
   $: claim = claimState(offer, today);
   $: holding = holdingState(offer, today);
@@ -24,6 +26,36 @@
   $: reviewDue =
     offer.status !== 'invalid' &&
     (!offer.verifiedAt || diffDays(offer.verifiedAt, today) > 30);
+
+  let touchStart: { x: number; y: number } | null = null;
+  let suppressClick = false;
+
+  function onTouchStart(event: TouchEvent): void {
+    if (event.touches.length !== 1) return;
+    touchStart = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+  }
+
+  function onTouchEnd(event: TouchEvent): void {
+    if (!touchStart) return;
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - touchStart.x;
+    const dy = touch.clientY - touchStart.y;
+    touchStart = null;
+    if (Math.abs(dx) < 60 || Math.abs(dy) > 40) return;
+
+    suppressClick = true;
+    setTimeout(() => (suppressClick = false), 300);
+    if (dx < 0) {
+      if (claim === 'open' || claim === 'not_started') onClaim(offer);
+    } else {
+      onDelete(offer);
+    }
+  }
+
+  function open(): void {
+    if (suppressClick) return;
+    onEdit(offer);
+  }
 
   function deadlineText(): string {
     if (!deadline || remainingDays === null) return '无期限';
@@ -38,8 +70,10 @@
   class:selected
   role="button"
   tabindex="0"
-  on:click={() => onEdit(offer)}
-  on:keydown={(e) => e.key === 'Enter' && onEdit(offer)}
+  on:click={open}
+  on:keydown={(e) => e.key === 'Enter' && open()}
+  on:touchstart={onTouchStart}
+  on:touchend={onTouchEnd}
 >
   <div class="row-main">
     <div class="row-head">
@@ -54,7 +88,7 @@
           />
         </span>
       {/if}
-      <span class="provider">{offer.providerLabel || offer.provider}</span>
+      <span class="provider">{@html highlight(offer.providerLabel || offer.provider, query)}</span>
       <span class="badge" class:ok={claim === 'open' || claim === 'auto'} class:warn={claim === 'not_started'} class:bad={claim === 'closed' || claim === 'invalid'}>
         {CLAIM_LABELS[claim]}
       </span>
@@ -70,7 +104,7 @@
         <span class="badge">客户端</span>
       {/if}
     </div>
-    <h3>{offer.title}</h3>
+    <h3>{@html highlight(offer.title, query)}</h3>
     <div class="meta">
       {#if firstGrant}
         <span>{formatAmount(firstGrant)}{extraGrants}</span>

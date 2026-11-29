@@ -78,6 +78,20 @@ describe('applyFilter', () => {
   it('智能排序把可领的排在已领之前', () => {
     expect(applyFilter(all, defaultFilter(), TODAY)[0].id).toBe('a');
   });
+
+  it('待复核只保留从未核实或超过 30 天的记录', () => {
+    const due = makeOffer({ id: 'due' });
+    const stale = makeOffer({ id: 'stale', verifiedAt: '2026-10-01' });
+    const fresh = makeOffer({ id: 'fresh', verifiedAt: '2026-11-20' });
+    const invalid = makeOffer({ id: 'invalid', status: 'invalid' });
+
+    const result = applyFilter(
+      [due, stale, fresh, invalid],
+      { ...defaultFilter(), review: 'due' },
+      TODAY
+    );
+    expect(result.map((offer) => offer.id).sort()).toEqual(['due', 'stale']);
+  });
 });
 
 describe('facetCount', () => {

@@ -12,6 +12,7 @@ interface CompactFilter {
   m?: string[];
   x?: string[];
   d?: string;
+  rv?: 'due';
   r?: number[];
   t?: string[];
   tm?: 'any';
@@ -48,6 +49,7 @@ export function encodeFilterHash(filter: FilterState): string {
   if (filter.mode.length) compact.m = filter.mode;
   if (filter.access.length) compact.x = filter.access;
   if (filter.deadline !== 'any') compact.d = filter.deadline;
+  if (filter.review === 'due') compact.rv = 'due';
   if (filter.priority.length) compact.r = filter.priority;
   if (filter.tags.length) compact.t = filter.tags;
   if (filter.tagsMode === 'any') compact.tm = 'any';
@@ -76,6 +78,7 @@ export function decodeFilterHash(hash: string): FilterState | null {
       mode: data.m,
       access: data.x,
       deadline: data.d,
+      review: data.rv,
       priority: data.r,
       tags: data.t,
       tagsMode: data.tm,

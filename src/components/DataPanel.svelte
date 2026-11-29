@@ -1,14 +1,16 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { focusTrap } from '../lib/modal';
   import {
     buildBackup,
     csvToOffers,
     offersToCSV,
+    offersToMarkdown,
     parseBackup,
     planImport,
     type ConflictMode
   } from '../lib/transfer';
-  import { clearAllData, importOffers } from '../lib/store';
+  import { clearAllData, getBackupStatus, importOffers, markExported } from '../lib/store';
   import {
     createSnapshot,
     getPersistStatus,
@@ -36,6 +38,8 @@
   let verified: Record<string, boolean> = {};
   let persistStatus: PersistStatus = 'unsupported';
   let snapBusy = false;
+  let backupPending = 0;
+  let lastExportAt = '';
 
   $: plan = pending.length > 0 ? planImport(items, pending, mode) : null;
   $: persistLabel =
@@ -43,8 +47,15 @@
 
   onMount(() => {
     void refreshSnapshots();
+    void refreshBackup();
     void (async () => (persistStatus = await getPersistStatus()))();
   });
+
+  async function refreshBackup(): Promise<void> {
+    const status = await getBackupStatus();
+    backupPending = status.pending;
+    lastExportAt = status.lastExportAt;
+  }
 
   async function refreshSnapshots(): Promise<void> {
     const rows = await listSnapshots();
@@ -119,12 +130,22 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  function exportJSON(): void {
+  async function exportJSON(): Promise<void> {
     download(`cyber-egg-${today}.json`, buildBackup(items, views), 'application/json');
+    await markExported();
+    await refreshBackup();
   }
 
-  function exportCSV(): void {
+  async function exportCSV(): Promise<void> {
     download(`cyber-egg-${today}.csv`, offersToCSV(items), 'text/csv;charset=utf-8');
+    await markExported();
+    await refreshBackup();
+  }
+
+  async function exportMarkdown(): Promise<void> {
+    download(`cyber-egg-${today}.md`, offersToMarkdown(items), 'text/markdown;charset=utf-8');
+    await markExported();
+    await refreshBackup();
   }
 
   async function onFile(event: Event): Promise<void> {
@@ -158,9 +179,10 @@
     busy = true;
     error = '';
     try {
+      await createSnapshot('manual');
       const result = await importOffers(pending, mode, pendingViews);
       const viewPart = result.viewsAdded > 0 ? `，视图 ${result.viewsAdded}` : '';
-      onDone(`导入完成：新增 ${result.added}，覆盖 ${result.updated}，跳过 ${result.skipped}${viewPart}`);
+      onDone(`导入完成：新增 ${result.added}，覆盖 ${result.updated}，跳过 ${result.skipped}${viewPart}；导入前快照已保留`);
       onClose();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -178,7 +200,13 @@
 </script>
 
 <div class="modal-backdrop" role="presentation" on:click|self={onClose}>
-  <div class="modal" role="dialog" aria-modal="true">
+  <div
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    tabindex="-1"
+    use:focusTrap={{ onEscape: onClose }}
+  >
     <div class="modal-header">
       <h2>导入 / 导出</h2>
       <button class="btn ghost" on:click={onClose}>关闭</button>
@@ -215,9 +243,14 @@
     <details class="section" open>
       <summary>导出</summary>
       <p class="hint">JSON 含记录与保存视图，可用于完整备份；CSV 带 BOM，可直接用 Excel 打开（不含券码）。</p>
+      <p class="hint">
+        {#if lastExportAt}上次导出：{lastExportAt.replace('T', ' ').slice(0, 19)}{:else}还没有导出过{/if}
+        · 待备份改动 {backupPending} 次
+      </p>
       <div class="button-row">
-        <button class="btn" on:click={exportJSON}>导出 JSON（{items.length} 条）</button>
-        <button class="btn" on:click={exportCSV}>导出 CSV</button>
+        <button class="btn" on:click={() => void exportJSON()}>导出 JSON（{items.length} 条）</button>
+        <button class="btn" on:click={() => void exportCSV()}>导出 CSV</button>
+        <button class="btn" on:click={() => void exportMarkdown()}>导出 Markdown</button>
       </div>
     </details>
 

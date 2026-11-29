@@ -4,7 +4,7 @@
 - 创建日期：2026-11-29
 - 最后更新：2026-11-29
 - 一句话说明：个人用的免费 AI 额度台账，本地优先 PWA，按结构化字段筛选。
-- 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.3.3，支持 Gist 同步）
+- 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.4.0，支持 Gist 同步）
 - 归档原因（仅已归档时填）：
 
 ## 当前进度
@@ -23,6 +23,7 @@
 - [x] v1.3.1：手机端整体下移，避开刘海/状态栏
 - [x] v1.3.2：手机端头部改为纵向布局，按钮与筛选不再横向溢出
 - [x] v1.3.3：手机端所有弹窗/抽屉顶部同样下移，避开刘海/状态栏
+- [x] v1.4.0：错误横幅、弹窗可访问性、多标签页、主题/字号、待复核筛选、快捷键/命令面板、搜索高亮、Markdown/备份提醒、手势、在线补同步、冲突逐条选择、Gist 分页、CSV 补全
 
 ## 版本
 
@@ -38,13 +39,14 @@
 - v1.3.1（2026-11-29）：手机端页面顶部改为 `32px + env(safe-area-inset-top)`，避免刘海/状态栏遮挡；SW 壳缓存升到 v5。
 - v1.3.2（2026-11-29）：手机端头部改为纵向布局，操作按钮换行；工具栏下拉可收缩，修复 600px 以下横向溢出；SW 壳缓存升到 v6。
 - v1.3.3（2026-11-29）：手机端新增/编辑、导入导出、同步、统计、批量粘贴等所有弹窗与抽屉统一顶部 `32px + env(safe-area-inset-top)`，与主页对齐；SW 壳缓存升到 v7。
+- v1.4.0（2026-11-29）：可靠性 + 体验补全。全局错误横幅（含配额/隐私模式提示）；所有弹窗 Esc 关闭、焦点陷阱、移动端 44px 触控；多标签页自动重读；导入前自动快照；主题/字号设置；待复核筛选；搜索高亮；`n` / `/` / `Ctrl/Cmd+K` 命令面板；Markdown 导出与备份提醒；CSV 补全重置/数量/费用；移动端左右滑操作；断网恢复自动补同步；同步冲突逐条选择保留本机/远端；Gist 发现分页；使用 GitHub 响应时间校正同步时间；SW 壳缓存升到 v8。
 
 ## 验证记录（2026-11-29）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：84 条通过（dates 4 / status 11 / filter 8 / urlstate 5 / paste 10 / transfer 9 / sync 11 / store 3 / snapshots 5 / insights 9 / migrations 5 / gates 4）
-- `npm run build`：成功；首屏 JS gzip 90.3 KB（预算 150 KB）
-- `npm run build:pages`：成功；首屏 JS gzip 90.3 KB（含 Gist 同步）
+- `npm run test`：93 条通过（dates 4 / status 11 / filter 9 / urlstate 5 / paste 10 / transfer 11 / sync 12 / store 4 / snapshots 5 / insights 9 / migrations 5 / gates 4 / highlight 4）
+- `npm run build`：成功；首屏 JS gzip 95.6 KB（预算 150 KB）
+- `npm run build:pages`：成功；首屏 JS gzip 95.6 KB（含 Gist 同步）
 - 线上冒烟（2026-11-29）：`index.html` / `manifest.webmanifest` / `sw.js` / PNG 图标均 200；线上 JS 不含同步面板文案
 - 性能与对比度门禁：均通过
 
@@ -61,3 +63,6 @@
 - 数据模型 v2.2 已冻结；新增字段必须可缺省，破坏性变更必须提升 schema 版本并追加迁移。
 - 同步使用 secret Gist：不在列表公开，但拿到链接的人可见；Token 只需 gist 权限且仅存本机。
 - 撤销只保留最近一次操作，窗口 8 秒；清空数据会写墓碑，需要同步一次才会删除其他设备上的记录。
+- 冲突选择是记录级（整条保留本机/远端），不做逐字段合并。
+- CSV 仍不导出券码；完整字段以 JSON 为准。
+- 主题/字号只影响本机，不参与同步；字号通过缩放全部文字实现。

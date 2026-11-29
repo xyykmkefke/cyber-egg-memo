@@ -1,6 +1,9 @@
 import './app.css';
 import { mount } from 'svelte';
 import App from './App.svelte';
+import { applyPrefs, loadPrefs } from './lib/prefs';
+
+applyPrefs(loadPrefs());
 
 const app = mount(App, { target: document.getElementById('app')! });
 export default app;

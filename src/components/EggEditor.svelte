@@ -1,5 +1,6 @@
 <script lang="ts">
   import { saveOffer } from '../lib/store';
+  import { focusTrap } from '../lib/modal';
   import { canonicalProvider } from '../lib/providers';
   import {
     ACCESS_CHANNELS,
@@ -143,7 +144,13 @@
 </script>
 
 <div class="modal-backdrop" role="presentation" on:click|self={onClose}>
-  <div class="modal" role="dialog" aria-modal="true">
+  <div
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    tabindex="-1"
+    use:focusTrap={{ onEscape: onClose }}
+  >
     <div class="modal-header">
       <h2>{isNew ? '新增记录' : '编辑记录'}</h2>
       <button class="btn ghost" on:click={onClose}>关闭</button>

@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { focusTrap } from '../lib/modal';
   import { formatAmount } from '../lib/labels';
   import { parsePaste, rowToOffer, type PasteRow } from '../lib/paste';
   import { dedupeKey, planImport, type ConflictMode } from '../lib/transfer';
   import { importOffers } from '../lib/store';
+  import { createSnapshot } from '../lib/snapshots';
   import type { Offer } from '../lib/types';
 
   export let items: Offer[];
@@ -54,8 +56,9 @@
     busy = true;
     error = '';
     try {
+      await createSnapshot('manual');
       const result = await importOffers(candidates, mode);
-      onDone(`粘贴导入完成：新增 ${result.added}，覆盖 ${result.updated}，跳过 ${result.skipped}`);
+      onDone(`粘贴导入完成：新增 ${result.added}，覆盖 ${result.updated}，跳过 ${result.skipped}；导入前快照已保留`);
       onClose();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -66,7 +69,13 @@
 </script>
 
 <div class="modal-backdrop" role="presentation" on:click|self={onClose}>
-  <div class="modal" role="dialog" aria-modal="true">
+  <div
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    tabindex="-1"
+    use:focusTrap={{ onEscape: onClose }}
+  >
     <div class="modal-header">
       <h2>批量粘贴</h2>
       <button class="btn ghost" on:click={onClose}>关闭</button>

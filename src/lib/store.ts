@@ -3,6 +3,7 @@ import { db } from './db';
 import { periodKey, todayISO } from './dates';
 import { newId } from './id';
 import { canonicalProvider } from './providers';
+import { broadcastChange } from './crosstab';
 import { planImport, type ConflictMode, type ImportPlan } from './transfer';
 import type { FilterState, SavedView } from './filter';
 import type { Eligibility, Offer, OpLog, OfferStatus, OpType } from './types';
@@ -45,6 +46,21 @@ export async function load(): Promise<void> {
   offers.set(rows.filter((o) => !o.deletedAt));
 }
 
+const EXPORT_KEY = 'lastExportAt';
+
+export async function getBackupStatus(): Promise<{ lastExportAt: string; pending: number }> {
+  const row = await db.meta.get(EXPORT_KEY);
+  const lastExportAt = typeof row?.value === 'string' ? row.value : '';
+  const pending = await db.ops
+    .filter((op) => !lastExportAt || op.ts > lastExportAt)
+    .count();
+  return { lastExportAt, pending };
+}
+
+export async function markExported(): Promise<void> {
+  await db.meta.put({ key: EXPORT_KEY, value: new Date().toISOString() });
+}
+
 export async function loadViews(): Promise<void> {
   const rows = await db.views.orderBy('updatedAt').reverse().toArray();
   savedViews.set(rows);
@@ -71,6 +87,7 @@ export async function saveOffer(input: Offer): Promise<Offer> {
   });
 
   await load();
+  broadcastChange();
   return record;
 }
 
@@ -87,6 +104,7 @@ export async function removeOffer(id: string): Promise<void> {
   });
 
   await load();
+  broadcastChange();
 }
 
 export async function markClaimed(offer: Offer): Promise<void> {
@@ -134,6 +152,7 @@ async function updateMany(
     }
   });
   await load();
+  broadcastChange();
 }
 
 export async function batchClaim(ids: string[]): Promise<void> {
@@ -207,6 +226,7 @@ export async function batchRemove(ids: string[]): Promise<void> {
     }
   });
   await load();
+  broadcastChange();
 }
 
 /** 撤销删除/批量操作：把快照整条写回，更新时间与 rev 前进，避免被旧墓碑盖掉。 */
@@ -231,6 +251,7 @@ export async function restoreOffers(records: Offer[]): Promise<void> {
     }
   });
   await load();
+  broadcastChange();
 }
 
 export async function batchSetVerified(ids: string[], date: string): Promise<void> {
@@ -264,6 +285,7 @@ export async function clearAllData(): Promise<{ offers: number; views: number }>
 
   await load();
   await loadViews();
+  broadcastChange();
   return { offers: live.length, views: viewRows.length };
 }
 
@@ -289,6 +311,7 @@ export async function saveView(name: string, filter: FilterState): Promise<Saved
   });
 
   await loadViews();
+  broadcastChange();
   return view;
 }
 
@@ -304,6 +327,7 @@ export async function deleteView(id: string): Promise<void> {
   });
 
   await loadViews();
+  broadcastChange();
 }
 
 /* ------------------------------------------------------------------ */
@@ -382,6 +406,7 @@ export async function importOffers(
 
   await load();
   if (viewsAdded > 0) await loadViews();
+  broadcastChange();
 
   return {
     plan,

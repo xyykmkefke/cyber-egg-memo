@@ -7,6 +7,8 @@
   import PasteImport from './components/PasteImport.svelte';
   import SyncPanel from './components/SyncPanel.svelte';
   import InsightsPanel from './components/InsightsPanel.svelte';
+  import SettingsPanel from './components/SettingsPanel.svelte';
+  import CommandPalette from './components/CommandPalette.svelte';
   import {
     batchAddTags,
     batchClaim,
@@ -14,6 +16,7 @@
     batchSetStatus,
     batchSetVerified,
     deleteView,
+    getBackupStatus,
     load,
     loadViews,
     makeEmpty,
@@ -27,6 +30,8 @@
   import { initSync, refreshPending, syncStatus } from './lib/sync';
   import { ensurePersistentStorage, maybeAutoSnapshot } from './lib/snapshots';
   import { runMigrations } from './lib/migrations';
+  import { appError, clearError, reportError } from './lib/errors';
+  import { onExternalChange } from './lib/crosstab';
   import {
     applyFilter,
     defaultFilter,
@@ -54,6 +59,9 @@
   let showPaste = false;
   let showSync = false;
   let showInsights = false;
+  let showSettings = false;
+  let showCommand = false;
+  let searchInput: HTMLInputElement | null = null;
   let today = todayISO();
   let ready = false;
   let selected = new Set<string>();
@@ -86,15 +94,79 @@
     void (async () => {
       try {
         await runMigrations();
+        await load();
+        await loadViews();
+        void maybeAutoSnapshot();
+        const backup = await getBackupStatus();
+        if (backup.pending >= 10) {
+          notify(`有 ${backup.pending} 次改动还没导出备份，建议打开「导入/导出」备份一次`);
+        }
       } catch (error) {
-        notify(error instanceof Error ? error.message : String(error));
+        reportError(error);
       }
-      await load();
-      await loadViews();
-      void maybeAutoSnapshot();
     })();
     if (SYNC_ENABLED) void initSync();
     void ensurePersistentStorage();
+
+    const onRejection = (event: PromiseRejectionEvent) => reportError(event.reason);
+    const onError = (event: ErrorEvent) => reportError(event.error ?? event.message);
+    window.addEventListener('unhandledrejection', onRejection);
+    window.addEventListener('error', onError);
+
+    const offTab = onExternalChange(() => {
+      void load();
+      void loadViews();
+    });
+
+    const isTyping = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) return false;
+      return (
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable
+      );
+    };
+
+    const onKeydown = (event: KeyboardEvent) => {
+      const commandKey = event.metaKey || event.ctrlKey;
+      if (commandKey && event.key.toLowerCase() === 'k') {
+        if (!showCommand && (showEditor || showData || showPaste || showSync || showInsights || showSettings)) {
+          return;
+        }
+        event.preventDefault();
+        showCommand = !showCommand;
+        return;
+      }
+      if (event.key === 'Escape') {
+        if (showCommand) {
+          showCommand = false;
+          return;
+        }
+        if (selected.size > 0) selected = new Set();
+        return;
+      }
+      if (commandKey || event.altKey) return;
+      if (showCommand || showEditor || showData || showPaste || showSync || showInsights || showSettings) {
+        return;
+      }
+      if (isTyping(event.target)) return;
+
+      if (event.key === 'n') {
+        event.preventDefault();
+        openNew();
+      } else if (event.key === '/') {
+        event.preventDefault();
+        searchInput?.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onKeydown);
+
+    const onOnline = () => {
+      if (SYNC_ENABLED) void initSync();
+    };
+    window.addEventListener('online', onOnline);
 
     const fromHash = decodeFilterHash(location.hash);
     if (fromHash) {
@@ -107,6 +179,11 @@
     document.addEventListener('visibilitychange', updateToday);
     return () => {
       document.removeEventListener('visibilitychange', updateToday);
+      window.removeEventListener('unhandledrejection', onRejection);
+      window.removeEventListener('error', onError);
+      window.removeEventListener('keydown', onKeydown);
+      window.removeEventListener('online', onOnline);
+      offTab();
       if (toastTimer) clearTimeout(toastTimer);
     };
   });
@@ -124,7 +201,8 @@
     filter.unit.length +
     filter.tags.length +
     filter.priority.length +
-    Number(filter.deadline !== 'any');
+    Number(filter.deadline !== 'any') +
+    Number(filter.review === 'due');
 
   $: if (ready) {
     const hash = encodeFilterHash(filter);
@@ -318,9 +396,27 @@
     await deleteView(id);
     notify('视图已删除');
   }
+
+  function runCommand(id: string): void {
+    if (id === 'new') openNew();
+    else if (id === 'search') searchInput?.focus();
+    else if (id === 'paste') showPaste = true;
+    else if (id === 'data') showData = true;
+    else if (id === 'sync') showSync = true;
+    else if (id === 'insights') showInsights = true;
+    else if (id === 'settings') showSettings = true;
+    else if (id === 'clear') filter = defaultFilter();
+  }
 </script>
 
 <div class="app">
+  {#if $appError}
+    <div class="error-banner" role="alert">
+      <span>{$appError}</span>
+      <button class="btn ghost" on:click={clearError}>关闭</button>
+    </div>
+  {/if}
+
   <header class="app-header">
     <div class="app-title">
       <h1>赛博鸡蛋备忘录</h1>
@@ -331,6 +427,7 @@
         <button class="btn ghost" on:click={() => (filter = defaultFilter())}>清空筛选</button>
       {/if}
       <button class="btn" on:click={() => (showInsights = true)}>统计</button>
+      <button class="btn" on:click={() => (showSettings = true)}>设置</button>
       {#if SYNC_ENABLED}
         <button class="btn" on:click={() => (showSync = true)}>
           同步
@@ -355,6 +452,7 @@
 
   <div class="toolbar">
     <input
+      bind:this={searchInput}
       type="search"
       placeholder="本地搜索：平台 / 标题 / 标签 / 备注"
       value={filter.q}
@@ -449,6 +547,7 @@
         <EggRow
           {offer}
           {today}
+          query={filter.q}
           selectable
           selected={selected.has(offer.id)}
           onSelect={toggleSelect}
@@ -509,6 +608,18 @@
 
 {#if SYNC_ENABLED && showSync}
   <SyncPanel onClose={() => (showSync = false)} />
+{/if}
+
+{#if showSettings}
+  <SettingsPanel onClose={() => (showSettings = false)} />
+{/if}
+
+{#if showCommand}
+  <CommandPalette
+    syncEnabled={SYNC_ENABLED}
+    onClose={() => (showCommand = false)}
+    onAction={runCommand}
+  />
 {/if}
 
 {#if showInsights}

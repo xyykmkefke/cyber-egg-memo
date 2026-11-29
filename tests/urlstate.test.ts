@@ -14,6 +14,7 @@ describe('URL 筛选状态', () => {
       q: '学生',
       claim: ['open' as const],
       deadline: 'next7' as const,
+      review: 'due' as const,
       tags: ['限时', '学生'],
       tagsMode: 'any' as const,
       priority: [1, 2],

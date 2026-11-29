@@ -1,4 +1,4 @@
-import { addDays } from './dates';
+import { addDays, diffDays } from './dates';
 import { CLAIM_STATES, claimState, earliestDeadline, holdingState, HOLDING_STATES } from './status';
 import {
   ACCESS_CHANNELS,
@@ -19,6 +19,7 @@ import type { Offer } from './types';
 
 export type SortMode = 'smart' | 'urgency' | 'updated' | 'priority' | 'provider';
 export type DeadlineFilter = 'any' | 'overdue' | 'today' | 'next7' | 'next30' | 'none';
+export type ReviewFilter = 'any' | 'due';
 
 export const SORT_MODES: SortMode[] = ['smart', 'urgency', 'updated', 'priority', 'provider'];
 export const DEADLINE_FILTERS: DeadlineFilter[] = [
@@ -41,6 +42,7 @@ export interface FilterState {
   mode: AcquisitionMode[];
   access: AccessChannel[];
   deadline: DeadlineFilter;
+  review: ReviewFilter;
   priority: number[];
   tags: string[];
   tagsMode: 'any' | 'all';
@@ -67,6 +69,7 @@ export function defaultFilter(): FilterState {
     mode: [],
     access: [],
     deadline: 'any',
+    review: 'any',
     priority: [],
     tags: [],
     tagsMode: 'all',
@@ -124,6 +127,7 @@ export function normalizeFilter(input: unknown): FilterState {
     mode: pick(raw.mode, ACQUISITION_MODES),
     access: pick(raw.access, ACCESS_CHANNELS),
     deadline,
+    review: raw.review === 'due' ? 'due' : 'any',
     priority,
     tags,
     tagsMode: raw.tagsMode === 'any' ? 'any' : 'all',
@@ -178,6 +182,13 @@ export function applyFilter(items: Offer[], filter: FilterState, today: string):
     }
 
     if (filter.priority.length > 0 && !filter.priority.includes(offer.priority)) return false;
+
+    if (filter.review === 'due') {
+      const due =
+        offer.status !== 'invalid' &&
+        (!offer.verifiedAt || diffDays(offer.verifiedAt, today) > 30);
+      if (!due) return false;
+    }
 
     if (filter.tags.length > 0) {
       const hit =

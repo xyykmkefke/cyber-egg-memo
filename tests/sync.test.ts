@@ -5,8 +5,10 @@ import { defaultFilter, type SavedView } from '../src/lib/filter';
 import {
   canonicalPayload,
   getLastSyncAt,
+  getLastConflicts,
   loadSyncConfig,
   mergePayload,
+  resolveConflict,
   syncNow,
   type SyncConfig,
   type SyncPayload
@@ -394,5 +396,37 @@ describe('Gist 同步', () => {
 
     const { conflicts } = mergePayload(local, remote, '2026-11-20T00:00:00.000Z');
     expect(conflicts).toEqual([]);
+  });
+
+  it('resolveConflict 采用所选版本并清除冲突', async () => {
+    const local = makeOffer({
+      id: 'o1',
+      title: '本地版本',
+      updatedAt: '2026-11-29T00:00:00.000Z'
+    });
+    const remote = makeOffer({
+      id: 'o1',
+      title: '远端版本',
+      updatedAt: '2026-11-30T00:00:00.000Z'
+    });
+    await db.meta.put({
+      key: 'lastConflicts',
+      value: [
+        {
+          id: 'o1',
+          title: '远端版本',
+          winner: 'remote',
+          localUpdatedAt: local.updatedAt,
+          remoteUpdatedAt: remote.updatedAt,
+          local,
+          remote
+        }
+      ]
+    });
+
+    await resolveConflict('o1', 'remote');
+
+    expect((await db.offers.get('o1'))?.title).toBe('远端版本');
+    expect(await getLastConflicts()).toEqual([]);
   });
 });

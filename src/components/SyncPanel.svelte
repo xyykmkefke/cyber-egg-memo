@@ -1,11 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { focusTrap } from '../lib/modal';
   import {
     clearSyncConfig,
     getLastConflicts,
     getLastSyncAt,
     loadSyncConfig,
     refreshPending,
+    resolveConflict,
     saveSyncConfig,
     syncNow,
     syncStatus,
@@ -99,10 +101,30 @@
       notice = '复制失败，请手动选中 Gist ID';
     }
   }
+
+  async function choose(conflictId: string, choice: 'local' | 'remote'): Promise<void> {
+    busy = true;
+    error = '';
+    try {
+      await resolveConflict(conflictId, choice);
+      conflicts = await getLastConflicts();
+      notice = `已保留${choice === 'local' ? '本机' : '远端'}版本，点「立即同步」上传`;
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      busy = false;
+    }
+  }
 </script>
 
 <div class="modal-backdrop" role="presentation" on:click|self={onClose}>
-  <div class="modal" role="dialog" aria-modal="true">
+  <div
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    tabindex="-1"
+    use:focusTrap={{ onEscape: onClose }}
+  >
     <div class="modal-header">
       <h2>同步（GitHub Gist）</h2>
       <button class="btn ghost" on:click={onClose}>关闭</button>
@@ -166,6 +188,14 @@
               <span class="group-total">
                 {conflict.winner === 'remote' ? '保留远端' : '保留本机'}
                 · {conflict.localUpdatedAt.slice(0, 16)} / {conflict.remoteUpdatedAt.slice(0, 16)}
+              </span>
+              <span class="button-row">
+                <button class="btn" disabled={busy} on:click={() => void choose(conflict.id, 'local')}>
+                  保留本机
+                </button>
+                <button class="btn" disabled={busy} on:click={() => void choose(conflict.id, 'remote')}>
+                  保留远端
+                </button>
               </span>
             </li>
           {/each}

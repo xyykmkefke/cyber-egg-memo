@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../src/lib/db';
-import { batchSetVerified, clearAllData, restoreOffers } from '../src/lib/store';
+import { batchSetVerified, clearAllData, getBackupStatus, markExported, restoreOffers } from '../src/lib/store';
 import { defaultFilter, type SavedView } from '../src/lib/filter';
 import { makeOffer } from './factory';
 
@@ -62,5 +62,20 @@ describe('撤销与清空', () => {
     await db.offers.put(makeOffer({ id: 'o1' }));
     await batchSetVerified(['o1'], '2026-11-29');
     expect((await db.offers.get('o1'))?.verifiedAt).toBe('2026-11-29');
+  });
+
+  it('备份状态统计导出后的操作数', async () => {
+    await db.ops.put({
+      opId: 'op1',
+      clientId: 'dev-a',
+      ts: '2026-11-29T00:00:00.000Z',
+      type: 'update',
+      entity: 'offer',
+      recordId: 'o1'
+    });
+
+    expect((await getBackupStatus()).pending).toBe(1);
+    await markExported();
+    expect((await getBackupStatus()).pending).toBe(0);
   });
 });

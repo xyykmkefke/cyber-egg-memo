@@ -394,7 +394,11 @@ export const CSV_COLUMNS = [
   'verifiedAt',
   'notes',
   'createdAt',
-  'updatedAt'
+  'updatedAt',
+  'quantityTotal',
+  'quantityUsed',
+  'costAmount',
+  'costUnit'
 ] as const;
 
 function csvCell(value: string): string {
@@ -404,9 +408,15 @@ function csvCell(value: string): string {
 function grantsCell(grants: Grant[]): string {
   return grants
     .map((g) =>
-      [g.unit, g.amount ?? '', g.unlimited ? 'inf' : '', g.validUntil ?? '', g.validDays ?? ''].join(
-        ':'
-      )
+      [
+        g.unit,
+        g.amount ?? '',
+        g.unlimited ? 'inf' : '',
+        g.validUntil ?? '',
+        g.validDays ?? '',
+        g.reset?.cycle ?? '',
+        g.reset?.anchor ?? ''
+      ].join(':')
     )
     .join(';');
 }
@@ -439,11 +449,44 @@ export function offersToCSV(offers: Offer[]): string {
       offer.verifiedAt ?? '',
       offer.notes ?? '',
       offer.createdAt,
-      offer.updatedAt
+      offer.updatedAt,
+      offer.quantity ? String(offer.quantity.total) : '',
+      offer.quantity ? String(offer.quantity.used) : '',
+      offer.acquisition.cost ? String(offer.acquisition.cost.amount) : '',
+      offer.acquisition.cost?.unit ?? ''
     ];
     lines.push(row.map(csvCell).join(','));
   }
   return `\uFEFF${lines.join('\r\n')}\r\n`;
+}
+
+/** Markdown 表格导出，便于贴进笔记。 */
+export function offersToMarkdown(offers: Offer[]): string {
+  const cell = (value: string): string => value.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  const lines = [
+    '| 平台 | 标题 | 类型 | 资格 | 额度 | 状态 | 截止 | 标签 | 链接 |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- |'
+  ];
+  for (const offer of offers) {
+    const quota = offer.grants
+      .map((grant) => `${formatGrantText(grant)}`)
+      .join(' / ');
+    const deadline = offer.claimWindow?.end ?? offer.usageDeadline ?? '';
+    lines.push(
+      `| ${cell(offer.provider)} | ${cell(offer.title)} | ${cell(offer.assetType)} | ${cell(
+        offer.eligibility.join('、')
+      )} | ${cell(quota)} | ${cell(offer.status)} | ${cell(deadline)} | ${cell(
+        offer.tags.join('、')
+      )} | ${cell(offer.claimUrl ?? '')} |`
+    );
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+function formatGrantText(grant: Grant): string {
+  if (grant.unlimited) return `${grant.unit} ∞`;
+  if (typeof grant.amount === 'number') return `${grant.unit} ${grant.amount}`;
+  return grant.unit;
 }
 
 export function parseCSVGrid(input: string): string[][] {
@@ -506,6 +549,12 @@ function parseGrantsCell(cell: string): Grant[] {
       if (validUntil) grant.validUntil = validUntil;
     }
     if (parts[4] && !Number.isNaN(Number(parts[4]))) grant.validDays = Number(parts[4]);
+    if (parts[5] && parts[5] !== 'none') {
+      grant.reset = {
+        cycle: oneOf<ResetCycle>(parts[5], RESET_CYCLES, 'none'),
+        anchor: parts[6] || undefined
+      };
+    }
     grants.push(grant);
   }
   return grants;
@@ -542,7 +591,12 @@ export function csvToOffers(
       grants: parseGrantsCell(at(row, 'grants')),
       acquisition: {
         mode: at(row, 'acquisitionMode'),
-        cadence: at(row, 'cadence')
+        cadence: at(row, 'cadence'),
+        cost: { amount: at(row, 'costAmount'), unit: at(row, 'costUnit') }
+      },
+      quantity: {
+        total: at(row, 'quantityTotal'),
+        used: at(row, 'quantityUsed')
       },
       claimWindow: { start: at(row, 'claimStart'), end: at(row, 'claimEnd') },
       availability: { start: at(row, 'availabilityStart'), end: at(row, 'availabilityEnd') },
