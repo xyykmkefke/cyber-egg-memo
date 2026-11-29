@@ -50,7 +50,7 @@
 ## 验证记录（2026-11-29）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：110 条通过（dates 4 / status 11 / filter 9 / urlstate 5 / paste 10 / transfer 11 / sync 17 / store 7 / snapshots 6 / maintenance 2 / insights 9 / migrations 5 / gates 5 / templates 5 / highlight 4）
+- `npm run test`：137 条通过（dates 4 / status 11 / filter 9 / urlstate 5 / paste 10 / transfer 11 / sync 17 / store 7 / snapshots 6 / maintenance 2 / insights 9 / migrations 5 / gates 5 / templates 5 / highlight 4 / labels 27）
 - `npm run build`：成功；首屏 JS gzip 约 101.6 KB（预算 150 KB）
 - `npm run build:pages`：成功；首屏 JS gzip 约 101.6 KB（含 Gist 同步）
 - `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.7.0-<时间戳>`

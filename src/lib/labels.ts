@@ -165,7 +165,8 @@ export const ACQUISITION_LABELS: Record<string, string> = {
   invite: '邀请'
 };
 
-export const CLAIM_LABELS: Record<string, string> = {  not_started: '未开始',
+export const CLAIM_LABELS: Record<string, string> = {
+  not_started: '未开始',
   open: '可领',
   closed: '已截止',
   claimed: '已领',
