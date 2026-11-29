@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, diffDays, msUntilNextDay, periodKey, todayISO } from '../src/lib/dates';
+import {
+  addDays,
+  diffDays,
+  monthISO,
+  msUntilNextDay,
+  periodKey,
+  todayISO
+} from '../src/lib/dates';
 
 describe('dates', () => {
   it('todayISO 使用 Asia/Shanghai 时区', () => {
@@ -34,5 +41,31 @@ describe('跨零点刷新', () => {
     expect(msUntilNextDay(new Date('2026-11-30T15:59:59.000Z'))).toBe(1_000);
     // 带毫秒
     expect(msUntilNextDay(new Date('2026-11-30T15:59:59.500Z'))).toBe(500);
+  });
+});
+
+describe('月份归桶', () => {
+  it('纯日期与月串直接取用', () => {
+    expect(monthISO('2026-12-05')).toBe('2026-12');
+    expect(monthISO('2026-12')).toBe('2026-12');
+  });
+
+  it('带时间的按上海月份折算', () => {
+    // 上海 12-01 02:00 = UTC 11-30 18:00
+    expect(monthISO('2026-11-30T18:00:00.000Z')).toBe('2026-12');
+    // 上海 11-30 23:00 = UTC 11-30 15:00
+    expect(monthISO('2026-11-30T15:00:00.000Z')).toBe('2026-11');
+  });
+
+  it('斜杠日期也能解析，无法解析时退回原串前缀', () => {
+    expect(monthISO('2026/12/05')).toBe('2026-12');
+    expect(monthISO('garbage')).toBe('garbage');
+  });
+});
+
+describe('零点边界', () => {
+  it('正好零点时返回整天的毫秒数', () => {
+    // 2026-11-30T16:00:00Z = 上海 12-01 00:00:00
+    expect(msUntilNextDay(new Date('2026-11-30T16:00:00.000Z'))).toBe(86_400_000);
   });
 });
