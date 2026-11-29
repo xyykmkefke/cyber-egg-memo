@@ -1,7 +1,17 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../src/lib/db';
-import { batchSetVerified, clearAllData, getBackupStatus, markExported, restoreOffers } from '../src/lib/store';
+import {
+  batchSetVerified,
+  clearAllData,
+  getBackupStatus,
+  getDefaultViewId,
+  markExported,
+  renameView,
+  restoreOffers,
+  restoreView,
+  setDefaultView
+} from '../src/lib/store';
 import { defaultFilter, type SavedView } from '../src/lib/filter';
 import { makeOffer } from './factory';
 
@@ -77,5 +87,41 @@ describe('撤销与清空', () => {
     expect((await getBackupStatus()).pending).toBe(1);
     await markExported();
     expect((await getBackupStatus()).pending).toBe(0);
+  });
+});
+
+describe('视图管理', () => {
+  it('renameView 更新名称并记录 op', async () => {
+    await db.views.put(makeView('v1'));
+
+    await renameView('v1', '  新名字  ');
+
+    expect((await db.views.get('v1'))?.name).toBe('新名字');
+    const ops = await db.ops.toArray();
+    expect(ops.some((op) => op.entity === 'view' && op.type === 'update' && op.recordId === 'v1')).toBe(true);
+  });
+
+  it('restoreView 写回被删除的视图', async () => {
+    const view = makeView('v1');
+    await db.views.put(view);
+    await db.views.delete('v1');
+
+    await restoreView(view);
+
+    const restored = await db.views.get('v1');
+    expect(restored?.name).toBe('学生');
+    expect((restored?.updatedAt ?? '') > view.updatedAt).toBe(true);
+    const ops = await db.ops.toArray();
+    expect(ops.some((op) => op.entity === 'view' && op.type === 'create' && op.recordId === 'v1')).toBe(true);
+  });
+
+  it('默认视图可设置与清除', async () => {
+    expect(await getDefaultViewId()).toBe('');
+
+    await setDefaultView('v1');
+    expect(await getDefaultViewId()).toBe('v1');
+
+    await setDefaultView(null);
+    expect(await getDefaultViewId()).toBe('');
   });
 });

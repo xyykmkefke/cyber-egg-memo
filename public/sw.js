@@ -1,5 +1,5 @@
-// 应用壳缓存。发版时递增版本号，激活阶段会清掉旧壳缓存。
-const SHELL_CACHE = 'cyber-egg-shell-v8';
+// 应用壳缓存。构建时由 Vite 插件把占位符替换成「版本号-时间戳」，激活阶段会清掉旧壳缓存。
+const SHELL_CACHE = 'cyber-egg-shell-__CACHE_VERSION__';
 const SHELL = ['./', './manifest.webmanifest', './icon.svg', './icons/icon-180.png'];
 
 const offline = () => new Response('', { status: 504, statusText: 'Offline' });

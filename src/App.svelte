@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { get } from 'svelte/store';
   import EggRow from './components/EggRow.svelte';
   import EggEditor from './components/EggEditor.svelte';
   import ViewBar from './components/ViewBar.svelte';
@@ -9,6 +10,7 @@
   import InsightsPanel from './components/InsightsPanel.svelte';
   import SettingsPanel from './components/SettingsPanel.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
+  import ViewManager from './components/ViewManager.svelte';
   import {
     batchAddTags,
     batchClaim,
@@ -17,15 +19,19 @@
     batchSetVerified,
     deleteView,
     getBackupStatus,
+    getDefaultViewId,
     load,
     loadViews,
     makeEmpty,
     markClaimed,
     offers,
     removeOffer,
+    renameView,
     restoreOffers,
+    restoreView,
     saveView,
-    savedViews
+    savedViews,
+    setDefaultView
   } from './lib/store';
   import { initSync, refreshPending, syncStatus } from './lib/sync';
   import { ensurePersistentStorage, maybeAutoSnapshot } from './lib/snapshots';
@@ -61,6 +67,11 @@
   let showInsights = false;
   let showSettings = false;
   let showCommand = false;
+  let showViewManager = false;
+  let defaultViewId = '';
+  let modalOpen = false;
+  let updateReady = false;
+  let lastAutoSyncAt = 0;
   let searchInput: HTMLInputElement | null = null;
   let today = todayISO();
   let ready = false;
@@ -71,6 +82,42 @@
 
   /** Pages 本地版构建通过 VITE_SYNC=off 关闭跨设备同步入口。 */
   const SYNC_ENABLED = import.meta.env.VITE_SYNC !== 'off';
+  const hadController =
+    typeof navigator !== 'undefined' &&
+    'serviceWorker' in navigator &&
+    !!navigator.serviceWorker.controller;
+
+  $: modalOpen =
+    showEditor ||
+    showData ||
+    showPaste ||
+    showSync ||
+    showInsights ||
+    showSettings ||
+    showCommand ||
+    showViewManager;
+
+  $: if (typeof document !== 'undefined') {
+    document.body.classList.toggle('modal-open', modalOpen);
+  }
+
+  /** 回到前台、恢复联网、清空数据后触发的自动同步；默认 60 秒内不重复。 */
+  function autoSync(force = false): void {
+    if (!SYNC_ENABLED) return;
+    const now = Date.now();
+    if (!force && now - lastAutoSyncAt < 60_000) return;
+    lastAutoSyncAt = now;
+    void initSync();
+  }
+
+  function onControllerChange(): void {
+    if (hadController) updateReady = true;
+  }
+
+  function applyUpdate(): void {
+    updateReady = false;
+    location.reload();
+  }
 
   const deadlineOptions: { value: DeadlineFilter; text: string }[] = [
     { value: 'any', text: '任何时限' },
@@ -91,11 +138,24 @@
   onMount(() => {
     const updateToday = () => (today = todayISO());
     updateToday();
+
+    const fromHash = decodeFilterHash(location.hash);
+    if (fromHash) {
+      filter = fromHash;
+    } else if (/[#&]f=/.test(location.hash)) {
+      notify('链接中的筛选条件无法识别，已回退默认视图');
+    }
+
     void (async () => {
       try {
         await runMigrations();
         await load();
         await loadViews();
+        defaultViewId = await getDefaultViewId();
+        if (!fromHash && defaultViewId) {
+          const view = get(savedViews).find((item) => item.id === defaultViewId);
+          if (view) filter = view.filter;
+        }
         void maybeAutoSnapshot();
         const backup = await getBackupStatus();
         if (backup.pending >= 10) {
@@ -128,12 +188,19 @@
       );
     };
 
+    const anotherModalOpen = () =>
+      showEditor ||
+      showData ||
+      showPaste ||
+      showSync ||
+      showInsights ||
+      showSettings ||
+      showViewManager;
+
     const onKeydown = (event: KeyboardEvent) => {
       const commandKey = event.metaKey || event.ctrlKey;
       if (commandKey && event.key.toLowerCase() === 'k') {
-        if (!showCommand && (showEditor || showData || showPaste || showSync || showInsights || showSettings)) {
-          return;
-        }
+        if (!showCommand && anotherModalOpen()) return;
         event.preventDefault();
         showCommand = !showCommand;
         return;
@@ -147,9 +214,7 @@
         return;
       }
       if (commandKey || event.altKey) return;
-      if (showCommand || showEditor || showData || showPaste || showSync || showInsights || showSettings) {
-        return;
-      }
+      if (showCommand || anotherModalOpen()) return;
       if (isTyping(event.target)) return;
 
       if (event.key === 'n') {
@@ -163,26 +228,30 @@
 
     window.addEventListener('keydown', onKeydown);
 
-    const onOnline = () => {
-      if (SYNC_ENABLED) void initSync();
-    };
+    const onOnline = () => autoSync(true);
     window.addEventListener('online', onOnline);
 
-    const fromHash = decodeFilterHash(location.hash);
-    if (fromHash) {
-      filter = fromHash;
-    } else if (/[#&]f=/.test(location.hash)) {
-      notify('链接中的筛选条件无法识别，已回退默认视图');
+    const onVisibility = () => {
+      updateToday();
+      if (document.visibilityState === 'visible') autoSync();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
     }
+
     ready = true;
 
-    document.addEventListener('visibilitychange', updateToday);
     return () => {
-      document.removeEventListener('visibilitychange', updateToday);
+      document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('unhandledrejection', onRejection);
       window.removeEventListener('error', onError);
       window.removeEventListener('keydown', onKeydown);
       window.removeEventListener('online', onOnline);
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+      }
       offTab();
       if (toastTimer) clearTimeout(toastTimer);
     };
@@ -393,8 +462,55 @@
 
   async function handleDeleteView(id: string): Promise<void> {
     if (!window.confirm('删除这个视图？')) return;
+    const view = get(savedViews).find((item) => item.id === id);
+    const wasDefault = defaultViewId === id;
     await deleteView(id);
-    notify('视图已删除');
+    if (wasDefault) {
+      defaultViewId = '';
+      await setDefaultView(null);
+    }
+    notify(
+      '视图已删除',
+      view
+        ? {
+            label: '撤销',
+            run: async () => {
+              await restoreView(view);
+              if (wasDefault) {
+                await setDefaultView(id);
+                defaultViewId = id;
+              }
+            }
+          }
+        : undefined
+    );
+  }
+
+  async function handleRenameView(id: string, name: string): Promise<void> {
+    try {
+      await renameView(id, name);
+      notify('视图已重命名');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function handleSetDefaultView(id: string | null): Promise<void> {
+    try {
+      await setDefaultView(id);
+      defaultViewId = id ?? '';
+      notify(id ? '已设为默认视图' : '已取消默认视图');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  function handleCleared(): void {
+    if (defaultViewId) {
+      defaultViewId = '';
+      void setDefaultView(null);
+    }
+    autoSync(true);
   }
 
   function runCommand(id: string): void {
@@ -409,7 +525,7 @@
   }
 </script>
 
-<div class="app">
+<div class="app" inert={modalOpen} aria-hidden={modalOpen ? 'true' : undefined}>
   {#if $appError}
     <div class="error-banner" role="alert">
       <span>{$appError}</span>
@@ -431,6 +547,13 @@
       {#if SYNC_ENABLED}
         <button class="btn" on:click={() => (showSync = true)}>
           同步
+          {#if $syncStatus.phase === 'syncing'}
+            <span class="sync-dot syncing" aria-hidden="true"></span>
+          {:else if $syncStatus.phase === 'error'}
+            <span class="sync-dot error" title={$syncStatus.message} aria-label="同步失败"></span>
+          {:else if $syncStatus.phase === 'ok'}
+            <span class="sync-dot ok" aria-label="同步正常"></span>
+          {/if}
           {#if $syncStatus.pending > 0}
             <span class="pending-dot">{$syncStatus.pending}</span>
           {/if}
@@ -448,6 +571,7 @@
     onApply={(next) => (filter = next)}
     onSave={() => void handleSaveView()}
     onDelete={(id) => void handleDeleteView(id)}
+    onManage={() => (showViewManager = true)}
   />
 
   <div class="toolbar">
@@ -594,6 +718,7 @@
     {today}
     onClose={() => (showData = false)}
     onDone={notify}
+    onCleared={handleCleared}
   />
 {/if}
 
@@ -631,4 +756,22 @@
     onFilter={filterProvider}
     onEdit={editFromInsights}
   />
+{/if}
+
+{#if showViewManager}
+  <ViewManager
+    views={$savedViews}
+    {defaultViewId}
+    onClose={() => (showViewManager = false)}
+    onRename={handleRenameView}
+    onSetDefault={handleSetDefaultView}
+    onDelete={handleDeleteView}
+  />
+{/if}
+
+{#if updateReady}
+  <div class="update-banner" role="status">
+    <span>新版本已就绪</span>
+    <button class="btn primary" on:click={applyUpdate}>刷新</button>
+  </div>
 {/if}

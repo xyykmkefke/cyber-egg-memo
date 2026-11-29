@@ -4,13 +4,16 @@
   import { parsePaste, rowToOffer, type PasteRow } from '../lib/paste';
   import { dedupeKey, planImport, type ConflictMode } from '../lib/transfer';
   import { importOffers } from '../lib/store';
-  import { createSnapshot } from '../lib/snapshots';
+  import { createSnapshot, restoreSnapshot } from '../lib/snapshots';
   import type { Offer } from '../lib/types';
 
   export let items: Offer[];
   export let today: string;
   export let onClose: () => void;
-  export let onDone: (message: string) => void;
+  export let onDone: (
+    message: string,
+    undo?: { label: string; run: () => Promise<void> }
+  ) => void;
 
   let text = '';
   let mode: ConflictMode = 'skip';
@@ -56,9 +59,17 @@
     busy = true;
     error = '';
     try {
-      await createSnapshot('manual');
+      const snapshot = await createSnapshot('manual');
       const result = await importOffers(candidates, mode);
-      onDone(`粘贴导入完成：新增 ${result.added}，覆盖 ${result.updated}，跳过 ${result.skipped}；导入前快照已保留`);
+      onDone(
+        `粘贴导入完成：新增 ${result.added}，覆盖 ${result.updated}，跳过 ${result.skipped}；导入前快照已保留`,
+        {
+          label: '撤销导入',
+          run: async () => {
+            await restoreSnapshot(snapshot.id, { allowEmpty: true });
+          }
+        }
+      );
       onClose();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);

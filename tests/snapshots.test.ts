@@ -94,4 +94,14 @@ describe('快照恢复演练', () => {
     expect(await db.offers.get('o1')).toBeTruthy();
     expect(await db.views.get('v1')).toBeTruthy();
   });
+
+  it('演练 6：空库快照默认拒绝恢复，撤销导入时允许清空', async () => {
+    const empty = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+    await db.offers.put(makeOffer({ id: 'o1' }));
+
+    await expect(restoreSnapshot(empty.id)).rejects.toThrow('内容为空');
+    const result = await restoreSnapshot(empty.id, { allowEmpty: true });
+    expect(result).toEqual({ offers: 0, views: 0 });
+    expect(await db.offers.count()).toBe(0);
+  });
 });

@@ -105,10 +105,21 @@
   async function choose(conflictId: string, choice: 'local' | 'remote'): Promise<void> {
     busy = true;
     error = '';
+    const label = choice === 'local' ? '本机' : '远端';
     try {
       await resolveConflict(conflictId, choice);
       conflicts = await getLastConflicts();
-      notice = `已保留${choice === 'local' ? '本机' : '远端'}版本，点「立即同步」上传`;
+      if (!token.trim()) {
+        notice = `已保留${label}版本；填写 Token 后会同步`;
+        return;
+      }
+      const config = await saveSyncConfig({ token, gistId, deviceId });
+      deviceId = config.deviceId;
+      const report = await syncNow(config);
+      gistId = report.gistId;
+      lastSyncAt = report.lastSyncAt;
+      conflicts = report.conflicts;
+      notice = `已保留${label}版本并同步上传`;
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {

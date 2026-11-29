@@ -315,6 +315,45 @@ export async function saveView(name: string, filter: FilterState): Promise<Saved
   return view;
 }
 
+export async function renameView(id: string, name: string): Promise<void> {
+  const current = await db.views.get(id);
+  if (!current) return;
+  const trimmed = name.trim().slice(0, 40);
+  if (!trimmed) return;
+  const clientId = await ensureClientId();
+  const now = new Date().toISOString();
+  const view: SavedView = { ...current, name: trimmed, updatedAt: now };
+
+  await db.transaction('rw', db.views, db.ops, async () => {
+    await db.views.put(view);
+    await db.ops.put(makeOp(clientId, now, 'update', 'view', id, view));
+  });
+  await loadViews();
+  broadcastChange();
+}
+
+export async function restoreView(view: SavedView): Promise<void> {
+  const clientId = await ensureClientId();
+  const now = new Date().toISOString();
+  const record: SavedView = { ...view, updatedAt: now };
+  await db.transaction('rw', db.views, db.ops, async () => {
+    await db.views.put(record);
+    await db.ops.put(makeOp(clientId, now, 'create', 'view', record.id, record));
+  });
+  await loadViews();
+  broadcastChange();
+}
+
+export async function getDefaultViewId(): Promise<string> {
+  const row = await db.meta.get('defaultViewId');
+  return typeof row?.value === 'string' ? row.value : '';
+}
+
+export async function setDefaultView(id: string | null): Promise<void> {
+  if (id) await db.meta.put({ key: 'defaultViewId', value: id });
+  else await db.meta.delete('defaultViewId');
+}
+
 export async function deleteView(id: string): Promise<void> {
   const clientId = await ensureClientId();
   const now = new Date().toISOString();

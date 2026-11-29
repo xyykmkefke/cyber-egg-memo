@@ -67,13 +67,16 @@ export interface RestoreResult {
 }
 
 /** 恢复前必须通过 SHA-256 校验；损坏的快照直接拒绝，避免覆盖现有数据。 */
-export async function restoreSnapshot(id: string): Promise<RestoreResult> {
+export async function restoreSnapshot(
+  id: string,
+  options: { allowEmpty?: boolean } = {}
+): Promise<RestoreResult> {
   const snapshot = await db.snapshots.get(id);
   if (!snapshot) throw new Error('快照不存在');
   if (!(await verifySnapshot(snapshot))) throw new Error('快照校验失败：内容已被修改，已拒绝恢复');
 
   const parsed = parseBackup(snapshot.payload);
-  if (parsed.offers.length === 0 && parsed.views.length === 0) {
+  if (!options.allowEmpty && parsed.offers.length === 0 && parsed.views.length === 0) {
     throw new Error('快照内容为空，已拒绝恢复');
   }
 

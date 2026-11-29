@@ -26,7 +26,11 @@
   export let views: SavedView[];
   export let today: string;
   export let onClose: () => void;
-  export let onDone: (message: string) => void;
+  export let onDone: (
+    message: string,
+    undo?: { label: string; run: () => Promise<void> }
+  ) => void;
+  export let onCleared: () => void = () => {};
 
   let mode: ConflictMode = 'skip';
   let pending: Offer[] = [];
@@ -106,6 +110,7 @@
       await createSnapshot('manual');
       const result = await clearAllData();
       await refreshSnapshots();
+      onCleared();
       onDone(`已清空 ${result.offers} 条记录、${result.views} 个视图；清空前快照已保留`);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -179,10 +184,18 @@
     busy = true;
     error = '';
     try {
-      await createSnapshot('manual');
+      const snapshot = await createSnapshot('manual');
       const result = await importOffers(pending, mode, pendingViews);
       const viewPart = result.viewsAdded > 0 ? `，视图 ${result.viewsAdded}` : '';
-      onDone(`导入完成：新增 ${result.added}，覆盖 ${result.updated}，跳过 ${result.skipped}${viewPart}；导入前快照已保留`);
+      onDone(
+        `导入完成：新增 ${result.added}，覆盖 ${result.updated}，跳过 ${result.skipped}${viewPart}；导入前快照已保留`,
+        {
+          label: '撤销导入',
+          run: async () => {
+            await restoreSnapshot(snapshot.id, { allowEmpty: true });
+          }
+        }
+      );
       onClose();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);

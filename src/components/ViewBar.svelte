@@ -6,6 +6,7 @@
   export let onApply: (filter: FilterState) => void;
   export let onSave: () => void;
   export let onDelete: (id: string) => void;
+  export let onManage: () => void;
 
   const presets: { id: string; name: string; make: () => FilterState }[] = [
     { id: 'all', name: '全部', make: () => defaultFilter() },
@@ -44,4 +45,5 @@
   {/if}
 
   <button class="chip add" on:click={onSave}>+ 保存当前视图</button>
+  <button class="chip" on:click={onManage}>管理</button>
 </div>
