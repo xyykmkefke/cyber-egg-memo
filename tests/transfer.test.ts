@@ -180,3 +180,28 @@ describe('导入跳过统计', () => {
     expect(report.skipped).toBe(1);
   });
 });
+
+describe('视图导入的平台筛选', () => {
+  it('非 slug 平台保留原值，别名归一为规范 slug', () => {
+    const views: SavedView[] = [
+      {
+        id: 'v1',
+        name: '中文平台',
+        filter: { ...defaultFilter(), provider: ['阿里云'] },
+        createdAt: '2026-11-01T00:00:00.000Z',
+        updatedAt: '2026-11-01T00:00:00.000Z'
+      },
+      {
+        id: 'v2',
+        name: '别名写法',
+        filter: { ...defaultFilter(), provider: ['ChatGPT'] },
+        createdAt: '2026-11-01T00:00:00.000Z',
+        updatedAt: '2026-11-01T00:00:00.000Z'
+      }
+    ];
+    const parsed = parseBackup(buildBackup([], views));
+
+    expect(parsed.views[0].filter.provider).toEqual(['阿里云']);
+    expect(parsed.views[1].filter.provider).toEqual(['openai']);
+  });
+});

@@ -55,7 +55,7 @@
 ## 验证记录（2026-11-29）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：158 条通过（dates 4 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 13 / sync 17 / store 8 / snapshots 8 / maintenance 2 / insights 9 / migrations 5 / gates 5 / templates 5 / highlight 4 / labels 27 / providers 7）
+- `npm run test`：159 条通过（dates 4 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 14 / sync 17 / store 8 / snapshots 8 / maintenance 2 / insights 9 / migrations 5 / gates 5 / templates 5 / highlight 4 / labels 27 / providers 7）
 - `npm run build`：成功；首屏 JS gzip 约 101.9 KB（预算 150 KB）
 - `npm run build:pages`：成功；首屏 JS gzip 约 101.9 KB（含 Gist 同步）
 - `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.7.2-<时间戳>`
@@ -68,7 +68,7 @@
 - 无提醒功能（用户明确不需要）。
 - 不存 API key / 账号密码，只记录凭证类型。
 - 批量粘贴要求平台为英文 slug；无法从「平台」列识别时尝试从链接域名推断。
-- CSV 仅导出常用字段（不含券码、重置周期），完整备份请用 JSON。
+- CSV 仅导出常用字段（含额度重置周期/数量/费用，不含券码、接入方式与申请要求），完整备份请用 JSON。
 - 同步令牌仅保存在本机 IndexedDB；同步仓库需自行创建私有仓，应用不会自动建仓。
 - 同步为记录级 last-write-wins，不提供逐字段合并或冲突可视化；删除以墓碑记录同步。
 - 快照仅存本机；恢复会整体替换记录与视图，并保留快照中的原始时间戳（下次同步仍按 LWW 合并）。
