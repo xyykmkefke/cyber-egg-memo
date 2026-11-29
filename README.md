@@ -12,7 +12,7 @@
 
 ## 状态
 
-已完成（v1.7.2，2026-11-29）。详见 [STATUS.md](./STATUS.md)。线上为 GitHub Pages 构建，支持 Gist 同步。
+已完成（v1.7.3，2026-11-29）。详见 [STATUS.md](./STATUS.md)。线上为 GitHub Pages 构建，支持 Gist 同步。
 
 ## 功能
 
@@ -118,4 +118,4 @@ npm run verify     # check + test + build（提交前必跑）
 ## 日期
 
 - 创建：2026-11-29
-- 最后更新：2026-11-29（v1.7.2）
+- 最后更新：2026-11-29（v1.7.3）
