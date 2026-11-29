@@ -4,7 +4,7 @@
 - 创建日期：2026-11-29
 - 最后更新：2026-11-30
 - 一句话说明：个人用的免费 AI 额度台账，本地优先 PWA，按结构化字段筛选。
-- 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.7.5，支持 Gist 同步）
+- 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.7.6，支持 Gist 同步）
 - 归档原因（仅已归档时填）：
 
 ## 当前进度
@@ -33,7 +33,8 @@
 
 - [x] v1.7.4：待同步计数补上「删除视图」（原来删掉视图后仍显示已同步）；另含两项内部改进：搜索性能门禁、浮层开关清单合并为单一来源
 
-- [x] v1.7.5：视图重命名查重（重名会留下两个同名视图、之后「保存当前视图」只命中第一个，可能覆盖别人的视图）；另含导入后撤销的回归用例与三处未使用导出的清理
+- [x] v1.7.5：视图重命名查重（重名会留下两个同名视图、之后「保存当前视图」只命中第一个）；另含导入后撤销的回归用例与三处未使用导出的清理
+- [x] v1.7.6：跨零点刷新「今天」（页面长期开着时到期/可领状态不再停在昨天）；月度统计按上海月份归桶（原来按 UTC 截月，月初凌晨的记录会计到上个月）；偏好设置补测试；搜索框占位文案对齐实际搜索范围
 
 ## 版本
 
@@ -61,13 +62,15 @@
 
 - v1.7.5（2026-11-30）：视图管理的唯一性修复。① 重命名成已有视图名时直接拒绝并提示「已有同名视图」（视图名是「保存当前视图」的覆盖键，重名会让之后的保存落到别的视图上）；② 补「导入后撤销」回归用例（导入前快照 → 导入 → 恢复后记录集与墓碑完全复原）；③ 清理未使用的导出（`dates.isPast`、`status.availabilityState` 及其类型、`sync.pendingCount`）。
 
+- v1.7.6（2026-11-30）：时间口径修复。① 页面长期开着（如桌面端过夜）时按 `msUntilNextDay()` 排每日定时器，跨零点自动重算「今天」，到期/可领/紧急度不再停在昨天；② 月度统计改用 `monthISO()` 按上海时区折算月份（原来 `createdAt`/`claimedAt` 直接截 UTC，上海月初凌晨的记录会被记到上个月）；③ 主题/字号偏好补测试；搜索框占位文案补上链接与申请要求。
+
 ## 验证记录（2026-11-29）
 
 - `npm run check`：0 errors / 0 warnings
 - `npm run test`：173 条通过（dates 5 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 14 / sync 19 / store 10 / snapshots 9 / maintenance 2 / insights 11 / migrations 5 / gates 7 / templates 5 / highlight 4 / labels 27 / providers 7 / prefs 4）
 - `npm run build`：成功；首屏 JS gzip 约 101.9 KB（预算 150 KB）
 - `npm run build:pages`：成功；首屏 JS gzip 约 101.9 KB（含 Gist 同步）
-- `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.7.5-<时间戳>`
+- `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.7.6-<时间戳>`
 - 线上冒烟（2026-11-30 v1.7.5 发布后）：`index.html` / `manifest.webmanifest` / `sw.js` / PNG 图标均 200；`sw.js` 缓存名为 `cyber-egg-shell-1.7.5-<时间戳>`；线上 JS 与本地 `build:pages` 产物同哈希（`index-72G4SZu_.js`）；线上 JS 仍含 Gist 同步文案（v1.2.0 起 Pages 构建启用同步）
 - 性能与对比度门禁：均通过
 - 1000 条实测（生产构建，Chromium 960×571，Long Task API）：一次性渲染 1000 条约 630ms 长任务；改为分批渲染后筛选变更约 55ms、清空筛选无 >50ms 长任务，初始 DOM 节点约 22k 降到约 1.6k；滚动到底自动续载到 360 条正常
