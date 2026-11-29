@@ -152,7 +152,11 @@ function matches(offer: Offer, filter: FilterState, today: string, q: string): b
       offer.providerLabel ?? '',
       offer.title,
       offer.tags.join(' '),
-      offer.notes ?? ''
+      offer.notes ?? '',
+      offer.claimUrl ?? '',
+      offer.sourceUrl ?? '',
+      offer.access.baseUrl ?? '',
+      (offer.acquisition.requirements ?? []).join(' ')
     ]
       .join(' ')
       .toLowerCase();

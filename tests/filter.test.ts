@@ -101,3 +101,36 @@ describe('facetCount', () => {
     expect(facetCount(all, filter, 'claim', 'claimed', TODAY)).toBe(0);
   });
 });
+
+describe('全文搜索范围', () => {
+  const withLinks = makeOffer({
+    id: 'link',
+    provider: 'wiro',
+    title: '学生额度',
+    claimUrl: 'https://wiro.ai/student-offer',
+    sourceUrl: 'https://news.example.org/daily-1129',
+    access: {
+      channels: ['api'],
+      credential: 'api_key',
+      apiCompat: 'openai',
+      baseUrl: 'https://api.wiro.ai/v1'
+    },
+    acquisition: {
+      mode: 'apply',
+      requirements: ['学生证', '教育邮箱'],
+      code: 'SECRET-CODE-9'
+    }
+  });
+
+  it('能搜到领取链接、来源链接、接入地址与申请要求', () => {
+    for (const q of ['wiro.ai', 'news.example.org', 'api.wiro.ai', '学生证', '教育邮箱']) {
+      const result = applyFilter([withLinks], { ...defaultFilter(), q }, TODAY);
+      expect(result.map((offer) => offer.id)).toEqual(['link']);
+    }
+  });
+
+  it('券码不参与搜索（与「券码默认打码」一致）', () => {
+    const result = applyFilter([withLinks], { ...defaultFilter(), q: 'SECRET-CODE-9' }, TODAY);
+    expect(result).toEqual([]);
+  });
+});
