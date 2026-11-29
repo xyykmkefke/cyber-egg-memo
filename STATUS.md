@@ -17,7 +17,7 @@
 - [x] M2：GitHub 私有仓 append-only 同步（oplog/设备.jsonl、回读校验、失败重试）
 - [x] M3：持久化校验与恢复演练
 - [x] v1.0.0：schema v2.2 冻结、迁移框架、文档、性能/对比度门禁
-- [x] Pages 本地版：`build:pages` 关闭同步入口、PNG 图标、Pages 工作流、SW 更新策略
+- [x] Pages 版：`build:pages`（v1.1.0 关闭同步入口，v1.2.0 起改为启用 Gist 同步）、PNG 图标、Pages 工作流、SW 更新策略
 - [x] v1.2.0：Gist 同步（自动创建/发现、LWW 合并、墓碑、回读校验、412 重试）
 - [x] v1.3.0：撤销、清空全部数据、待复核角标与批量核实、同步冲突提示
 - [x] v1.3.1：手机端整体下移，避开刘海/状态栏
@@ -54,7 +54,7 @@
 - `npm run build`：成功；首屏 JS gzip 约 101.6 KB（预算 150 KB）
 - `npm run build:pages`：成功；首屏 JS gzip 约 101.6 KB（含 Gist 同步）
 - `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.7.0-<时间戳>`
-- 线上冒烟（2026-11-29）：`index.html` / `manifest.webmanifest` / `sw.js` / PNG 图标均 200；线上 JS 不含同步面板文案
+- 线上冒烟（2026-11-29 复核）：`index.html` / `manifest.webmanifest` / `sw.js` / PNG 图标均 200；`sw.js` 缓存名为 `cyber-egg-shell-1.7.0-<时间戳>`；线上 JS 与本地 `build:pages` 产物同哈希且含 Gist 同步文案（v1.2.0 起 Pages 构建启用同步，v1.1.0 时代「线上 JS 不含同步面板文案」的结论已失效）
 - 性能与对比度门禁：均通过
 - 1000 条实测（生产构建，Chromium 960×571，Long Task API）：一次性渲染 1000 条约 630ms 长任务；改为分批渲染后筛选变更约 55ms、清空筛选无 >50ms 长任务，初始 DOM 节点约 22k 降到约 1.6k；滚动到底自动续载到 360 条正常
 
