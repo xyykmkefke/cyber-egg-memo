@@ -232,6 +232,7 @@ export function coerceOffer(raw: unknown, now: string = new Date().toISOString()
     priority,
     createdAt,
     updatedAt,
+    deletedAt: asString(r.deletedAt, 40),
     rev,
     clientId
   };

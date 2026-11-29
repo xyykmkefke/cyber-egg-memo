@@ -4,7 +4,7 @@
 - 创建日期：2026-11-29
 - 最后更新：2026-11-29
 - 一句话说明：个人用的免费 AI 额度台账，本地优先 PWA，按结构化字段筛选。
-- 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.1.0 本地版）
+- 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.2.0，支持 Gist 同步）
 - 归档原因（仅已归档时填）：
 
 ## 当前进度
@@ -18,6 +18,7 @@
 - [x] M3：持久化校验与恢复演练
 - [x] v1.0.0：schema v2.2 冻结、迁移框架、文档、性能/对比度门禁
 - [x] Pages 本地版：`build:pages` 关闭同步入口、PNG 图标、Pages 工作流、SW 更新策略
+- [x] v1.2.0：Gist 同步（自动创建/发现、LWW 合并、墓碑、回读校验、412 重试）
 
 ## 版本
 
@@ -28,13 +29,14 @@
 - v0.5.0（2026-11-29）：统计与建议面板。平台分组与同单位额度合计；最近截止排序；近 6 个月新增/领取/过期统计；平台别名归一（一键批量修正）；重复建议（同去重键/同标题/同链接）；本地关键词规则建议标签与资格，可一键应用。
 - v1.0.0（2026-11-29）：冻结数据模型 v2.2 与 `SCHEMA_VERSION=2`；新增逐级迁移框架（版本高于应用时拒绝启动迁移）；README 补齐功能、模型、同步备份与边界；新增性能门禁（1000 条筛选 <150ms、分组 <100ms）与深浅主题 4.5:1 对比度门禁；完整验证通过。
 - v1.1.0（2026-11-29）：Pages 本地版。新增 `build:pages`（`VITE_SYNC=off`，同步代码在构建期被移除，入口隐藏、不自动同步）；补齐 180/192/512 PNG 图标与 `apple-touch-icon`；新增 Pages 工作流；Service Worker 改为页面 network-first + 1.5s 回退、静态资源缓存优先，壳缓存版本化。
+- v1.2.0（2026-11-29）：Gist 同步。数据存为 secret Gist 单文件 `cyber-egg.json`；只填 Token 即可自动查找/创建；记录与视图 LWW 合并，删除用墓碑；写入后回读校验；409/412 冲突自动重试；远端损坏拒绝覆盖本地；Pages 构建改为启用同步。
 
 ## 验证记录（2026-11-29）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：78 条通过（dates 4 / status 11 / filter 8 / urlstate 5 / paste 10 / transfer 9 / sync 8 / snapshots 5 / insights 9 / migrations 5 / gates 4）
-- `npm run build`：成功；首屏 JS gzip 87.6 KB（预算 150 KB）
-- `npm run build:pages`：成功；首屏 JS gzip 84.1 KB，构建产物不含同步面板文案
+- `npm run test`：79 条通过（dates 4 / status 11 / filter 8 / urlstate 5 / paste 10 / transfer 9 / sync 9 / snapshots 5 / insights 9 / migrations 5 / gates 4）
+- `npm run build`：成功；首屏 JS gzip 88.4 KB（预算 150 KB）
+- `npm run build:pages`：成功；首屏 JS gzip 88.4 KB（含 Gist 同步）
 - 线上冒烟（2026-11-29）：`index.html` / `manifest.webmanifest` / `sw.js` / PNG 图标均 200；线上 JS 不含同步面板文案
 - 性能与对比度门禁：均通过
 
@@ -49,4 +51,4 @@
 - 快照仅存本机；恢复会整体替换记录与视图，并保留快照中的原始时间戳（下次同步仍按 LWW 合并）。
 - 统计与建议全部为本地启发式，不联网；重复建议只提示，不自动合并。
 - 数据模型 v2.2 已冻结；新增字段必须可缺省，破坏性变更必须提升 schema 版本并追加迁移。
-- Pages 本地版隐藏同步入口，数据只在本机；跨设备同步留待下一版解决。
+- 同步使用 secret Gist：不在列表公开，但拿到链接的人可见；Token 只需 gist 权限且仅存本机。

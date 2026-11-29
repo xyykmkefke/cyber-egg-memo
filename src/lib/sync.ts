@@ -2,14 +2,13 @@ import { writable } from 'svelte/store';
 import { db } from './db';
 import { coerceOffer, coerceView } from './transfer';
 import { getClientId, load, loadViews } from './store';
-import type { OpLog } from './types';
+import { SCHEMA_VERSION } from './types';
+import type { Offer } from './types';
 import type { SavedView } from './filter';
 
 export interface SyncConfig {
-  owner: string;
-  repo: string;
-  branch: string;
   token: string;
+  gistId: string;
   deviceId: string;
 }
 
@@ -20,10 +19,10 @@ export interface SyncDeps {
 }
 
 export interface SyncReport {
-  pushed: number;
   pulled: number;
   applied: number;
-  files: number;
+  pushed: number;
+  gistId: string;
   lastSyncAt: string;
 }
 
@@ -34,6 +33,15 @@ export interface SyncState {
   message: string;
 }
 
+export interface SyncPayload {
+  app: string;
+  schemaVersion: number;
+  exportedAt: string;
+  offers: Offer[];
+  views: SavedView[];
+  viewDeletes: Record<string, string>;
+}
+
 export const syncStatus = writable<SyncState>({
   phase: 'idle',
   pending: 0,
@@ -42,34 +50,34 @@ export const syncStatus = writable<SyncState>({
 });
 
 const API = 'https://api.github.com';
-const CONFIG_KEY = 'syncConfig';
+const FILE_NAME = 'cyber-egg.json';
+const DESCRIPTION = 'cyber-egg-memo-sync';
+const CONFIG_KEY = 'gistSyncConfig';
 const LAST_KEY = 'lastSyncAt';
 
 /* ------------------------------------------------------------------ */
-/* 配置（令牌只存本机 IndexedDB，不写入仓库）                            */
+/* 配置（Token 只存本机 IndexedDB）                                     */
 /* ------------------------------------------------------------------ */
 
 export async function loadSyncConfig(): Promise<SyncConfig | null> {
   const row = await db.meta.get(CONFIG_KEY);
   const value = row?.value as Partial<SyncConfig> | undefined;
-  if (!value?.owner || !value.repo || !value.token) return null;
+  if (!value?.token) return null;
   return {
-    owner: String(value.owner).trim(),
-    repo: String(value.repo).trim(),
-    branch: String(value.branch || 'main').trim(),
     token: String(value.token),
+    gistId: typeof value.gistId === 'string' ? value.gistId : '',
     deviceId: String(value.deviceId || (await getClientId()))
   };
 }
 
-export async function saveSyncConfig(
-  input: Omit<SyncConfig, 'deviceId'> & { deviceId?: string }
-): Promise<SyncConfig> {
+export async function saveSyncConfig(input: {
+  token: string;
+  gistId?: string;
+  deviceId?: string;
+}): Promise<SyncConfig> {
   const config: SyncConfig = {
-    owner: input.owner.trim(),
-    repo: input.repo.trim(),
-    branch: (input.branch || 'main').trim(),
     token: input.token.trim(),
+    gistId: (input.gistId ?? '').trim(),
     deviceId: input.deviceId || (await getClientId())
   };
   await db.meta.put({ key: CONFIG_KEY, value: config });
@@ -80,8 +88,19 @@ export async function clearSyncConfig(): Promise<void> {
   await db.meta.delete(CONFIG_KEY);
 }
 
+export async function getLastSyncAt(): Promise<string> {
+  const row = await db.meta.get(LAST_KEY);
+  return typeof row?.value === 'string' ? row.value : '';
+}
+
 export async function pendingCount(): Promise<number> {
-  return db.ops.filter((op) => !op.synced).count();
+  const last = await getLastSyncAt();
+  if (!last) {
+    return (await db.offers.count()) + (await db.views.count());
+  }
+  const offers = await db.offers.filter((offer) => offer.updatedAt > last).count();
+  const views = await db.views.filter((view) => view.updatedAt > last).count();
+  return offers + views;
 }
 
 export async function refreshPending(): Promise<number> {
@@ -90,28 +109,23 @@ export async function refreshPending(): Promise<number> {
   return pending;
 }
 
-export async function getLastSyncAt(): Promise<string> {
-  const row = await db.meta.get(LAST_KEY);
-  return typeof row?.value === 'string' ? row.value : '';
-}
-
 /* ------------------------------------------------------------------ */
-/* GitHub Contents API                                                 */
+/* GitHub Gist API                                                     */
 /* ------------------------------------------------------------------ */
 
-class SyncHttpError extends Error {
+class GistError extends Error {
   status: number;
 
   constructor(status: number, message: string) {
     super(message);
-    this.name = 'SyncHttpError';
+    this.name = 'GistError';
     this.status = status;
   }
 }
 
 function isRetryable(error: unknown): boolean {
-  if (!(error instanceof SyncHttpError)) return false;
-  return error.status === 0 || error.status === 429 || error.status >= 500;
+  if (!(error instanceof GistError)) return false;
+  return error.status === 0 || error.status === 409 || error.status === 412 || error.status === 429 || error.status >= 500;
 }
 
 async function withRetry<T>(
@@ -126,30 +140,24 @@ async function withRetry<T>(
     } catch (error) {
       if (attempt >= retries || !isRetryable(error)) throw error;
       attempt++;
-      await sleep(200 * attempt);
+      await sleep(300 * attempt);
     }
   }
 }
 
-function authHeaders(config: SyncConfig): Record<string, string> {
+function headers(token: string, extra?: Record<string, string>): Record<string, string> {
   return {
-    Authorization: `Bearer ${config.token}`,
+    Authorization: `Bearer ${token}`,
     Accept: 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
-    'Content-Type': 'application/json'
+    'Content-Type': 'application/json',
+    ...extra
   };
 }
 
-function contentsUrl(config: SyncConfig, path: string, withRef: boolean): string {
-  const owner = encodeURIComponent(config.owner);
-  const repo = encodeURIComponent(config.repo);
-  const suffix = withRef ? `?ref=${encodeURIComponent(config.branch)}` : '';
-  return `${API}/repos/${owner}/${repo}/contents/${path}${suffix}`;
-}
-
-async function request(
+async function gistRequest(
   fetchImpl: typeof fetch,
-  config: SyncConfig,
+  token: string,
   url: string,
   init?: RequestInit
 ): Promise<Response> {
@@ -157,261 +165,401 @@ async function request(
   try {
     response = await fetchImpl(url, {
       ...init,
-      headers: { ...authHeaders(config), ...(init?.headers as Record<string, string> | undefined) }
+      headers: headers(token, init?.headers as Record<string, string> | undefined)
     });
   } catch (error) {
-    throw new SyncHttpError(0, error instanceof Error ? error.message : '网络错误');
+    throw new GistError(0, error instanceof Error ? error.message : '网络错误');
   }
-  if (response.status === 404) return response;
   if (!response.ok) {
     let message = `GitHub ${response.status}`;
     try {
       const body = (await response.json()) as { message?: string };
       if (body?.message) message = body.message;
     } catch {
-      // 响应体不是 JSON 时保留状态码信息
+      // 非 JSON 错误响应保留状态码
     }
-    throw new SyncHttpError(response.status, message);
+    throw new GistError(response.status, message);
   }
   return response;
 }
 
-function encodeBase64(text: string): string {
-  const bytes = new TextEncoder().encode(text);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary);
+interface GistFileBody {
+  content?: string;
+  truncated?: boolean;
 }
 
-function decodeBase64(text: string): string {
-  const clean = text.replace(/\s+/g, '');
-  if (!clean) return '';
-  const binary = atob(clean);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return new TextDecoder().decode(bytes);
+interface GistBody {
+  id?: string;
+  description?: string;
+  files?: Record<string, GistFileBody>;
 }
 
-async function getFile(
+async function findGist(fetchImpl: typeof fetch, token: string): Promise<string | null> {
+  const response = await gistRequest(fetchImpl, token, `${API}/gists?per_page=100`);
+  const list = (await response.json()) as GistBody[];
+  if (!Array.isArray(list)) return null;
+  for (const gist of list) {
+    if (gist.description === DESCRIPTION && gist.files?.[FILE_NAME]) {
+      return gist.id ?? null;
+    }
+  }
+  return null;
+}
+
+async function createGist(
   fetchImpl: typeof fetch,
-  config: SyncConfig,
-  path: string
-): Promise<{ text: string; sha: string } | null> {
-  const response = await request(fetchImpl, config, contentsUrl(config, path, true));
-  if (response.status === 404) return null;
-  const body = (await response.json()) as { sha?: string; content?: string };
-  return { text: decodeBase64(body.content ?? ''), sha: body.sha ?? '' };
+  token: string,
+  content: string
+): Promise<string> {
+  const response = await gistRequest(fetchImpl, token, `${API}/gists`, {
+    method: 'POST',
+    body: JSON.stringify({
+      description: DESCRIPTION,
+      public: false,
+      files: { [FILE_NAME]: { content } }
+    })
+  });
+  const body = (await response.json()) as GistBody;
+  if (!body.id) throw new Error('创建 Gist 失败：响应缺少 id');
+  return body.id;
 }
 
-async function putFile(
+async function readGist(
   fetchImpl: typeof fetch,
-  config: SyncConfig,
-  path: string,
-  text: string,
-  sha?: string
+  token: string,
+  gistId: string
+): Promise<{ payload: SyncPayload | null; etag: string; id: string }> {
+  const response = await gistRequest(
+    fetchImpl,
+    token,
+    `${API}/gists/${encodeURIComponent(gistId)}`
+  );
+  const body = (await response.json()) as GistBody;
+  const file = body.files?.[FILE_NAME];
+  const etag = response.headers.get('etag') ?? '';
+
+  if (!file || !(file.content ?? '').trim()) {
+    return { payload: null, etag, id: body.id ?? gistId };
+  }
+  if (file.truncated) {
+    throw new Error('远端 Gist 文件过大被截断，已停止同步');
+  }
+  const payload = parseSyncPayload(file.content ?? '');
+  if (!payload) throw new Error('远端数据无法解析，已保留本地数据');
+  return { payload, etag, id: body.id ?? gistId };
+}
+
+async function writeGist(
+  fetchImpl: typeof fetch,
+  token: string,
+  gistId: string,
+  content: string,
+  etag: string
 ): Promise<void> {
-  const body: Record<string, unknown> = {
-    message: `sync: append ops from ${config.deviceId}`,
-    content: encodeBase64(text),
-    branch: config.branch
-  };
-  if (sha) body.sha = sha;
-  await request(fetchImpl, config, contentsUrl(config, path, false), {
-    method: 'PUT',
-    body: JSON.stringify(body)
+  const extra: Record<string, string> = {};
+  if (etag) extra['If-Match'] = etag;
+  await gistRequest(fetchImpl, token, `${API}/gists/${encodeURIComponent(gistId)}`, {
+    method: 'PATCH',
+    headers: extra,
+    body: JSON.stringify({ files: { [FILE_NAME]: { content } } })
   });
 }
 
-async function listOplog(
-  fetchImpl: typeof fetch,
-  config: SyncConfig
-): Promise<Array<{ name: string; path: string }>> {
-  const response = await request(fetchImpl, config, contentsUrl(config, 'oplog', true));
-  if (response.status === 404) return [];
-  const body = (await response.json()) as unknown;
-  if (!Array.isArray(body)) return [];
-  const files: Array<{ name: string; path: string }> = [];
-  for (const item of body) {
-    if (!item || typeof item !== 'object') continue;
-    const entry = item as Record<string, unknown>;
-    if (entry.type === 'file' && typeof entry.name === 'string' && entry.name.endsWith('.jsonl')) {
-      files.push({
-        name: entry.name,
-        path: typeof entry.path === 'string' ? entry.path : `oplog/${entry.name}`
-      });
-    }
-  }
-  return files;
-}
-
 /* ------------------------------------------------------------------ */
-/* oplog 序列化与合并                                                   */
+/* 载荷、合并与本地应用                                                 */
 /* ------------------------------------------------------------------ */
 
-export function deviceFileName(deviceId: string): string {
-  const clean = deviceId
-    .toLowerCase()
-    .replace(/[^a-z0-9-]/g, '')
-    .slice(0, 40);
-  return clean || 'device';
+export function serializePayload(payload: SyncPayload): string {
+  return JSON.stringify(normalizePayload(payload), null, 2);
 }
 
-export function serializeOps(ops: OpLog[]): string {
-  return ops.map((op) => JSON.stringify(op)).join('\n');
-}
-
-export function parseOps(text: string): OpLog[] {
-  const ops: OpLog[] = [];
-  for (const line of text.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    try {
-      const parsed = JSON.parse(trimmed) as Partial<OpLog>;
-      if (
-        parsed &&
-        typeof parsed.opId === 'string' &&
-        typeof parsed.recordId === 'string' &&
-        typeof parsed.ts === 'string' &&
-        (parsed.entity === 'offer' || parsed.entity === 'view')
-      ) {
-        ops.push(parsed as OpLog);
-      }
-    } catch {
-      // 单行损坏不影响整个 append-only 文件
-    }
+/** 统一走 coerce，避免「本地原始对象」与「读回后经过清洗的对象」比较时产生假差异。 */
+function normalizePayload(payload: SyncPayload): SyncPayload {
+  const offers: Offer[] = [];
+  for (const item of payload.offers) {
+    const offer = coerceOffer(item);
+    if (offer && offer.id) offers.push(offer);
   }
-  return ops;
+  const views: SavedView[] = [];
+  for (const item of payload.views) {
+    if (!item.id) continue;
+    const view = coerceView(item);
+    if (view) views.push(view);
+  }
+  return {
+    app: 'cyber-egg-memo',
+    schemaVersion: SCHEMA_VERSION,
+    exportedAt: payload.exportedAt,
+    offers,
+    views,
+    viewDeletes: payload.viewDeletes
+  };
 }
 
-/** 记录级 last-write-wins；同一时刻比较 clientId，再比较 rev。 */
-export function isNewerOffer(incoming: { updatedAt: string; clientId?: string; rev?: number }, current: { updatedAt: string; clientId?: string; rev?: number }): boolean {
+function rawId(value: unknown): string {
+  if (!value || typeof value !== 'object') return '';
+  const id = (value as Record<string, unknown>).id;
+  return typeof id === 'string' ? id : '';
+}
+
+export function parseSyncPayload(text: string): SyncPayload | null {
+  try {
+    const data = JSON.parse(text) as Record<string, unknown>;
+    if (!data || typeof data !== 'object') return null;
+    const rawOffers = Array.isArray(data.offers) ? data.offers : [];
+    const rawViews = Array.isArray(data.views) ? data.views : [];
+
+    const offers: Offer[] = [];
+    for (const item of rawOffers) {
+      if (!rawId(item)) continue;
+      const offer = coerceOffer(item);
+      if (offer) offers.push(offer);
+    }
+
+    const views: SavedView[] = [];
+    for (const item of rawViews) {
+      if (!rawId(item)) continue;
+      const view = coerceView(item);
+      if (view) views.push(view);
+    }
+
+    const rawDeletes =
+      data.viewDeletes && typeof data.viewDeletes === 'object'
+        ? (data.viewDeletes as Record<string, unknown>)
+        : {};
+    const viewDeletes: Record<string, string> = {};
+    for (const [id, ts] of Object.entries(rawDeletes)) {
+      if (typeof ts === 'string') viewDeletes[id] = ts;
+    }
+
+    return {
+      app: typeof data.app === 'string' ? data.app : 'cyber-egg-memo',
+      schemaVersion: typeof data.schemaVersion === 'number' ? data.schemaVersion : SCHEMA_VERSION,
+      exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt : new Date().toISOString(),
+      offers,
+      views,
+      viewDeletes
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** 记录级 last-write-wins；同时间比 clientId，再比 rev。 */
+export function isNewerOffer(
+  incoming: { updatedAt: string; clientId?: string; rev?: number },
+  current: { updatedAt: string; clientId?: string; rev?: number }
+): boolean {
   if (incoming.updatedAt !== current.updatedAt) return incoming.updatedAt > current.updatedAt;
   if ((incoming.clientId ?? '') !== (current.clientId ?? '')) {
     return (incoming.clientId ?? '') > (current.clientId ?? '');
   }
-  return (incoming.rev ?? 0) >= (current.rev ?? 0);
+  return (incoming.rev ?? 0) > (current.rev ?? 0);
 }
 
-/** 把远端操作合并进本地；返回实际改动的记录数。本机操作会被跳过。 */
-export async function applyRemoteOps(ops: OpLog[], deviceId: string): Promise<number> {
-  const sorted = ops
-    .filter((op) => op.clientId !== deviceId)
-    .sort((a, b) => (a.ts === b.ts ? a.opId.localeCompare(b.opId) : a.ts.localeCompare(b.ts)));
+export function canonicalPayload(payload: SyncPayload): string {
+  const normalized = normalizePayload(payload);
+  const offers = [...normalized.offers].sort((a, b) => a.id.localeCompare(b.id));
+  const views = [...normalized.views].sort((a, b) => a.id.localeCompare(b.id));
+  const viewDeletes = Object.fromEntries(
+    Object.entries(normalized.viewDeletes).sort(([a], [b]) => a.localeCompare(b))
+  );
+  return JSON.stringify({ offers, views, viewDeletes });
+}
 
-  let applied = 0;
-  let viewsChanged = false;
-
-  for (const op of sorted) {
-    if (op.entity === 'offer') {
-      const incoming = coerceOffer(op.patch);
-      if (!incoming) continue;
-      incoming.id = op.recordId;
-      if (op.type === 'delete' && !incoming.deletedAt) incoming.deletedAt = op.ts;
-      const local = await db.offers.get(op.recordId);
-      if (!local || isNewerOffer(incoming, local)) {
-        await db.offers.put(incoming);
-        applied++;
-      }
-    } else if (op.type === 'delete') {
-      const existing = await db.views.get(op.recordId);
-      if (existing) {
-        await db.views.delete(op.recordId);
-        applied++;
-        viewsChanged = true;
-      }
-    } else {
-      const incoming: SavedView | null = coerceView(op.patch);
-      if (!incoming) continue;
-      incoming.id = op.recordId;
-      const local = await db.views.get(op.recordId);
-      if (!local || incoming.updatedAt >= local.updatedAt) {
-        await db.views.put(incoming);
-        applied++;
-        viewsChanged = true;
-      }
+async function collectViewDeletes(): Promise<Record<string, string>> {
+  const ops = await db.ops
+    .filter((op) => op.entity === 'view' && op.type === 'delete')
+    .toArray();
+  const deletes: Record<string, string> = {};
+  for (const op of ops) {
+    if (!deletes[op.recordId] || op.ts > deletes[op.recordId]) {
+      deletes[op.recordId] = op.ts;
     }
+  }
+  return deletes;
+}
 
-    const known = await db.ops.get(op.opId);
-    if (!known) await db.ops.put({ ...op, synced: true });
+async function buildLocalPayload(): Promise<SyncPayload> {
+  const [offers, views, viewDeletes] = await Promise.all([
+    db.offers.toArray(),
+    db.views.toArray(),
+    collectViewDeletes()
+  ]);
+  return {
+    app: 'cyber-egg-memo',
+    schemaVersion: SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    offers,
+    views,
+    viewDeletes
+  };
+}
+
+export function mergePayload(
+  local: SyncPayload,
+  remote: SyncPayload | null
+): { merged: SyncPayload; pulled: number } {
+  const offers = new Map<string, Offer>(local.offers.map((offer) => [offer.id, offer]));
+  let pulled = 0;
+
+  for (const incoming of remote?.offers ?? []) {
+    const current = offers.get(incoming.id);
+    if (!current || isNewerOffer(incoming, current)) {
+      offers.set(incoming.id, incoming);
+      pulled++;
+    }
   }
 
-  if (applied > 0) await load();
-  if (viewsChanged) await loadViews();
-  return applied;
+  const viewDeletes: Record<string, string> = { ...local.viewDeletes };
+  for (const [id, ts] of Object.entries(remote?.viewDeletes ?? {})) {
+    if (!viewDeletes[id] || ts > viewDeletes[id]) viewDeletes[id] = ts;
+  }
+
+  const views = new Map<string, SavedView>(local.views.map((view) => [view.id, view]));
+  for (const incoming of remote?.views ?? []) {
+    const current = views.get(incoming.id);
+    if (!current || incoming.updatedAt > current.updatedAt) {
+      views.set(incoming.id, incoming);
+      pulled++;
+    }
+  }
+
+  for (const [id, deletedAt] of Object.entries(viewDeletes)) {
+    const view = views.get(id);
+    if (!view) continue;
+    if (view.updatedAt > deletedAt) {
+      delete viewDeletes[id];
+    } else if (deletedAt >= view.updatedAt) {
+      views.delete(id);
+    }
+  }
+
+  return {
+    merged: {
+      app: 'cyber-egg-memo',
+      schemaVersion: SCHEMA_VERSION,
+      exportedAt: new Date().toISOString(),
+      offers: [...offers.values()],
+      views: [...views.values()],
+      viewDeletes
+    },
+    pulled
+  };
+}
+
+async function applyMerged(merged: SyncPayload): Promise<number> {
+  let changed = 0;
+  const localOffers = new Map((await db.offers.toArray()).map((offer) => [offer.id, offer]));
+  const localViews = new Map((await db.views.toArray()).map((view) => [view.id, view]));
+  const mergedViewIds = new Set(merged.views.map((view) => view.id));
+
+  await db.transaction('rw', db.offers, db.views, async () => {
+    for (const offer of merged.offers) {
+      const current = localOffers.get(offer.id);
+      if (!current || isNewerOffer(offer, current)) {
+        await db.offers.put(offer);
+        changed++;
+      }
+    }
+    for (const view of merged.views) {
+      const current = localViews.get(view.id);
+      if (!current || view.updatedAt > current.updatedAt) {
+        await db.views.put(view);
+        changed++;
+      }
+    }
+    for (const [id, deletedAt] of Object.entries(merged.viewDeletes)) {
+      const current = localViews.get(id);
+      if (current && !mergedViewIds.has(id) && deletedAt >= current.updatedAt) {
+        await db.views.delete(id);
+        changed++;
+      }
+    }
+  });
+
+  if (changed > 0) {
+    await load();
+    await loadViews();
+  }
+  return changed;
 }
 
 /* ------------------------------------------------------------------ */
 /* 同步主流程                                                           */
 /* ------------------------------------------------------------------ */
 
-async function pushPending(
-  config: SyncConfig,
-  fetchImpl: typeof fetch
-): Promise<number> {
-  const pending = (await db.ops.filter((op) => !op.synced).toArray()).sort(
-    (a, b) => (a.ts === b.ts ? a.opId.localeCompare(b.opId) : a.ts.localeCompare(b.ts))
-  );
-  if (pending.length === 0) return 0;
-
-  const path = `oplog/${deviceFileName(config.deviceId)}.jsonl`;
-  const existing = await getFile(fetchImpl, config, path);
-  const known = new Set(parseOps(existing?.text ?? '').map((op) => op.opId));
-  const unsent = pending.filter((op) => !known.has(op.opId));
-
-  if (unsent.length > 0) {
-    const prefix = existing?.text
-      ? existing.text.endsWith('\n')
-        ? existing.text
-        : `${existing.text}\n`
-      : '';
-    const next = `${prefix}${serializeOps(unsent)}\n`;
-    await putFile(fetchImpl, config, path, next, existing?.sha);
-
-    // 回读校验：远端必须能读到本次写入的每一条 op
-    const check = await getFile(fetchImpl, config, path);
-    if (!check) throw new Error('回读校验失败：远端文件不存在');
-    const seen = new Set(parseOps(check.text).map((op) => op.opId));
-    const missing = unsent.filter((op) => !seen.has(op.opId));
-    if (missing.length > 0) throw new Error(`回读校验失败：缺少 ${missing.length} 条操作`);
-  }
-
-  await db.ops.bulkUpdate(
-    pending.map((op) => ({ key: op.opId, changes: { synced: true } }))
-  );
-  return pending.length;
+interface RunResult {
+  pulled: number;
+  applied: number;
+  pushed: number;
+  gistId: string;
+  created: boolean;
 }
 
-async function pullRemote(
+async function runSync(
   config: SyncConfig,
   fetchImpl: typeof fetch
-): Promise<{ pulled: number; applied: number; files: number }> {
-  const files = await listOplog(fetchImpl, config);
-  let pulled = 0;
-  let applied = 0;
-  const own = `${deviceFileName(config.deviceId)}.jsonl`;
+): Promise<RunResult> {
+  const local = await buildLocalPayload();
 
-  for (const file of files) {
-    if (file.name === own) continue;
-    const content = await getFile(fetchImpl, config, file.path);
-    if (!content) continue;
-    const ops = parseOps(content.text);
-    pulled += ops.length;
-    applied += await applyRemoteOps(ops, config.deviceId);
+  let gistId = config.gistId;
+  if (!gistId) {
+    gistId = (await findGist(fetchImpl, config.token)) ?? '';
   }
 
-  return { pulled, applied, files: files.length };
+  if (!gistId) {
+    const content = serializePayload(local);
+    const createdId = await createGist(fetchImpl, config.token, content);
+    const check = await readGist(fetchImpl, config.token, createdId);
+    if (!check.payload || canonicalPayload(check.payload) !== canonicalPayload(local)) {
+      throw new Error('回读校验失败：新建 Gist 内容不一致');
+    }
+    return {
+      pulled: 0,
+      applied: 0,
+      pushed: local.offers.length + local.views.length,
+      gistId: createdId,
+      created: true
+    };
+  }
+
+  const remote = await readGist(fetchImpl, config.token, gistId);
+  const { merged, pulled } = mergePayload(local, remote.payload);
+  const applied = await applyMerged(merged);
+
+  let pushed = 0;
+  if (!remote.payload || canonicalPayload(merged) !== canonicalPayload(remote.payload)) {
+    const content = serializePayload(merged);
+    await writeGist(fetchImpl, config.token, gistId, content, remote.etag);
+    const check = await readGist(fetchImpl, config.token, gistId);
+    if (!check.payload || canonicalPayload(check.payload) !== canonicalPayload(merged)) {
+      throw new Error('回读校验失败：远端内容与写入不一致');
+    }
+    pushed = merged.offers.length + merged.views.length;
+  }
+
+  return { pulled, applied, pushed, gistId, created: false };
 }
 
 export async function syncNow(config: SyncConfig, deps: SyncDeps = {}): Promise<SyncReport> {
   const fetchImpl = deps.fetch ?? fetch;
-  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-  const retries = deps.retries ?? 2;
+  const sleep =
+    deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const retries = deps.retries ?? 3;
 
   syncStatus.update((state) => ({ ...state, phase: 'syncing', message: '同步中…' }));
 
   try {
-    const pushed = await withRetry(() => pushPending(config, fetchImpl), retries, sleep);
-    const pull = await withRetry(() => pullRemote(config, fetchImpl), retries, sleep);
+    const result = await withRetry(() => runSync(config, fetchImpl), retries, sleep);
+
+    if (result.gistId !== config.gistId) {
+      await saveSyncConfig({
+        token: config.token,
+        gistId: result.gistId,
+        deviceId: config.deviceId
+      });
+    }
 
     const lastSyncAt = new Date().toISOString();
     await db.meta.put({ key: LAST_KEY, value: lastSyncAt });
@@ -420,10 +568,12 @@ export async function syncNow(config: SyncConfig, deps: SyncDeps = {}): Promise<
       phase: 'ok',
       pending,
       lastSyncAt,
-      message: `推送 ${pushed} 条，拉取 ${pull.pulled} 条，应用 ${pull.applied} 条`
+      message: result.created
+        ? `已创建私有 Gist，上传 ${result.pushed} 条`
+        : `拉取 ${result.pulled} 条，应用 ${result.applied} 条，上传 ${result.pushed} 条`
     });
 
-    return { pushed, pulled: pull.pulled, applied: pull.applied, files: pull.files, lastSyncAt };
+    return { ...result, lastSyncAt };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     syncStatus.update((state) => ({ ...state, phase: 'error', message }));

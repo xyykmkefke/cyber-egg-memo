@@ -13,10 +13,8 @@
 
   export let onClose: () => void;
 
-  let owner = '';
-  let repo = '';
-  let branch = 'main';
   let token = '';
+  let gistId = '';
   let deviceId = '';
   let lastSyncAt = '';
   let busy = false;
@@ -27,10 +25,8 @@
     void (async () => {
       const config = await loadSyncConfig();
       if (config) {
-        owner = config.owner;
-        repo = config.repo;
-        branch = config.branch;
         token = config.token;
+        gistId = config.gistId;
         deviceId = config.deviceId;
       } else {
         deviceId = await getClientId();
@@ -42,23 +38,20 @@
 
   function validate(): boolean {
     error = '';
-    if (!owner.trim() || !repo.trim()) {
-      error = '请填写仓库 owner 与 repo';
-      return false;
-    }
     if (!token.trim()) {
-      error = '请填写 Personal Access Token';
+      error = '请填写 GitHub Token（只需 gist 读写权限）';
       return false;
     }
     return true;
   }
 
-  async function save(): Promise<void> {
+  async function saveOnly(): Promise<void> {
     notice = '';
     if (!validate()) return;
-    const config = await saveSyncConfig({ owner, repo, branch, token, deviceId });
+    const config = await saveSyncConfig({ token, gistId, deviceId });
     deviceId = config.deviceId;
-    notice = '配置已保存（令牌仅存本机 IndexedDB）';
+    gistId = config.gistId;
+    notice = '配置已保存（Token 仅存本机 IndexedDB）';
   }
 
   async function run(): Promise<void> {
@@ -66,10 +59,18 @@
     if (!validate()) return;
     busy = true;
     try {
-      const config = await saveSyncConfig({ owner, repo, branch, token, deviceId });
+      const config = await saveSyncConfig({ token, gistId, deviceId });
+      deviceId = config.deviceId;
       const report = await syncNow(config);
+      gistId = report.gistId;
       lastSyncAt = report.lastSyncAt;
-      notice = `推送 ${report.pushed} 条 · 拉取 ${report.pulled} 条 · 应用 ${report.applied} 条`;
+      if (report.pushed > 0 && report.pulled === 0) {
+        notice = `已上传 ${report.pushed} 条到 Gist`;
+      } else if (report.pushed === 0 && report.pulled > 0) {
+        notice = `已从 Gist 拉取 ${report.pulled} 条`;
+      } else {
+        notice = `同步完成：拉取 ${report.pulled} · 应用 ${report.applied} · 上传 ${report.pushed}`;
+      }
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -78,64 +79,72 @@
   }
 
   async function forget(): Promise<void> {
-    if (!window.confirm('清除本机保存的令牌？记录本身不会删除。')) return;
+    if (!window.confirm('清除本机保存的 Token？Gist 与其中数据不会被删除。')) return;
     await clearSyncConfig();
     token = '';
-    notice = '已清除本机令牌';
+    gistId = '';
+    notice = '已清除本机 Token';
+  }
+
+  async function copyGistId(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(gistId);
+      notice = 'Gist ID 已复制';
+    } catch {
+      notice = '复制失败，请手动选中 Gist ID';
+    }
   }
 </script>
 
 <div class="modal-backdrop" role="presentation" on:click|self={onClose}>
   <div class="modal" role="dialog" aria-modal="true">
     <div class="modal-header">
-      <h2>同步</h2>
+      <h2>同步（GitHub Gist）</h2>
       <button class="btn ghost" on:click={onClose}>关闭</button>
     </div>
 
     <details class="section" open>
-      <summary>GitHub 私有仓</summary>
+      <summary>连接</summary>
       <p class="hint">
-        使用 Fine-grained PAT，仅授予目标私有仓库的 Contents: Read and write。令牌只存本机 IndexedDB，不写入仓库。
-        每个设备只追加自己的 <code>oplog/&lt;设备&gt;.jsonl</code>，拉取时按记录时间合并。
+        数据存进你账号下的一个 <strong>secret Gist</strong>（不在列表公开，但拿到链接的人可见）。
+        Token 只需 <code>gist</code> 读写权限，只保存在本机 IndexedDB，不写入任何仓库。
       </p>
 
-      <div class="grid-2">
-        <label class="field">
-          <span>Owner</span>
-          <input bind:value={owner} placeholder="xyykmkefke" />
-        </label>
-        <label class="field">
-          <span>Repo</span>
-          <input bind:value={repo} placeholder="cyber-egg-data" />
-        </label>
-      </div>
-      <div class="grid-2">
-        <label class="field">
-          <span>分支</span>
-          <input bind:value={branch} placeholder="main" />
-        </label>
-        <label class="field">
-          <span>设备</span>
-          <input value={deviceId} readonly />
-        </label>
-      </div>
       <label class="field">
-        <span>Personal Access Token</span>
-        <input bind:value={token} type="password" autocomplete="off" placeholder="github_pat_..." />
+        <span>GitHub Token（gist 权限）</span>
+        <input bind:value={token} type="password" autocomplete="off" placeholder="ghp_... 或 github_pat_..." />
+      </label>
+
+      <label class="field">
+        <span>Gist ID（留空自动查找 / 创建）</span>
+        <input bind:value={gistId} placeholder="例如 3f2a1b..." autocomplete="off" spellcheck="false" />
+      </label>
+
+      <label class="field">
+        <span>本机设备标识</span>
+        <input value={deviceId} readonly />
       </label>
 
       <div class="button-row">
-        <button class="btn" on:click={() => void save()}>保存配置</button>
         <button class="btn primary" on:click={() => void run()} disabled={busy}>
-          {busy ? '同步中…' : '立即同步'}
+          {busy ? '同步中…' : '保存并同步'}
         </button>
-        <button class="btn ghost" on:click={() => void forget()}>清除令牌</button>
+        <button class="btn" on:click={() => void saveOnly()} disabled={busy}>仅保存</button>
+        <button class="btn ghost" on:click={() => void forget()} disabled={busy}>清除 Token</button>
       </div>
+
+      {#if gistId}
+        <p class="hint">
+          Gist ID：<code>{gistId}</code>
+          <button class="btn ghost" on:click={() => void copyGistId()}>复制</button>
+          <br />另一台设备填入同一个 Token 即可自动找到；也可以直接填这个 ID。
+        </p>
+      {/if}
     </details>
 
     <div class="sync-status phase-{$syncStatus.phase}">
       <div>
-        <strong>待推送</strong> {$syncStatus.pending} 条
+        <strong>待同步</strong> {$syncStatus.pending} 条
         <span class="view-divider"></span>
         <strong>最近同步</strong> {lastSyncAt ? lastSyncAt.replace('T', ' ').slice(0, 19) : '从未'}
       </div>

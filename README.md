@@ -1,6 +1,6 @@
 # cyber-egg-memo
 
-在线使用：<https://xyykmkefke.github.io/cyber-egg-memo/>（Pages 本地版，无跨设备同步）
+在线使用：<https://xyykmkefke.github.io/cyber-egg-memo/>（GitHub Pages，可选 Gist 同步）
 
 ## 用途
 
@@ -8,11 +8,11 @@
 
 - 显示名：赛博鸡蛋备忘录
 - 形态：PWA（iOS 添加到主屏幕 / Windows 安装应用）
-- 数据：本地 IndexedDB 为主；可选同步到自己的 GitHub 私有仓
+- 数据：本地 IndexedDB 为主；可选同步到自己的 GitHub secret Gist
 
 ## 状态
 
-已完成（v1.1.0，2026-11-29）。详见 [STATUS.md](./STATUS.md)。当前线上为 GitHub Pages 本地版（关闭跨设备同步入口）；开发/完整版仍保留同步能力。
+已完成（v1.2.0，2026-11-29）。详见 [STATUS.md](./STATUS.md)。线上为 GitHub Pages 构建，支持 Gist 同步。
 
 ## 功能
 
@@ -24,7 +24,7 @@
 - **导入导出**：JSON 全量备份（含视图）、CSV 导出（带 BOM，Excel 直接打开）；导入前 dry-run 预览新增 / 覆盖 / 跳过；去重键为「平台 + 标题 + 截止日」。
 - **批量粘贴**：每行一条，Tab / 竖线 / 逗号分隔，支持中文表头；解析后逐行勾选，只导入需要的 1–2 条；无法识别时给出原因。
 - **批量操作**：多选后标记已领 / 标记失效 / 追加标签 / 删除。
-- **同步**：GitHub 私有仓 append-only `oplog/<设备>.jsonl`；推送后回读校验；拉取按记录级 last-write-wins 合并；5xx/429 自动重试。
+- **同步**：GitHub Gist（secret）单文件 `cyber-egg.json`；只填 Token 即可自动查找/创建 Gist；拉取合并按记录级 last-write-wins，视图删除用墓碑；写入后回读校验，409/412 冲突重试。
 - **快照**：本地最多 7 份，SHA-256 校验；恢复前强制校验，损坏拒绝；超过 12 小时自动快照；申请持久化存储。
 - **统计与建议**：平台分组与同单位合计、最近截止、近 6 个月新增/领取/过期、平台别名归一、重复建议、本地关键词规则建议标签与资格。
 
@@ -42,9 +42,12 @@
 ## 同步与备份
 
 1. **本地优先**：所有读写先落 IndexedDB；无网可用。
-2. **同步**：在「同步」面板填写私有仓 owner/repo/branch 与 Fine-grained PAT（仅需 Contents: Read and write）。令牌只存本机 IndexedDB，不写入仓库。每个设备只追加自己的 oplog 文件，不重写历史。
-3. **冲突**：记录级 last-write-wins；`updatedAt` 相同则比较 `clientId`；删除以墓碑记录同步。
-4. **备份**：JSON 全量导出；本地快照带 SHA-256；恢复会整体替换记录与视图。
+2. **同步**：在「同步」面板填写 GitHub Token（只需 `gist` 读写权限）。首次同步会自动创建 secret Gist（或按描述自动查找已有 Gist）；Gist ID 可留空。Token 只存本机 IndexedDB，不写入任何仓库。
+3. **合并**：记录级 last-write-wins，`updatedAt` 相同则比较 `clientId`；删除用墓碑（记录 `deletedAt`、视图 `viewDeletes`）。
+4. **校验**：写入后立即回读，内容不一致则报错且不记录同步时间；远端 JSON 损坏时拒绝覆盖本地。
+5. **备份**：JSON 全量导出；本地快照带 SHA-256；恢复会整体替换记录与视图。
+
+> secret Gist 只是「不在列表公开」，拿到链接的人仍可查看。本项目不存 API Key/密码，但额度清单本身请自行判断是否适合放 Gist。
 
 ## 边界（明确不做）
 
@@ -53,7 +56,7 @@
 - 不做多人协作、权限、分享、国际化。
 - **不做任何提醒**（应用内提醒条、.ics 订阅、Web Push、定时 Actions 均不包含）。
 - 不存第三方 API Key / 账号密码，只记录凭证类型。
-- 应用不会自动创建 GitHub 仓库，也不会推送工作区里的 `参考/` 目录。
+- 同步只创建一个自用的 secret Gist，不创建 GitHub 仓库，也不会推送工作区里的 `参考/` 目录。
 
 ## 依赖与运行环境
 
@@ -71,20 +74,20 @@ npm run dev        # 开发预览
 npm run test       # 单元测试
 npm run check      # svelte-check 类型检查
 npm run build      # 产物输出到 dist/
-npm run build:pages# 本地版产物（隐藏跨设备同步，供 GitHub Pages）
+npm run build:pages# Pages 构建（启用 Gist 同步）
 npm run verify     # check + test + build（提交前必跑）
 ```
 
-### 本地版（无跨设备同步）
+### GitHub Pages 构建
 
 线上地址：<https://xyykmkefke.github.io/cyber-egg-memo/>
 
-`npm run build:pages` 读取 `.env.pages` 中的 `VITE_SYNC=off`：隐藏「同步」入口、启动时不自动同步，数据只保存在本机浏览器 IndexedDB。页面本身仍可离线使用。
+`npm run build:pages` 使用 `.env.pages`（`VITE_SYNC=on`）构建 Pages 版本；同步入口可见，可在面板里填 Token 连接 Gist。
 
 - GitHub Pages 工作流：`.github/workflows/pages.yml`（push main 后自动 build + 部署）。
 - 仓库只托管静态文件；个人记录不会进入仓库。
-- 数据按 origin 隔离：`localhost` 与 Pages 域名是两套数据，切换前先导出 JSON。
-- Service Worker 壳缓存版本写在 `public/sw.js`（`cyber-egg-shell-v2`），每次发版递增。
+- 数据按 origin 隔离：`localhost` 与 Pages 域名是两套数据，切换前先导出 JSON 或同步。
+- Service Worker 壳缓存版本写在 `public/sw.js`（`cyber-egg-shell-v3`），每次发版递增。
 
 ## 门禁
 
@@ -107,4 +110,4 @@ npm run verify     # check + test + build（提交前必跑）
 ## 日期
 
 - 创建：2026-11-29
-- 最后更新：2026-11-29（v1.0.0）
+- 最后更新：2026-11-29（v1.2.0）
