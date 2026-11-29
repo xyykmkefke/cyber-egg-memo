@@ -501,6 +501,8 @@ header.app-header {
   }
   .modal {
     border-left: none;
+    /* 抽屉/弹窗同样下移，避开刘海与状态栏 */
+    padding-top: calc(32px + env(safe-area-inset-top));
   }
   .grid-2 {
     grid-template-columns: 1fr;
