@@ -189,6 +189,11 @@ import { windowIssue } from '../lib/dates';
     draft.availability = availability;
     if (draft.acquisition.mode === 'recharge') draft.acquisition.cost = cost;
     if (draft.acquisition.mode === 'none') draft.status = 'available';
+    // 改回未领时必须清掉领取痕迹，否则月度「领取」统计与按领取日推算的有效期仍按已领算。
+    if (draft.status === 'unclaimed') {
+      draft.claimedAt = undefined;
+      draft.acquisition.lastClaimedPeriod = undefined;
+    }
     const windowError =
       windowIssue(claimWindow?.start, claimWindow?.end) ??
       windowIssue(availability?.start, availability?.end);
