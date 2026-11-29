@@ -1,5 +1,7 @@
 # cyber-egg-memo
 
+在线使用：<https://xyykmkefke.github.io/cyber-egg-memo/>（Pages 本地版，无跨设备同步）
+
 ## 用途
 
 个人用的「免费 AI 额度台账」：手动记录搜到的免费额度、代金券、学生权益、限时免费模型，按领取状态、持有状态、接入方式、时限等结构化字段筛选。本地优先，可离线使用；同步与备份都是可选增强。
@@ -10,7 +12,7 @@
 
 ## 状态
 
-已完成（v1.1.0，2026-11-29）。详见 [STATUS.md](./STATUS.md)。当前提供两个构建：开发/完整版（含跨设备同步）与 GitHub Pages 本地版（关闭同步入口）。
+已完成（v1.1.0，2026-11-29）。详见 [STATUS.md](./STATUS.md)。当前线上为 GitHub Pages 本地版（关闭跨设备同步入口）；开发/完整版仍保留同步能力。
 
 ## 功能
 
@@ -74,6 +76,8 @@ npm run verify     # check + test + build（提交前必跑）
 ```
 
 ### 本地版（无跨设备同步）
+
+线上地址：<https://xyykmkefke.github.io/cyber-egg-memo/>
 
 `npm run build:pages` 读取 `.env.pages` 中的 `VITE_SYNC=off`：隐藏「同步」入口、启动时不自动同步，数据只保存在本机浏览器 IndexedDB。页面本身仍可离线使用。
 

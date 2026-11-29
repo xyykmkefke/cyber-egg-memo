@@ -4,6 +4,7 @@
 - 创建日期：2026-11-29
 - 最后更新：2026-11-29
 - 一句话说明：个人用的免费 AI 额度台账，本地优先 PWA，按结构化字段筛选。
+- 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.1.0 本地版）
 - 归档原因（仅已归档时填）：
 
 ## 当前进度
@@ -34,6 +35,7 @@
 - `npm run test`：78 条通过（dates 4 / status 11 / filter 8 / urlstate 5 / paste 10 / transfer 9 / sync 8 / snapshots 5 / insights 9 / migrations 5 / gates 4）
 - `npm run build`：成功；首屏 JS gzip 87.6 KB（预算 150 KB）
 - `npm run build:pages`：成功；首屏 JS gzip 84.1 KB，构建产物不含同步面板文案
+- 线上冒烟（2026-11-29）：`index.html` / `manifest.webmanifest` / `sw.js` / PNG 图标均 200；线上 JS 不含同步面板文案
 - 性能与对比度门禁：均通过
 
 ## 已知取舍
