@@ -214,6 +214,19 @@ export function suggestRules(offer: Offer, limitRules = 12): RuleSuggestion {
   const eligibility = new Set<Eligibility>();
   const reasons: string[] = [];
 
+  // 接入方式标签：额度只在自家客户端/IDE 里用，还是拿 API Key 到处接，这是阅读时最关心的区分。
+  if (offer.access.channels.includes('api')) {
+    if (!offer.tags.includes('Key')) {
+      tags.add('Key');
+      reasons.push('API Key 接入，额度可接到任意工具');
+    }
+  } else if (offer.access.channels.some((c) => c === 'client' || c === 'ide')) {
+    if (!offer.tags.includes('客户端')) {
+      tags.add('客户端');
+      reasons.push('额度只能在自家客户端/IDE 内使用');
+    }
+  }
+
   for (const rule of RULES) {
     if (!rule.pattern.test(text)) continue;
     const newTags = (rule.tags ?? []).filter((tag) => !offer.tags.includes(tag));

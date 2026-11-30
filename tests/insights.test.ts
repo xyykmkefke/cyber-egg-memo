@@ -133,11 +133,26 @@ describe('本地规则建议', () => {
       title: '普通额度',
       notes: '',
       tags: [],
-      eligibility: ['general']
+      eligibility: ['general'],
+      access: { channels: [], credential: 'none', apiCompat: 'none' }
     });
     const suggestion = suggestRules(offer);
     expect(suggestion.tags).toEqual([]);
     expect(suggestion.eligibility).toEqual([]);
+  });
+
+  it('按接入渠道区分客户端与 Key 标签', () => {
+    const apiKey = makeOffer({ title: '某平台 API 额度', tags: [] });
+    expect(suggestRules(apiKey).tags).toContain('Key');
+
+    const client = makeOffer({
+      title: '某平台客户端额度',
+      tags: [],
+      access: { channels: ['client'], credential: 'account', apiCompat: 'none' }
+    });
+    const suggestion = suggestRules(client);
+    expect(suggestion.tags).toContain('客户端');
+    expect(suggestion.tags).not.toContain('Key');
   });
 });
 
