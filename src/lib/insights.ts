@@ -177,36 +177,29 @@ export function findDuplicates(offers: Offer[], limit = 20): DuplicatePair[] {
 
 interface Rule {
   pattern: RegExp;
-  tags: string[];
+  /** 只保留没有结构化字段支撑的横切标签；有资格字段的概念只写 eligibility，避免标签爆炸。 */
+  tags?: string[];
   eligibility?: Eligibility;
   reason: string;
 }
 
 const RULES: Rule[] = [
-  { pattern: /学生|student|校园|campus|学信/i, tags: ['学生'], eligibility: 'student', reason: '提到学生' },
-  { pattern: /edu|教育邮箱|校园邮箱/i, tags: ['教育邮箱'], eligibility: 'edu_email', reason: '提到教育邮箱' },
+  { pattern: /学生|student|校园|campus|学信/i, eligibility: 'student', reason: '提到学生' },
+  { pattern: /edu|教育邮箱|校园邮箱/i, eligibility: 'edu_email', reason: '提到教育邮箱' },
   {
     pattern: /新用户|new user|首次|注册送|signup/i,
-    tags: ['新用户'],
     eligibility: 'new_user',
     reason: '提到新用户'
   },
-  { pattern: /免费|free|试用|trial|白嫖/i, tags: ['免费'], reason: '提到免费/试用' },
-  { pattern: /限时|limited|截止|过期|expire/i, tags: ['限时'], reason: '提到限时/截止' },
-  {
-    pattern: /邀请|invite|referral/i,
-    tags: ['邀请'],
-    eligibility: 'invite',
-    reason: '提到邀请'
-  },
+  { pattern: /邀请|invite|referral/i, eligibility: 'invite', reason: '提到邀请' },
   {
     pattern: /开源|open[ -]?source/i,
-    tags: ['开源'],
     eligibility: 'open_source',
     reason: '提到开源'
   },
-  { pattern: /科研|research|学术/i, tags: ['科研'], eligibility: 'research', reason: '提到科研' },
-  { pattern: /\bapi\b|接口/i, tags: ['API'], reason: '提到 API' }
+  { pattern: /科研|research|学术/i, eligibility: 'research', reason: '提到科研' },
+  { pattern: /免费|free|试用|trial|白嫖/i, tags: ['免费'], reason: '提到免费/试用' },
+  { pattern: /限时|limited|截止|过期|expire/i, tags: ['限时'], reason: '提到限时/截止' }
 ];
 
 export interface RuleSuggestion {
@@ -223,7 +216,7 @@ export function suggestRules(offer: Offer, limitRules = 12): RuleSuggestion {
 
   for (const rule of RULES) {
     if (!rule.pattern.test(text)) continue;
-    const newTags = rule.tags.filter((tag) => !offer.tags.includes(tag));
+    const newTags = (rule.tags ?? []).filter((tag) => !offer.tags.includes(tag));
     const newEligibility =
       rule.eligibility && !offer.eligibility.includes(rule.eligibility) ? rule.eligibility : null;
     if (newTags.length === 0 && !newEligibility) continue;

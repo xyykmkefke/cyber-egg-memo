@@ -117,10 +117,11 @@ describe('本地规则建议', () => {
     });
 
     const suggestion = suggestRules(offer);
-    expect(suggestion.tags).toContain('学生');
-    expect(suggestion.tags).toContain('教育邮箱');
+    // 有资格字段的概念（学生/教育邮箱）只建议资格，不再制造标签，避免标签爆炸
     expect(suggestion.tags).toContain('免费');
-    expect(suggestion.tags).toContain('API');
+    expect(suggestion.tags).not.toContain('学生');
+    expect(suggestion.tags).not.toContain('教育邮箱');
+    expect(suggestion.tags).not.toContain('API');
     expect(suggestion.tags).not.toContain('限时');
     expect(suggestion.eligibility).toContain('student');
     expect(suggestion.eligibility).toContain('edu_email');
