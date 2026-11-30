@@ -72,7 +72,7 @@ function makeFetch(state: FakeState): typeof fetch {
       state.gists.set(id, gist);
       return new Response(JSON.stringify({ id, files: { [FILE]: { content: gist.content } } }), {
         status: 201,
-        headers: { ETag: `"v${gist.version}"` }
+        headers: { ETag: `W/"v${gist.version}"` }
       });
     }
 
@@ -88,18 +88,20 @@ function makeFetch(state: FakeState): typeof fetch {
           description: gist.description,
           files: { [FILE]: { content: gist.content } }
         }),
-        { status: 200, headers: { ETag: `"v${gist.version}"` } }
+        { status: 200, headers: { ETag: `W/"v${gist.version}"` } }
       );
     }
 
     if (method === 'PATCH') {
+      // 真实 GitHub 行为：Gist API 返回弱 ETag（W/"..."），而 If-Match 只接受强验证器，
+      // PATCH 带上任何 If-Match 都会被 400 Bad Request 拒绝（v1.7.9 及之前的实际故障）。
       const ifMatch = new Headers(init?.headers).get('If-Match');
+      if (ifMatch) {
+        return new Response(JSON.stringify({ message: 'Bad Request' }), { status: 400 });
+      }
       if (state.conflictOnce) {
         state.conflictOnce = false;
         return new Response(JSON.stringify({ message: 'Conflict' }), { status: 412 });
-      }
-      if (ifMatch && ifMatch !== `"v${gist.version}"`) {
-        return new Response(JSON.stringify({ message: 'Precondition Failed' }), { status: 412 });
       }
       const body = JSON.parse(String(init?.body ?? '{}')) as {
         files?: Record<string, { content?: string }>;
@@ -110,7 +112,7 @@ function makeFetch(state: FakeState): typeof fetch {
       gist.version++;
       return new Response(
         JSON.stringify({ id: gist.id, files: { [FILE]: { content: gist.content } } }),
-        { status: 200, headers: { ETag: `"v${gist.version}"` } }
+        { status: 200, headers: { ETag: `W/"v${gist.version}"` } }
       );
     }
 
@@ -345,6 +347,26 @@ describe('Gist 同步', () => {
       retries: 2,
       sleep: async () => undefined
     });
+
+    expect(report.pushed).toBeGreaterThan(0);
+    expect(gist.content).toContain('本地新');
+  });
+
+  it('PATCH 不携带 If-Match（GitHub 弱 ETag 会被 400 拒绝）', async () => {
+    await db.offers.put(
+      makeOffer({
+        id: 'o1',
+        title: '本地新',
+        updatedAt: '2026-11-29T05:00:00.000Z'
+      })
+    );
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    const gist = seedGist(
+      state,
+      payload([makeOffer({ id: 'o1', title: '远端旧', updatedAt: '2026-11-01T00:00:00.000Z' })])
+    );
+
+    const report = await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
 
     expect(report.pushed).toBeGreaterThan(0);
     expect(gist.content).toContain('本地新');

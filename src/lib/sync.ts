@@ -424,7 +424,7 @@ async function readGist(
   fetchImpl: typeof fetch,
   token: string,
   gistId: string
-): Promise<{ payload: SyncPayload | null; etag: string; id: string }> {
+): Promise<{ payload: SyncPayload | null; id: string }> {
   const response = await gistRequest(
     fetchImpl,
     token,
@@ -432,31 +432,30 @@ async function readGist(
   );
   const body = (await response.json()) as GistBody;
   const file = body.files?.[FILE_NAME];
-  const etag = response.headers.get('etag') ?? '';
 
   if (!file || !(file.content ?? '').trim()) {
-    return { payload: null, etag, id: body.id ?? gistId };
+    return { payload: null, id: body.id ?? gistId };
   }
   if (file.truncated) {
     throw new Error('远端 Gist 文件过大被截断，已停止同步');
   }
   const payload = parseSyncPayload(file.content ?? '');
   if (!payload) throw new Error('远端数据无法解析，已保留本地数据');
-  return { payload, etag, id: body.id ?? gistId };
+  return { payload, id: body.id ?? gistId };
 }
 
 async function writeGist(
   fetchImpl: typeof fetch,
   token: string,
   gistId: string,
-  content: string,
-  etag: string
+  content: string
 ): Promise<void> {
-  const extra: Record<string, string> = {};
-  if (etag) extra['If-Match'] = etag;
+  // 注意：不要发送 If-Match。GitHub REST API 返回弱 ETag（W/"..."），
+  // 而 RFC 7232 规定 If-Match 只接受强验证器，带上会被 GitHub 以 400 Bad Request 拒绝
+  // （实测 v1.7.9 及之前每次 PATCH 都因此失败）。并发安全由「读取-合并-写回 +
+  // 记录级 LWW + 写入后回读校验」保证，弱 ETag 乐观锁在 GitHub Gist 上不可用。
   await gistRequest(fetchImpl, token, `${API}/gists/${encodeURIComponent(gistId)}`, {
     method: 'PATCH',
-    headers: extra,
     body: JSON.stringify({ files: { [FILE_NAME]: { content } } })
   });
 }
@@ -755,7 +754,7 @@ async function runSync(
   let pushed = 0;
   if (!remote.payload || canonicalPayload(merged) !== canonicalPayload(remote.payload)) {
     const content = serializePayload(merged);
-    await writeGist(fetchImpl, config.token, gistId, content, remote.etag);
+    await writeGist(fetchImpl, config.token, gistId, content);
     const check = await readGist(fetchImpl, config.token, gistId);
     if (!check.payload || canonicalPayload(check.payload) !== canonicalPayload(merged)) {
       throw new Error('回读校验失败：远端内容与写入不一致');

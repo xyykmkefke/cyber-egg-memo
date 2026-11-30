@@ -41,6 +41,8 @@
 
 - [x] v1.7.9：平台「同单位合计」只统计 `scope=total` 的额度（每周期额度如「每日 100 积分」不再被当成总额加起来，避免假总额）。
 
+- [x] v1.7.10：修复 Gist 同步写入必然失败的缺陷——GitHub REST API 返回弱 ETag（`W/"..."`），而 RFC 7232 规定 `If-Match` 只接受强验证器，写入时携带弱 ETag 被 GitHub 以 400 Bad Request 拒绝（首次创建 POST 成功后，后续每次 PATCH 都失败，远端始终停在空库）。去掉 If-Match 与整条 etag 管线，并发安全仍由「读取-合并-写回 + 记录级 LWW + 写入后回读校验」保证；测试基架改为模拟真实 GitHub（弱 ETag、PATCH 带 If-Match 一律 400），新增回归用例。
+
 ## 版本
 
 - v0.1.0（2026-11-29）：M0 本地台账，v2.2 模型、筛选、Dexie 存储、PWA 壳。
@@ -74,6 +76,8 @@
 - v1.7.8（2026-11-30）：领取痕迹口径统一与键盘细节。① `saveOffer` 与 `batchSetStatus` 只在 `status=claimed` 时保留 `claimedAt` 与 `acquisition.lastClaimedPeriod`，改回未领/批量失效时清空；② 记录行的 keydown 只处理行自身，行内「复制/删除/标记已领」按钮按 Space/Enter 不再同时弹编辑器；③ 补两条 store 回归用例。
 
 - v1.7.9（2026-11-30）：平台合计口径修复。`groupByPlatform` 跳过 `grant.scope !== 'total'` 的额度（此前把「每日 100 积分」这类每周期额度也加进同单位合计，与 §18.3「每周期额度不是总额度」相违）；补一条回归用例。
+
+- v1.7.10（2026-11-30）：Gist 同步写入修复。① `writeGist` 去掉 `If-Match` 头与 etag 管线——GitHub 返回弱 ETag（`W/"..."`），放进 `If-Match` 违反 RFC 7232（只接受强验证器），每次 PATCH 都被 400 Bad Request 拒绝；实测故障表现为「首次创建成功、之后所有同步 Bad Request、远端停在空库」。并发安全由读取-合并-写回、记录级 LWW、写入后回读校验继续保证。② 测试基架的假 GitHub 改为返回弱 ETag，PATCH 携带 If-Match 一律回 400，与真实行为对齐；新增回归用例「PATCH 不携带 If-Match」。
 
 ## 验证记录（2026-11-29）
 
