@@ -73,6 +73,8 @@
   tabindex="0"
   on:click={open}
   on:keydown={(e) => {
+    // 只处理行自身的按键：行内按钮的 keydown 会冒泡上来，否则按 Space 会同时弹编辑器。
+    if (e.target !== e.currentTarget) return;
     // role="button" 约定 Enter 与 Space 都激活；Space 要阻止页面滚动。
     if (e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
