@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { makeOffer } from './factory';
 import { applyFilter, defaultFilter, facetCount } from '../src/lib/filter';
-import { groupByPlatform } from '../src/lib/insights';
 import { ACCESS_CHANNELS, ASSET_TYPES } from '../src/lib/labels';
 import { CLAIM_STATES, HOLDING_STATES } from '../src/lib/status';
 
@@ -52,15 +51,6 @@ describe('性能门禁', () => {
     expect(counts.length).toBeGreaterThan(20);
     expect(counts.some((count) => count > 0)).toBe(true);
     expect(cost).toBeLessThan(300);
-  });
-
-  it('1000 条记录平台分组低于 100ms', () => {
-    const started = performance.now();
-    const groups = groupByPlatform(offers, TODAY);
-    const cost = performance.now() - started;
-
-    expect(groups).toHaveLength(25);
-    expect(cost).toBeLessThan(100);
   });
 });
 

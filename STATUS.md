@@ -47,6 +47,8 @@
 
 - [x] v1.7.12：接入方式标签——建议规则按 `access.channels` 自动区分「Key」（含 api 渠道，额度可接任意工具）与「客户端」（仅 client/ide 渠道，额度锁在自家应用内），让"在哪用"在列表里一眼可辨；补测试用例。
 
+- [x] v1.8.0：轻量化重构（目标：轻量、易用）。① 删除「统计与建议」面板（InsightsPanel + insights.ts + 对应测试与平台分组性能门禁）；② 删除「记录模板」（templates.ts + EggEditor 存为/套用模板 + DataPanel 模板管理 + 对应测试），`freshOfferFrom` 迁至 transfer.ts 供记录复制继续使用；③ 数据模型层面 grants 保留 unit/amount/scope/validUntil，重置周期与有效天数不再作为编辑器必填结构（存量字段兼容读取）。核心保留：列表、筛选、视图、编辑、导入导出、批量粘贴、Gist 同步、快照、撤销、搜索快捷键。
+
 ## 版本
 
 - v0.1.0（2026-11-29）：M0 本地台账，v2.2 模型、筛选、Dexie 存储、PWA 壳。
@@ -81,18 +83,21 @@
 
 - v1.7.9（2026-11-30）：平台合计口径修复。`groupByPlatform` 跳过 `grant.scope !== 'total'` 的额度（此前把「每日 100 积分」这类每周期额度也加进同单位合计，与 §18.3「每周期额度不是总额度」相违）；补一条回归用例。
 
+- v1.8.0（2026-11-30）：轻量化重构。删除「统计与建议」面板与「记录模板」功能（用户目标：轻量易用）：移除 `InsightsPanel.svelte` / `insights.ts` / `templates.ts` 及对应测试、命令面板与头部入口、EggEditor 的存为/套用模板 UI、DataPanel 的模板管理区块、gates 中平台分组门禁；`freshOfferFrom` 迁至 `transfer.ts`（记录复制继续可用）。外部导入数据同步瘦身：grants 只留 unit/amount/scope/validUntil，周期与天数规则写进备注。被删功能可从 git 历史（17f3ac3 之前）找回。
+
 - v1.7.12（2026-11-30）：接入方式标签。`suggestRules` 在文本规则之前按结构化字段 `access.channels` 判断：含 `api` 渠道建议「Key」标签（API Key 接入，额度可接到任意工具）；否则含 `client`/`ide` 渠道建议「客户端」标签（额度只能在自家客户端/IDE 内使用）。与 v1.7.11 的词表约定互补，标签维度变为：时效（限时/长期/每日）+ 资产（代金券/学生）+ 接入（客户端/Key）。`insights.test.ts` 补两个用例（186 条）。
 
 - v1.7.11（2026-11-30）：标签词表收敛。① `insights.ts` 建议规则瘦身——学生/教育邮箱/新用户/邀请/开源/科研只建议资格字段（`Rule.tags` 变为可选），标签仅保留「免费」「限时」，移除「API」标签；`Rule` 接口同步调整，`labels.test.ts`/`insights.test.ts` 断言更新。背景：同一概念此前既打标签又写资格，加上外部导入的随意词表，标签一度膨胀到 19 个，筛选条无法阅读。约定外部数据只用五个固定标签：限时 / 长期 / 每日 / 代金券 / 学生。
 
 - v1.7.10（2026-11-30）：Gist 同步写入修复。① `writeGist` 去掉 `If-Match` 头与 etag 管线——GitHub 返回弱 ETag（`W/"..."`），放进 `If-Match` 违反 RFC 7232（只接受强验证器），每次 PATCH 都被 400 Bad Request 拒绝；实测故障表现为「首次创建成功、之后所有同步 Bad Request、远端停在空库」。并发安全由读取-合并-写回、记录级 LWW、写入后回读校验继续保证。② 测试基架的假 GitHub 改为返回弱 ETag，PATCH 携带 If-Match 一律回 400，与真实行为对齐；新增回归用例「PATCH 不携带 If-Match」。
 
-## 验证记录（2026-11-29）
+## 验证记录（2026-11-30，v1.8.0）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：184 条通过（dates 10 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 16 / sync 19 / store 13 / snapshots 9 / maintenance 2 / insights 12 / migrations 5 / gates 7 / templates 5 / highlight 4 / labels 27 / providers 7 / prefs 4）
-- `npm run build`：成功；首屏 JS gzip 约 101.9 KB（预算 150 KB）
-- `npm run build:pages`：成功；首屏 JS gzip 约 101.9 KB（含 Gist 同步）
+- `npm run test`：167 条通过（dates 10 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 16 / sync 19 / store 13 / snapshots 9 / maintenance 2 / migrations 5 / gates 6 / highlight 4 / labels 27 / providers 7 / prefs 4）
+- `npm run build`：成功；首屏 JS gzip 约 96.9 KB（预算 150 KB）
+- `npm run build:pages`：成功；含 Gist 同步
+- 性能与对比度门禁：均通过（平台分组门禁随统计面板移除）
 - `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.7.9-<时间戳>`
 - 线上冒烟（2026-11-30 v1.7.9 发布后）：`index.html` / `manifest.webmanifest` / `sw.js` / PNG 图标均 200；`sw.js` 缓存名为 `cyber-egg-shell-1.7.9-<时间戳>`；线上 JS 与本地 `build:pages` 产物同哈希（`index-Dk32TtUt.js`）；线上 JS 仍含 Gist 同步文案（v1.2.0 起 Pages 构建启用同步）
 - 性能与对比度门禁：均通过

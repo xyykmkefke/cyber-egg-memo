@@ -1,13 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { saveOffer } from '../lib/store';
   import { focusTrap } from '../lib/modal';
-  import {
-    listTemplates,
-    offerFromTemplate,
-    saveTemplate,
-    type OfferTemplate
-  } from '../lib/templates';
   import { canonicalProvider } from '../lib/providers';
 import { windowIssue } from '../lib/dates';
   import {
@@ -65,53 +58,8 @@ import { windowIssue } from '../lib/dates';
   let tagText = draft.tags.join(', ');
   let error = '';
   let saving = false;
-  let templates: OfferTemplate[] = [];
-  let templateId = '';
-  let templateMsg = '';
 
   const isNew = !offer.id;
-
-  onMount(() => {
-    void (async () => {
-      templates = await listTemplates();
-    })();
-  });
-
-  function applyTemplate(id: string): void {
-    const template = templates.find((item) => item.id === id);
-    if (!template) return;
-    draft = normalize(offerFromTemplate(template));
-    claimWindow = draft.claimWindow ?? {};
-    availability = draft.availability ?? {};
-    quantity = draft.quantity ?? { total: 0, used: 0 };
-    cost = draft.acquisition.cost ?? { amount: 0, unit: 'cny' };
-    tagText = draft.tags.join(', ');
-    error = '';
-    templateMsg = `已套用模板「${template.name}」，保存时会生成新记录`;
-  }
-
-  /** 把分散绑定的表单状态收回 draft，再存为模板。 */
-  async function storeTemplate(): Promise<void> {
-    if (!draft.title.trim()) {
-      error = '先填写标题，再存为模板';
-      return;
-    }
-    draft.tags = tagText
-      .split(/[,，]/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    draft.quantity = quantity.total > 0 ? quantity : undefined;
-    draft.claimWindow = claimWindow;
-    draft.availability = availability;
-    if (draft.acquisition.mode === 'recharge') draft.acquisition.cost = cost;
-
-    const name = window.prompt('模板名称', draft.title);
-    if (!name?.trim()) return;
-    const saved = await saveTemplate(name, draft);
-    templates = await listTemplates();
-    templateId = saved.id;
-    templateMsg = `已存为模板「${saved.name}」，下次新增时可直接套用`;
-  }
 
   function toggleEligibility(value: Eligibility): void {
     draft.eligibility = draft.eligibility.includes(value)
@@ -224,23 +172,6 @@ import { windowIssue } from '../lib/dates';
 
     <details class="section" open>
       <summary>基本信息</summary>
-      {#if isNew && templates.length > 0}
-        <label class="field">
-          <span>从模板填充（仅本机）</span>
-          <select
-            value={templateId}
-            on:change={(e) => {
-              templateId = (e.currentTarget as HTMLSelectElement).value;
-              applyTemplate(templateId);
-            }}
-          >
-            <option value="">不使用模板</option>
-            {#each templates as template (template.id)}
-              <option value={template.id}>{template.name}</option>
-            {/each}
-          </select>
-        </label>
-      {/if}
       <div class="grid-2">
         <label class="field">
           <span>平台（slug）*</span>
@@ -529,12 +460,8 @@ import { windowIssue } from '../lib/dates';
     {#if error}
       <p class="error">{error}</p>
     {/if}
-    {#if templateMsg}
-      <p class="hint">{templateMsg}</p>
-    {/if}
 
     <div class="modal-footer">
-      <button class="btn" on:click={() => void storeTemplate()}>存为模板</button>
       <button class="btn" on:click={onClose}>取消</button>
       <button class="btn primary" on:click={submit} disabled={saving}>{saving ? '保存中…' : '保存'}</button>
     </div>

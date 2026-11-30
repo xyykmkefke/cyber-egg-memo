@@ -7,7 +7,6 @@
   import DataPanel from './components/DataPanel.svelte';
   import PasteImport from './components/PasteImport.svelte';
   import SyncPanel from './components/SyncPanel.svelte';
-  import InsightsPanel from './components/InsightsPanel.svelte';
   import SettingsPanel from './components/SettingsPanel.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
   import ViewManager from './components/ViewManager.svelte';
@@ -57,7 +56,7 @@
   } from './lib/labels';
   import { CLAIM_STATES, HOLDING_STATES } from './lib/status';
   import { decodeFilterHash, encodeFilterHash } from './lib/urlstate';
-  import { freshOfferFrom } from './lib/templates';
+  import { freshOfferFrom } from './lib/transfer';
   import type { Offer } from './lib/types';
 
   /** 首屏与筛选后分批渲染，避免上千条记录一次性重建 DOM。 */
@@ -69,7 +68,6 @@
   let showData = false;
   let showPaste = false;
   let showSync = false;
-  let showInsights = false;
   let showSettings = false;
   let showCommand = false;
   let showViewManager = false;
@@ -96,7 +94,7 @@
   /** 除命令面板外的浮层开关；`inert` 隔离与快捷键拦截共用这一份清单。
    *  注意用响应式数组而不是函数调用，否则 Svelte 追不到 showEditor 等依赖。 */
   let panels: boolean[] = [];
-  $: panels = [showEditor, showData, showPaste, showSync, showInsights, showSettings, showViewManager];
+  $: panels = [showEditor, showData, showPaste, showSync, showSettings, showViewManager];
   const anyPanelOpen = (): boolean => panels.some(Boolean);
 
   $: modalOpen = showCommand || panels.some(Boolean);
@@ -380,11 +378,6 @@
     filter = { ...defaultFilter(), provider: [provider] };
   }
 
-  function editFromInsights(offer: Offer): void {
-    showInsights = false;
-    openEdit(offer);
-  }
-
   function closeEditor(): void {
     showEditor = false;
     editing = null;
@@ -558,7 +551,6 @@
     else if (id === 'paste') showPaste = true;
     else if (id === 'data') showData = true;
     else if (id === 'sync') showSync = true;
-    else if (id === 'insights') showInsights = true;
     else if (id === 'settings') showSettings = true;
     else if (id === 'clear') filter = defaultFilter();
   }
@@ -581,7 +573,6 @@
       {#if activeFilters > 0}
         <button class="btn ghost" on:click={() => (filter = defaultFilter())}>清空筛选</button>
       {/if}
-      <button class="btn" on:click={() => (showInsights = true)}>统计</button>
       <button class="btn" on:click={() => (showSettings = true)}>设置</button>
       {#if SYNC_ENABLED}
         <button class="btn" on:click={() => (showSync = true)}>
@@ -792,17 +783,6 @@
     syncEnabled={SYNC_ENABLED}
     onClose={() => (showCommand = false)}
     onAction={runCommand}
-  />
-{/if}
-
-{#if showInsights}
-  <InsightsPanel
-    items={$offers}
-    {today}
-    onClose={() => (showInsights = false)}
-    onDone={notify}
-    onFilter={filterProvider}
-    onEdit={editFromInsights}
   />
 {/if}
 

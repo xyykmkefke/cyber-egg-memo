@@ -636,3 +636,35 @@ export function csvToOffers(
   }
   return { offers, skipped };
 }
+
+/* ------------------------------------------------------------------ */
+/* 记录复制                                                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 从已有记录生成一条待保存的新记录（复制/副本共用）：
+ * 清空身份字段、领取状态与核实信息，保留平台、额度、标签等可复用内容。
+ */
+export function freshOfferFrom(source: Offer, titleSuffix = ''): Offer {
+  const copy = structuredClone(source);
+  return {
+    ...copy,
+    id: '',
+    title: titleSuffix ? `${copy.title}${titleSuffix}` : copy.title,
+    status: 'unclaimed',
+    claimedAt: undefined,
+    verifiedAt: undefined,
+    createdAt: '',
+    updatedAt: '',
+    deletedAt: undefined,
+    rev: 0,
+    clientId: '',
+    acquisition: {
+      ...copy.acquisition,
+      lastClaimedPeriod: undefined,
+      code: undefined
+    },
+    quantity: copy.quantity ? { total: copy.quantity.total, used: 0 } : undefined,
+    grants: copy.grants.map((grant) => ({ ...grant, remaining: undefined }))
+  };
+}

@@ -20,7 +20,6 @@
     ...(syncEnabled
       ? [{ id: 'sync', label: '打开同步', keywords: 'sync gist 同步' }]
       : []),
-    { id: 'insights', label: '统计与建议', keywords: 'stats insight 统计' },
     { id: 'settings', label: '设置（主题 / 字号）', keywords: 'settings theme font 设置' },
     { id: 'clear', label: '清空筛选', keywords: 'clear filter 筛选' }
   ];

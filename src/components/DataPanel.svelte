@@ -21,7 +21,6 @@
     type PersistStatus
   } from '../lib/snapshots';
   import { compactOps, getStorageStats, type StorageStats } from '../lib/maintenance';
-  import { deleteTemplate, listTemplates, type OfferTemplate } from '../lib/templates';
   import type { SavedView } from '../lib/filter';
   import type { Offer, Snapshot } from '../lib/types';
 
@@ -51,7 +50,6 @@
   let lastExportAt = '';
   let stats: StorageStats | null = null;
   let statsBusy = false;
-  let templates: OfferTemplate[] = [];
 
   $: plan = pending.length > 0 ? planImport(items, pending, mode) : null;
   $: persistLabel =
@@ -61,18 +59,8 @@
     void refreshSnapshots();
     void refreshBackup();
     void refreshStats();
-    void refreshTemplates();
     void (async () => (persistStatus = await getPersistStatus()))();
   });
-
-  async function refreshTemplates(): Promise<void> {
-    templates = await listTemplates();
-  }
-
-  async function removeTemplate(id: string): Promise<void> {
-    await deleteTemplate(id);
-    await refreshTemplates();
-  }
 
   async function refreshStats(): Promise<void> {
     stats = await getStorageStats();
@@ -366,28 +354,6 @@
           {statsBusy ? '清理中…' : '压缩旧日志（30 天前）'}
         </button>
       </div>
-    </details>
-
-    <details class="section">
-      <summary>记录模板（{templates.length}）</summary>
-      <p class="hint">
-        模板只存本机、不参与同步；在「新增记录」顶部选择模板即可带出平台、额度、标签等字段。
-      </p>
-      {#if templates.length === 0}
-        <p class="hint">还没有模板。编辑或新增记录时可点「存为模板」。</p>
-      {:else}
-        <ul class="snapshot-list">
-          {#each templates as template (template.id)}
-            <li>
-              <div class="snap-info">
-                <span>{template.name}</span>
-                <span class="hint">{template.offer.provider} · {template.offer.title}</span>
-              </div>
-              <button class="btn danger" on:click={() => void removeTemplate(template.id)}>删除</button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
     </details>
 
     <details class="section" open>
