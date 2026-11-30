@@ -34,6 +34,8 @@ export function groupByPlatform(offers: Offer[], today: string): PlatformGroup[]
     if (state === 'claimed') group.claimed++;
 
     for (const grant of offer.grants) {
+      // 每周期额度（如「每日 100 积分」）不是总额度，按规范不参与同单位合计。
+      if (grant.scope === 'per_cycle') continue;
       if (grant.unlimited) {
         if (!group.unlimited.includes(grant.unit)) group.unlimited.push(grant.unit);
         continue;

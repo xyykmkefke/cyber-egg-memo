@@ -4,7 +4,7 @@
 - 创建日期：2026-11-29
 - 最后更新：2026-11-30
 - 一句话说明：个人用的免费 AI 额度台账，本地优先 PWA，按结构化字段筛选。
-- 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.7.8，支持 Gist 同步）
+- 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.7.9，支持 Gist 同步）
 - 归档原因（仅已归档时填）：
 
 ## 当前进度
@@ -39,6 +39,8 @@
 
 - [x] v1.7.8：领取痕迹口径统一——改回未领、批量标记失效时清掉 `claimedAt`/`lastClaimedPeriod`（此前月度「领取」统计与按领取日推算的有效期仍按已领算）；行内按钮的键盘事件不再冒泡触发编辑器。
 
+- [x] v1.7.9：平台「同单位合计」只统计 `scope=total` 的额度（每周期额度如「每日 100 积分」不再被当成总额加起来，避免假总额）。
+
 ## 版本
 
 - v0.1.0（2026-11-29）：M0 本地台账，v2.2 模型、筛选、Dexie 存储、PWA 壳。
@@ -71,13 +73,15 @@
 
 - v1.7.8（2026-11-30）：领取痕迹口径统一与键盘细节。① `saveOffer` 与 `batchSetStatus` 只在 `status=claimed` 时保留 `claimedAt` 与 `acquisition.lastClaimedPeriod`，改回未领/批量失效时清空；② 记录行的 keydown 只处理行自身，行内「复制/删除/标记已领」按钮按 Space/Enter 不再同时弹编辑器；③ 补两条 store 回归用例。
 
+- v1.7.9（2026-11-30）：平台合计口径修复。`groupByPlatform` 跳过 `grant.scope !== 'total'` 的额度（此前把「每日 100 积分」这类每周期额度也加进同单位合计，与 §18.3「每周期额度不是总额度」相违）；补一条回归用例。
+
 ## 验证记录（2026-11-29）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：183 条通过（dates 10 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 16 / sync 19 / store 13 / snapshots 9 / maintenance 2 / insights 11 / migrations 5 / gates 7 / templates 5 / highlight 4 / labels 27 / providers 7 / prefs 4）
+- `npm run test`：184 条通过（dates 10 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 16 / sync 19 / store 13 / snapshots 9 / maintenance 2 / insights 12 / migrations 5 / gates 7 / templates 5 / highlight 4 / labels 27 / providers 7 / prefs 4）
 - `npm run build`：成功；首屏 JS gzip 约 101.9 KB（预算 150 KB）
 - `npm run build:pages`：成功；首屏 JS gzip 约 101.9 KB（含 Gist 同步）
-- `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.7.8-<时间戳>`
+- `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.7.9-<时间戳>`
 - 线上冒烟（2026-11-30 v1.7.8 发布后）：`index.html` / `manifest.webmanifest` / `sw.js` / PNG 图标均 200；`sw.js` 缓存名为 `cyber-egg-shell-1.7.8-<时间戳>`；线上 JS 与本地 `build:pages` 产物同哈希（`index-DE6UCrnE.js`）；线上 JS 仍含 Gist 同步文案（v1.2.0 起 Pages 构建启用同步）
 - 性能与对比度门禁：均通过
 - 1000 条实测（生产构建，Chromium 960×571，Long Task API）：一次性渲染 1000 条约 630ms 长任务；改为分批渲染后筛选变更约 55ms、清空筛选无 >50ms 长任务，初始 DOM 节点约 22k 降到约 1.6k；滚动到底自动续载到 360 条正常

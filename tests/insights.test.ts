@@ -176,3 +176,21 @@ describe('月度统计的时区口径', () => {
     expect(monthlyStats([offer], '2026-11', '2026-12-05').claimed).toBe(0);
   });
 });
+
+describe('平台合计只算总额度', () => {
+  it('per_cycle 额度不计入同单位合计', () => {
+    const offers = [
+      makeOffer({
+        id: 'mix',
+        provider: 'cycleco',
+        grants: [
+          { unit: 'usd', amount: 10, scope: 'per_cycle' },
+          { unit: 'usd', amount: 5, scope: 'total' }
+        ]
+      })
+    ];
+
+    const [group] = groupByPlatform(offers, '2026-11-30');
+    expect(group.totals.usd).toBe(5);
+  });
+});
