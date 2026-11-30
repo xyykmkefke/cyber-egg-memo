@@ -268,23 +268,23 @@ header.app-header {
 .list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .list-more {
   display: flex;
   justify-content: center;
-  padding: 8px 0 20px;
+  padding: 6px 0 14px;
 }
 
 .row {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 10px;
+  gap: 8px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 12px 14px;
+  padding: 7px 11px;
   cursor: pointer;
   touch-action: pan-y;
 }
@@ -316,19 +316,19 @@ mark {
 .row-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
 .provider {
   color: var(--muted);
-  font-size: calc(12.5px * var(--fs));
+  font-size: calc(12px * var(--fs));
   text-transform: lowercase;
 }
 
 .row h3 {
-  margin: 2px 0 6px;
-  font-size: calc(15px * var(--fs));
+  margin: 1px 0 3px;
+  font-size: calc(14px * var(--fs));
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -338,7 +338,7 @@ mark {
 .meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
   align-items: center;
   font-size: calc(12px * var(--fs));
   color: var(--muted);
@@ -346,8 +346,8 @@ mark {
 
 .badge {
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 1px 6px;
+  border-radius: 5px;
+  padding: 0 5px;
   font-size: calc(11.5px * var(--fs));
 }
 
@@ -391,13 +391,13 @@ mark {
 .row-actions {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   align-items: stretch;
 }
 
 .row-actions .btn {
-  min-height: 30px;
-  padding: 4px 10px;
+  min-height: 26px;
+  padding: 3px 8px;
   font-size: calc(12px * var(--fs));
 }
 
