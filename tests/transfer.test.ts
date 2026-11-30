@@ -5,6 +5,7 @@ import {
   coerceOffer,
   csvToOffers,
   dedupeKey,
+  dedupeKeyFrom,
   offersToCSV,
   offersToMarkdown,
   parseBackup,
@@ -215,5 +216,18 @@ describe('CSV 引号与换行', () => {
     expect(report.skipped).toBe(0);
     expect(report.offers).toHaveLength(1);
     expect(report.offers[0].notes).toBe(notes);
+  });
+});
+
+describe('去重键的两种来源一致', () => {
+  it('dedupeKeyFrom 与 dedupeKey(offer) 结果相同', () => {
+    const offer = makeOffer({
+      provider: 'ChatGPT',
+      title: ' 学生 额度 ',
+      claimWindow: { end: '2026-12-05' }
+    });
+    expect(dedupeKeyFrom(offer.provider, offer.title, offer.claimWindow?.end ?? '')).toBe(
+      dedupeKey(offer)
+    );
   });
 });

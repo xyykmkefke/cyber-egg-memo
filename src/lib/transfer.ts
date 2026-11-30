@@ -257,9 +257,13 @@ export function coerceView(raw: unknown, now: string = new Date().toISOString())
 /* ------------------------------------------------------------------ */
 
 /** 去重键：平台 + 标题 + 领取/可用窗口截止日。 */
+export function dedupeKeyFrom(provider: string, title: string, windowEnd = ''): string {
+  return `${canonicalProvider(provider)}|${title.trim().toLowerCase()}|${windowEnd}`;
+}
+
 export function dedupeKey(offer: Offer): string {
   const windowEnd = offer.claimWindow?.end ?? offer.availability?.end ?? '';
-  return `${canonicalProvider(offer.provider)}|${offer.title.trim().toLowerCase()}|${windowEnd}`;
+  return dedupeKeyFrom(offer.provider, offer.title, windowEnd);
 }
 
 export type ConflictMode = 'skip' | 'overwrite' | 'new';

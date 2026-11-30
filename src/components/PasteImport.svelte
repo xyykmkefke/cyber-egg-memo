@@ -2,7 +2,7 @@
   import { focusTrap } from '../lib/modal';
   import { formatAmount } from '../lib/labels';
   import { parsePaste, rowToOffer, type PasteRow } from '../lib/paste';
-  import { dedupeKey, planImport, type ConflictMode } from '../lib/transfer';
+  import { dedupeKey, dedupeKeyFrom, planImport, type ConflictMode } from '../lib/transfer';
   import { importOffers } from '../lib/store';
   import { createSnapshot, restoreSnapshot } from '../lib/snapshots';
   import type { Offer } from '../lib/types';
@@ -34,7 +34,7 @@
   $: display = rows.map((row: PasteRow) => ({
     row,
     amount: row.grant ? formatAmount(row.grant) : '—',
-    duplicate: existingKeys.has(dedupeKey(rowToOffer(row)))
+    duplicate: existingKeys.has(dedupeKeyFrom(row.provider, row.title, row.deadline ?? ''))
   }));
   $: candidates = rows.filter((row) => row.ok && selected.has(row.line)).map((row) => rowToOffer(row));
   $: plan = candidates.length > 0 ? planImport(items, candidates, mode) : null;
