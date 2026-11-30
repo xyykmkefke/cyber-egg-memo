@@ -69,6 +69,8 @@
 <div
   class="row"
   class:selected
+  class:p1={offer.priority === 1}
+  class:p2={offer.priority === 2}
   role="button"
   tabindex="0"
   on:click={open}
@@ -103,6 +105,11 @@
       <span class="badge" class:ok={holding === 'held'} class:warn={holding === 'partial'} class:bad={holding === 'expired'}>
         {HOLDING_LABELS[holding]}
       </span>
+      {#if offer.priority === 1 || offer.priority === 2}
+        <span class="badge" class:warn={offer.priority === 1} class:bad={offer.priority === 2}>
+          {offer.priority === 2 ? '重要' : '关注'}
+        </span>
+      {/if}
       {#if reviewDue}
         <span class="badge warn" title="超过 30 天未核实">待复核</span>
       {/if}

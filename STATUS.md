@@ -49,6 +49,8 @@
 
 - [x] v1.8.0：轻量化重构（目标：轻量、易用）。① 删除「统计与建议」面板（InsightsPanel + insights.ts + 对应测试与平台分组性能门禁）；② 删除「记录模板」（templates.ts + EggEditor 存为/套用模板 + DataPanel 模板管理 + 对应测试），`freshOfferFrom` 迁至 transfer.ts 供记录复制继续使用；③ 数据模型层面 grants 保留 unit/amount/scope/validUntil，重置周期与有效天数不再作为编辑器必填结构（存量字段兼容读取）。核心保留：列表、筛选、视图、编辑、导入导出、批量粘贴、Gist 同步、快照、撤销、搜索快捷键。
 
+- [x] v1.8.1：优先级可视化——三级优先级（0 普通 / 1 关注 / 2 重要）在列表行左侧显示色条（关注=琥珀 `--warn`、重要=红 `--bad`，复用主题变量深浅主题各自适配），行头加对应颜色徽标；编辑器已有优先级下拉不变。
+
 ## 版本
 
 - v0.1.0（2026-11-29）：M0 本地台账，v2.2 模型、筛选、Dexie 存储、PWA 壳。
@@ -82,6 +84,8 @@
 - v1.7.8（2026-11-30）：领取痕迹口径统一与键盘细节。① `saveOffer` 与 `batchSetStatus` 只在 `status=claimed` 时保留 `claimedAt` 与 `acquisition.lastClaimedPeriod`，改回未领/批量失效时清空；② 记录行的 keydown 只处理行自身，行内「复制/删除/标记已领」按钮按 Space/Enter 不再同时弹编辑器；③ 补两条 store 回归用例。
 
 - v1.7.9（2026-11-30）：平台合计口径修复。`groupByPlatform` 跳过 `grant.scope !== 'total'` 的额度（此前把「每日 100 积分」这类每周期额度也加进同单位合计，与 §18.3「每周期额度不是总额度」相违）；补一条回归用例。
+
+- v1.8.1（2026-11-30）：优先级可视化。列表行按 `offer.priority` 加 `p1`/`p2` class，CSS 左侧 3px 色条（`--warn`/`--bad`），行头显示「关注」/「重要」彩色徽标；普通（0）无任何标记。数据模型与同步无改动（priority 字段本就存在并参与同步）。
 
 - v1.8.0（2026-11-30）：轻量化重构。删除「统计与建议」面板与「记录模板」功能（用户目标：轻量易用）：移除 `InsightsPanel.svelte` / `insights.ts` / `templates.ts` 及对应测试、命令面板与头部入口、EggEditor 的存为/套用模板 UI、DataPanel 的模板管理区块、gates 中平台分组门禁；`freshOfferFrom` 迁至 `transfer.ts`（记录复制继续可用）。外部导入数据同步瘦身：grants 只留 unit/amount/scope/validUntil，周期与天数规则写进备注。被删功能可从 git 历史（17f3ac3 之前）找回。
 

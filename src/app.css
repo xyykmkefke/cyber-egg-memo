@@ -289,6 +289,15 @@ header.app-header {
   touch-action: pan-y;
 }
 
+/* 优先级：关注=琥珀、重要=红，复用主题色，深浅主题各自适配 */
+.row.p1 {
+  border-left: 3px solid var(--warn);
+}
+
+.row.p2 {
+  border-left: 3px solid var(--bad);
+}
+
 mark {
   background: color-mix(in srgb, var(--warn) 35%, transparent);
   color: inherit;
