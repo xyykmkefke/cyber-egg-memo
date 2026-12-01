@@ -12,6 +12,7 @@ import {
   planImport
 } from '../src/lib/transfer';
 import { defaultFilter, type SavedView } from '../src/lib/filter';
+import { earliestDeadline } from '../src/lib/status';
 
 describe('coerceOffer', () => {
   it('拒绝缺少平台或标题的记录', () => {
@@ -229,5 +230,29 @@ describe('去重键的两种来源一致', () => {
     expect(dedupeKeyFrom(offer.provider, offer.title, offer.claimWindow?.end ?? '')).toBe(
       dedupeKey(offer)
     );
+  });
+});
+
+describe('领取痕迹口径', () => {
+  const base = {
+    provider: 'wiro',
+    title: '学生额度',
+    acquisition: { mode: 'manual', cadence: 'daily', lastClaimedPeriod: '2026-01-05' },
+    grants: [{ unit: 'usd', amount: 10, validDays: 30 }]
+  };
+
+  it('未领记录不保留 claimedAt 与 lastClaimedPeriod', () => {
+    const offer = coerceOffer({ ...base, status: 'unclaimed', claimedAt: '2026-01-05' });
+    expect(offer?.claimedAt).toBeUndefined();
+    expect(offer?.acquisition.lastClaimedPeriod).toBeUndefined();
+    // 没有领取日就没有「领取后 N 天」的推算截止日，不会混进时限筛选。
+    expect(earliestDeadline(offer!)).toBeNull();
+  });
+
+  it('已领记录保留领取痕迹', () => {
+    const offer = coerceOffer({ ...base, status: 'claimed', claimedAt: '2026-01-05' });
+    expect(offer?.claimedAt).toBe('2026-01-05');
+    expect(offer?.acquisition.lastClaimedPeriod).toBe('2026-01-05');
+    expect(earliestDeadline(offer!)).toBe('2026-02-04');
   });
 });

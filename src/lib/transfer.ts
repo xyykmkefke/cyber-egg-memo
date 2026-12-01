@@ -204,6 +204,11 @@ export function coerceOffer(raw: unknown, now: string = new Date().toISOString()
   const updatedAt = asString(r.updatedAt, 40) ?? createdAt;
   const rev = Math.max(0, Math.floor(asNumber(r.rev) ?? 0));
   const clientId = asString(r.clientId, 80) ?? '';
+  // 与 store.saveOffer 同一口径：只有「已领」保留领取痕迹。导入/同步来的未领记录若带着
+  // claimedAt，时限筛选与紧急度排序会按一个从未发生的领取日算出假截止日。
+  const status = oneOf<OfferStatus>(r.status, OFFER_STATUSES, 'unclaimed');
+  const claimed = status === 'claimed';
+  if (!claimed) delete acquisition.lastClaimedPeriod;
 
   return {
     id: asString(r.id, 80) ?? '',
@@ -222,8 +227,8 @@ export function coerceOffer(raw: unknown, now: string = new Date().toISOString()
     availability,
     usageDeadline: asDate(r.usageDeadline),
     access,
-    status: oneOf<OfferStatus>(r.status, OFFER_STATUSES, 'unclaimed'),
-    claimedAt: asDate(r.claimedAt),
+    status,
+    claimedAt: claimed ? asDate(r.claimedAt) : undefined,
     tags,
     notes: asString(r.notes, 2000),
     claimUrl: asUrl(r.claimUrl),

@@ -7,6 +7,7 @@ import {
   clearAllData,
   getBackupStatus,
   getDefaultViewId,
+  importOffers,
   markExported,
   normalizeProviders,
   renameView,
@@ -16,6 +17,7 @@ import {
   setDefaultView
 } from '../src/lib/store';
 import { defaultFilter, type SavedView } from '../src/lib/filter';
+import { parseBackup } from '../src/lib/transfer';
 import { makeOffer } from './factory';
 
 function makeView(id: string, name = '学生'): SavedView {
@@ -214,5 +216,28 @@ describe('批量状态与领取痕迹', () => {
     expect(row?.status).toBe('invalid');
     expect(row?.claimedAt).toBeUndefined();
     expect(row?.acquisition.lastClaimedPeriod).toBeUndefined();
+  });
+});
+
+describe('导入口径', () => {
+  it('导入的未领记录不保留领取痕迹（与 saveOffer 一致）', async () => {
+    const parsed = parseBackup(
+      JSON.stringify({
+        offers: [
+          {
+            provider: 'wiro',
+            title: '导入的额度',
+            status: 'unclaimed',
+            claimedAt: '2026-01-05',
+            acquisition: { mode: 'manual', cadence: 'daily', lastClaimedPeriod: '2026-01-05' }
+          }
+        ]
+      })
+    );
+    await importOffers(parsed.offers, 'new');
+
+    const [row] = await db.offers.toArray();
+    expect(row.claimedAt).toBeUndefined();
+    expect(row.acquisition.lastClaimedPeriod).toBeUndefined();
   });
 });

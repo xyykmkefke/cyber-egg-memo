@@ -53,6 +53,8 @@
 
 - [x] v1.8.2：列表信息密度提升——行内边距 12/14px→7/11px、行间距 8→6px、标题 15→14px、徽标/元信息间距收紧、操作按钮 30→26px 高；移动端 44px 触控规则不受影响。
 
+- [ ] 待发版（v1.8.3 候选）：导入/同步数据的领取痕迹口径——`coerceOffer` 对 `status !== 'claimed'` 的记录清掉 `claimedAt` 与 `lastClaimedPeriod`（此前只有应用内保存、批量改状态会清，外部 JSON/CSV 导入的未领记录会带着领取日，被「领取后 N 天」推出假截止日、混进时限筛选）；补 coerce 与导入两条回归用例。
+
 ## 版本
 
 - v0.1.0（2026-11-29）：M0 本地台账，v2.2 模型、筛选、Dexie 存储、PWA 壳。
@@ -99,10 +101,10 @@
 
 - v1.7.10（2026-11-30）：Gist 同步写入修复。① `writeGist` 去掉 `If-Match` 头与 etag 管线——GitHub 返回弱 ETag（`W/"..."`），放进 `If-Match` 违反 RFC 7232（只接受强验证器），每次 PATCH 都被 400 Bad Request 拒绝；实测故障表现为「首次创建成功、之后所有同步 Bad Request、远端停在空库」。并发安全由读取-合并-写回、记录级 LWW、写入后回读校验继续保证。② 测试基架的假 GitHub 改为返回弱 ETag，PATCH 携带 If-Match 一律回 400，与真实行为对齐；新增回归用例「PATCH 不携带 If-Match」。
 
-## 验证记录（2026-12-01，v1.8.2）
+## 验证记录（2026-12-01，v1.8.2 与待发版修复）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：167 条通过（dates 10 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 16 / sync 20 / store 13 / snapshots 9 / maintenance 2 / migrations 5 / gates 6 / highlight 4 / labels 27 / providers 7 / prefs 4）
+- `npm run test`：170 条通过（dates 10 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 18 / sync 20 / store 14 / snapshots 9 / maintenance 2 / migrations 5 / gates 6 / highlight 4 / labels 27 / providers 7 / prefs 4）
 - `npm run build`：成功；首屏 JS gzip 97.0 KB（预算 150 KB）
 - `npm run build:pages`：成功；含 Gist 同步
 - 性能与对比度门禁：均通过（平台分组门禁随统计面板移除）
