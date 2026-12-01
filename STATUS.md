@@ -108,7 +108,7 @@
 ## 验证记录（2026-12-02，v1.8.3 与待发版修复）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：173 条通过（dates 10 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 18 / sync 20 / store 15 / snapshots 9 / maintenance 2 / migrations 5 / gates 6 / highlight 6 / labels 27 / providers 7 / prefs 4）
+- `npm run test`：175 条通过（dates 10 / status 16 / filter 11 / urlstate 7 / paste 12 / transfer 18 / sync 20 / store 15 / snapshots 9 / maintenance 2 / migrations 5 / gates 6 / highlight 6 / labels 27 / providers 7 / prefs 4）
 - `npm run build`：成功；首屏 JS gzip 97.1 KB（预算 150 KB）
 - `npm run build:pages`：成功；含 Gist 同步
 - 性能与对比度门禁：均通过（平台分组门禁随统计面板移除）

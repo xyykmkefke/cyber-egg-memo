@@ -2,7 +2,7 @@
   import { diffDays } from '../lib/dates';
   import { highlight } from '../lib/highlight';
   import { formatAmount, CLAIM_LABELS, HOLDING_LABELS, label } from '../lib/labels';
-  import { canUseInCode, claimState, clientOnly, earliestDeadline, holdingState } from '../lib/status';
+  import { canUseInCode, claimState, clientOnly, earliestDeadline, holdingState, reviewDue } from '../lib/status';
   import type { Offer } from '../lib/types';
 
   export let offer: Offer;
@@ -24,9 +24,7 @@
   $: extraGrants = offer.grants.length > 1 ? ` +${offer.grants.length - 1}` : '';
   $: api = canUseInCode(offer);
   $: onlyClient = clientOnly(offer);
-  $: reviewDue =
-    offer.status !== 'invalid' &&
-    (!offer.verifiedAt || diffDays(offer.verifiedAt, today) > 30);
+  $: reviewDueFlag = reviewDue(offer, today);
 
   let touchStart: { x: number; y: number } | null = null;
   let suppressClick = false;
@@ -110,7 +108,7 @@
           {offer.priority === 2 ? '重要' : '关注'}
         </span>
       {/if}
-      {#if reviewDue}
+      {#if reviewDueFlag}
         <span class="badge warn" title="超过 30 天未核实">待复核</span>
       {/if}
       {#if api}

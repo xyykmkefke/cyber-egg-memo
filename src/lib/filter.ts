@@ -1,6 +1,13 @@
-import { addDays, diffDays } from './dates';
+import { addDays } from './dates';
 import { canonicalProvider } from './providers';
-import { CLAIM_STATES, claimState, earliestDeadline, holdingState, HOLDING_STATES } from './status';
+import {
+  CLAIM_STATES,
+  claimState,
+  earliestDeadline,
+  holdingState,
+  HOLDING_STATES,
+  reviewDue
+} from './status';
 import {
   ACCESS_CHANNELS,
   ACQUISITION_MODES,
@@ -191,11 +198,7 @@ function matches(offer: Offer, filter: FilterState, today: string, q: string): b
 
   if (filter.priority.length > 0 && !filter.priority.includes(offer.priority)) return false;
 
-  if (filter.review === 'due') {
-    const due =
-      offer.status !== 'invalid' && (!offer.verifiedAt || diffDays(offer.verifiedAt, today) > 30);
-    if (!due) return false;
-  }
+  if (filter.review === 'due' && !reviewDue(offer, today)) return false;
 
   if (filter.tags.length > 0) {
     const hit =

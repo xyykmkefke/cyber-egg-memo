@@ -6,7 +6,8 @@ import {
   clientOnly,
   earliestDeadline,
   holdingState,
-  isGrantExpired
+  isGrantExpired,
+  reviewDue
 } from '../src/lib/status';
 
 const TODAY = '2026-11-29';
@@ -120,5 +121,18 @@ describe('持有状态：自动到账', () => {
       holdingState(makeOffer({ acquisition: { mode: 'auto' }, status: 'invalid' }), TODAY)
     ).toBe('none');
     expect(holdingState(makeOffer({ acquisition: { mode: 'none' } }), TODAY)).toBe('none');
+  });
+});
+
+describe('reviewDue', () => {
+  it('从未核实提示；恰好 30 天不提示，超过 30 天提示', () => {
+    expect(reviewDue(makeOffer(), TODAY)).toBe(true);
+    expect(reviewDue(makeOffer({ verifiedAt: '2026-10-30' }), TODAY)).toBe(false);
+    expect(reviewDue(makeOffer({ verifiedAt: '2026-10-29' }), TODAY)).toBe(true);
+  });
+
+  it('失效记录与未来核实时点不提示', () => {
+    expect(reviewDue(makeOffer({ status: 'invalid' }), TODAY)).toBe(false);
+    expect(reviewDue(makeOffer({ verifiedAt: '2026-12-01' }), TODAY)).toBe(false);
   });
 });

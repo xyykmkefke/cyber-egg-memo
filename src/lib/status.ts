@@ -1,4 +1,4 @@
-import { addDays, periodKey } from './dates';
+import { addDays, diffDays, periodKey } from './dates';
 import type { Grant, Offer } from './types';
 
 export type ClaimState =
@@ -80,6 +80,15 @@ export function holdingState(offer: Offer, today: string): HoldingState {
 
 export function canUseInCode(offer: Offer): boolean {
   return offer.access.channels.includes('api');
+}
+
+/** 「待复核」天数：超过 30 天未核实或从未核实；失效记录不再提示。 */
+export const REVIEW_DUE_DAYS = 30;
+
+/** 列表角标与「待复核」筛选共用这一处判断，避免两处口径漂移。 */
+export function reviewDue(offer: Offer, today: string): boolean {
+  if (offer.status === 'invalid') return false;
+  return !offer.verifiedAt || diffDays(offer.verifiedAt, today) > REVIEW_DUE_DAYS;
 }
 
 export function clientOnly(offer: Offer): boolean {
