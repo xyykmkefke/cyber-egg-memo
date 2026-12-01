@@ -68,6 +68,24 @@ export async function loadViews(): Promise<void> {
   savedViews.set(rows.map((view) => ({ ...view, filter: normalizeFilter(view.filter) })));
 }
 
+/** 与 coerceOffer 同一口径：去空、去重、最多 20 个标签；批量追加已单独按同样规则处理。 */
+function normalizeTags(tags: string[]): string[] {
+  const out: string[] = [];
+  for (const tag of tags) {
+    const clean = tag.trim();
+    if (clean && !out.includes(clean)) out.push(clean);
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
+/** 与 coerceOffer 同一口径：张数/次数只保留总数大于 0 的记录，已用夹在 [0, total]。 */
+function normalizeQuantity(quantity: Offer['quantity']): Offer['quantity'] {
+  if (!quantity || !(quantity.total > 0)) return undefined;
+  const used = Number.isFinite(quantity.used) ? quantity.used : 0;
+  return { total: quantity.total, used: Math.max(0, Math.min(quantity.total, used)) };
+}
+
 export async function saveOffer(input: Offer): Promise<Offer> {
   const clientId = await ensureClientId();
   const now = new Date().toISOString();
@@ -82,6 +100,8 @@ export async function saveOffer(input: Offer): Promise<Offer> {
     acquisition: claimed
       ? input.acquisition
       : { ...input.acquisition, lastClaimedPeriod: undefined },
+    tags: normalizeTags(input.tags),
+    quantity: normalizeQuantity(input.quantity),
     createdAt: input.createdAt || now,
     updatedAt: now,
     rev: input.rev + 1,

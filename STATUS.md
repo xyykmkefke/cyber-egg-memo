@@ -55,7 +55,7 @@
 
 - [x] v1.8.3：两处口径修复。① 导入/同步数据的领取痕迹——`coerceOffer` 对 `status !== 'claimed'` 的记录清掉 `claimedAt` 与 `lastClaimedPeriod`（此前只有应用内保存、批量改状态会清，外部 JSON/CSV 导入的未领记录会带着领取日，被「领取后 N 天」推出假截止日、混进时限筛选）；② 搜索高亮不再命中 HTML 实体内部（先按原文切分再逐段转义，搜「amp / lt」不会把 `&amp;` 拆开显示成字面量）。各补回归用例。
 
-- [ ] 待发版（v1.8.4 候选）：存量视图兼容读取——`loadViews` 用 `normalizeFilter` 补齐旧版本保存的视图（缺 `review` / `priority` / `tagsMode` 等键时，套用会让筛选与渲染直接读 `undefined.length` 报错）；补一条加载即套用的回归用例。
+- [ ] 待发版（v1.8.4 候选）：① 存量视图兼容读取——`loadViews` 用 `normalizeFilter` 补齐旧版本保存的视图（缺 `review` / `priority` / `tagsMode` 等键时，套用会让筛选与渲染直接读 `undefined.length` 报错）；② `saveOffer` 与 `coerceOffer` 统一标签与张数口径——标签去空去重截 20 个、已用夹在 `[0, total]`、非正总数不保存（此前只有导入路径归一，编辑器里重复标签与「已用 > 总数」会原样入库）；③ 「待复核」判断收敛为 `status.reviewDue` 单一实现。各补回归用例。
 
 ## 版本
 
@@ -108,7 +108,7 @@
 ## 验证记录（2026-12-02，v1.8.3 与待发版修复）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：175 条通过（dates 10 / status 16 / filter 11 / urlstate 7 / paste 12 / transfer 18 / sync 20 / store 15 / snapshots 9 / maintenance 2 / migrations 5 / gates 6 / highlight 6 / labels 27 / providers 7 / prefs 4）
+- `npm run test`：177 条通过（dates 10 / status 16 / filter 11 / urlstate 7 / paste 12 / transfer 18 / sync 20 / store 17 / snapshots 9 / maintenance 2 / migrations 5 / gates 6 / highlight 6 / labels 27 / providers 7 / prefs 4）
 - `npm run build`：成功；首屏 JS gzip 97.1 KB（预算 150 KB）
 - `npm run build:pages`：成功；含 Gist 同步
 - 性能与对比度门禁：均通过（平台分组门禁随统计面板移除）

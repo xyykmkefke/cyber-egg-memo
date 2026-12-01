@@ -265,3 +265,28 @@ describe('视图兼容读取', () => {
     expect(() => applyFilter([], view.filter, '2026-12-02')).not.toThrow();
   });
 });
+
+describe('保存口径', () => {
+  it('标签去空、去重并截到 20 个', async () => {
+    const saved = await saveOffer(
+      makeOffer({
+        id: 't1',
+        tags: [' 限时 ', '限时', '', '学生', ...Array.from({ length: 25 }, (_, i) => `t${i}`)]
+      })
+    );
+    expect(saved.tags.slice(0, 2)).toEqual(['限时', '学生']);
+    expect(saved.tags).toHaveLength(20);
+    expect(saved.tags.filter((tag) => tag === '限时')).toHaveLength(1);
+  });
+
+  it('张数/次数的已用夹在 [0, total]，非正总数不保存', async () => {
+    const overflow = await saveOffer(makeOffer({ id: 'q1', quantity: { total: 10, used: 20 } }));
+    expect(overflow.quantity).toEqual({ total: 10, used: 10 });
+
+    const negative = await saveOffer(makeOffer({ id: 'q2', quantity: { total: 10, used: -3 } }));
+    expect(negative.quantity).toEqual({ total: 10, used: 0 });
+
+    const zero = await saveOffer(makeOffer({ id: 'q3', quantity: { total: 0, used: 5 } }));
+    expect(zero.quantity).toBeUndefined();
+  });
+});
