@@ -2,7 +2,7 @@
 
 - 状态：已完成
 - 创建日期：2026-11-29
-- 最后更新：2026-12-01
+- 最后更新：2026-12-02
 - 一句话说明：个人用的免费 AI 额度台账，本地优先 PWA，按结构化字段筛选。
 - 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.8.3，支持 Gist 同步）
 - 归档原因（仅已归档时填）：
@@ -55,6 +55,8 @@
 
 - [x] v1.8.3：两处口径修复。① 导入/同步数据的领取痕迹——`coerceOffer` 对 `status !== 'claimed'` 的记录清掉 `claimedAt` 与 `lastClaimedPeriod`（此前只有应用内保存、批量改状态会清，外部 JSON/CSV 导入的未领记录会带着领取日，被「领取后 N 天」推出假截止日、混进时限筛选）；② 搜索高亮不再命中 HTML 实体内部（先按原文切分再逐段转义，搜「amp / lt」不会把 `&amp;` 拆开显示成字面量）。各补回归用例。
 
+- [ ] 待发版（v1.8.4 候选）：存量视图兼容读取——`loadViews` 用 `normalizeFilter` 补齐旧版本保存的视图（缺 `review` / `priority` / `tagsMode` 等键时，套用会让筛选与渲染直接读 `undefined.length` 报错）；补一条加载即套用的回归用例。
+
 ## 版本
 
 - v0.1.0（2026-11-29）：M0 本地台账，v2.2 模型、筛选、Dexie 存储、PWA 壳。
@@ -103,11 +105,11 @@
 
 - v1.7.10（2026-11-30）：Gist 同步写入修复。① `writeGist` 去掉 `If-Match` 头与 etag 管线——GitHub 返回弱 ETag（`W/"..."`），放进 `If-Match` 违反 RFC 7232（只接受强验证器），每次 PATCH 都被 400 Bad Request 拒绝；实测故障表现为「首次创建成功、之后所有同步 Bad Request、远端停在空库」。并发安全由读取-合并-写回、记录级 LWW、写入后回读校验继续保证。② 测试基架的假 GitHub 改为返回弱 ETag，PATCH 携带 If-Match 一律回 400，与真实行为对齐；新增回归用例「PATCH 不携带 If-Match」。
 
-## 验证记录（2026-12-01，v1.8.3）
+## 验证记录（2026-12-02，v1.8.3 与待发版修复）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：172 条通过（dates 10 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 18 / sync 20 / store 14 / snapshots 9 / maintenance 2 / migrations 5 / gates 6 / highlight 6 / labels 27 / providers 7 / prefs 4）
-- `npm run build`：成功；首屏 JS gzip 97.0 KB（预算 150 KB）
+- `npm run test`：173 条通过（dates 10 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 18 / sync 20 / store 15 / snapshots 9 / maintenance 2 / migrations 5 / gates 6 / highlight 6 / labels 27 / providers 7 / prefs 4）
+- `npm run build`：成功；首屏 JS gzip 97.1 KB（预算 150 KB）
 - `npm run build:pages`：成功；含 Gist 同步
 - 性能与对比度门禁：均通过（平台分组门禁随统计面板移除）
 - `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.8.3-<时间戳>`

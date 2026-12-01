@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { get } from 'svelte/store';
 import { db } from '../src/lib/db';
 import {
   batchSetStatus,
@@ -8,15 +9,17 @@ import {
   getBackupStatus,
   getDefaultViewId,
   importOffers,
+  loadViews,
   markExported,
   normalizeProviders,
   renameView,
   restoreOffers,
   restoreView,
   saveOffer,
+  savedViews,
   setDefaultView
 } from '../src/lib/store';
-import { defaultFilter, type SavedView } from '../src/lib/filter';
+import { defaultFilter, applyFilter, type SavedView } from '../src/lib/filter';
 import { parseBackup } from '../src/lib/transfer';
 import { makeOffer } from './factory';
 
@@ -239,5 +242,26 @@ describe('导入口径', () => {
     const [row] = await db.offers.toArray();
     expect(row.claimedAt).toBeUndefined();
     expect(row.acquisition.lastClaimedPeriod).toBeUndefined();
+  });
+});
+
+describe('视图兼容读取', () => {
+  it('旧版本保存的视图缺少新筛选键时，加载后补齐且可安全套用', async () => {
+    await db.views.put({
+      id: 'v-old',
+      name: '旧视图',
+      // v1.3 之前没有 review / priority / tagsMode 等键
+      filter: { q: '', claim: ['open'] } as unknown as SavedView['filter'],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z'
+    });
+
+    await loadViews();
+    const [view] = get(savedViews);
+    expect(view.filter.priority).toEqual([]);
+    expect(view.filter.review).toBe('any');
+    expect(view.filter.tagsMode).toBe('all');
+    // 套用后筛选引擎不能因为 undefined.length 抛错
+    expect(() => applyFilter([], view.filter, '2026-12-02')).not.toThrow();
   });
 });

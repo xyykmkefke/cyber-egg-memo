@@ -5,7 +5,7 @@ import { newId } from './id';
 import { canonicalProvider, providerAliasTarget } from './providers';
 import { broadcastChange } from './crosstab';
 import { planImport, type ConflictMode, type ImportPlan } from './transfer';
-import type { FilterState, SavedView } from './filter';
+import { normalizeFilter, type FilterState, type SavedView } from './filter';
 import type { Eligibility, Offer, OpLog, OfferStatus, OpType } from './types';
 
 export const offers = writable<Offer[]>([]);
@@ -63,7 +63,9 @@ export async function markExported(): Promise<void> {
 
 export async function loadViews(): Promise<void> {
   const rows = await db.views.orderBy('updatedAt').reverse().toArray();
-  savedViews.set(rows);
+  // 存量视图按当前筛选结构补齐：旧版本保存的视图缺 review/priority/tagsMode 等键时，
+  // 套用后渲染与筛选会直接读 undefined.length 崩掉（导入/同步路径已由 coerceView 归一）。
+  savedViews.set(rows.map((view) => ({ ...view, filter: normalizeFilter(view.filter) })));
 }
 
 export async function saveOffer(input: Offer): Promise<Offer> {
