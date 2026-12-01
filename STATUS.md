@@ -2,9 +2,9 @@
 
 - 状态：已完成
 - 创建日期：2026-11-29
-- 最后更新：2026-11-30
+- 最后更新：2026-12-01
 - 一句话说明：个人用的免费 AI 额度台账，本地优先 PWA，按结构化字段筛选。
-- 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.7.9，支持 Gist 同步）
+- 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.8.2，支持 Gist 同步）
 - 归档原因（仅已归档时填）：
 
 ## 当前进度
@@ -99,16 +99,16 @@
 
 - v1.7.10（2026-11-30）：Gist 同步写入修复。① `writeGist` 去掉 `If-Match` 头与 etag 管线——GitHub 返回弱 ETag（`W/"..."`），放进 `If-Match` 违反 RFC 7232（只接受强验证器），每次 PATCH 都被 400 Bad Request 拒绝；实测故障表现为「首次创建成功、之后所有同步 Bad Request、远端停在空库」。并发安全由读取-合并-写回、记录级 LWW、写入后回读校验继续保证。② 测试基架的假 GitHub 改为返回弱 ETag，PATCH 携带 If-Match 一律回 400，与真实行为对齐；新增回归用例「PATCH 不携带 If-Match」。
 
-## 验证记录（2026-11-30，v1.8.0）
+## 验证记录（2026-12-01，v1.8.2）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：167 条通过（dates 10 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 16 / sync 19 / store 13 / snapshots 9 / maintenance 2 / migrations 5 / gates 6 / highlight 4 / labels 27 / providers 7 / prefs 4）
-- `npm run build`：成功；首屏 JS gzip 约 96.9 KB（预算 150 KB）
+- `npm run test`：167 条通过（dates 10 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 16 / sync 20 / store 13 / snapshots 9 / maintenance 2 / migrations 5 / gates 6 / highlight 4 / labels 27 / providers 7 / prefs 4）
+- `npm run build`：成功；首屏 JS gzip 97.0 KB（预算 150 KB）
 - `npm run build:pages`：成功；含 Gist 同步
 - 性能与对比度门禁：均通过（平台分组门禁随统计面板移除）
-- `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.7.9-<时间戳>`
-- 线上冒烟（2026-11-30 v1.7.9 发布后）：`index.html` / `manifest.webmanifest` / `sw.js` / PNG 图标均 200；`sw.js` 缓存名为 `cyber-egg-shell-1.7.9-<时间戳>`；线上 JS 与本地 `build:pages` 产物同哈希（`index-Dk32TtUt.js`）；线上 JS 仍含 Gist 同步文案（v1.2.0 起 Pages 构建启用同步）
-- 性能与对比度门禁：均通过
+- `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.8.2-<时间戳>`
+- 线上冒烟（2026-12-01）：`index.html` / `manifest.webmanifest` / `sw.js` / `icon.svg` / PNG 图标均 200；`sw.js` 缓存名为 `cyber-egg-shell-1.8.2-<时间戳>`；线上 JS 与本地 `build:pages` 产物同哈希（`index-ClDYNOda.js`）；线上 JS 仍含 Gist 同步文案（v1.2.0 起 Pages 构建启用同步）
+- 发布链：v1.8.0 / v1.8.1 / v1.8.2 此前只推了 main、漏打 tag，2026-12-01 已按各自提交补 tag
 - 1000 条实测（生产构建，Chromium 960×571，Long Task API）：一次性渲染 1000 条约 630ms 长任务；改为分批渲染后筛选变更约 55ms、清空筛选无 >50ms 长任务，初始 DOM 节点约 22k 降到约 1.6k；滚动到底自动续载到 360 条正常
 
 ## 已知取舍
@@ -120,12 +120,10 @@
 - 同步令牌仅保存在本机 IndexedDB；同步仓库需自行创建私有仓，应用不会自动建仓。
 - 同步为记录级 last-write-wins，不提供逐字段合并或冲突可视化；删除以墓碑记录同步。
 - 快照仅存本机；恢复会整体替换记录与视图，并保留快照中的原始时间戳（下次同步仍按 LWW 合并）。
-- 统计与建议全部为本地启发式，不联网；重复建议只提示，不自动合并。
 - 数据模型 v2.2 已冻结；新增字段必须可缺省，破坏性变更必须提升 schema 版本并追加迁移。
 - 同步使用 secret Gist：不在列表公开，但拿到链接的人可见；Token 只需 gist 权限且仅存本机。
 - 撤销只保留最近一次操作，窗口 8 秒；清空数据会写墓碑，需要同步一次才会删除其他设备上的记录。
 - 冲突选择是记录级（整条保留本机/远端），不做逐字段合并。
 - CSV 仍不导出券码；完整字段以 JSON 为准。
 - 主题/字号只影响本机，不参与同步；字号通过缩放全部文字实现。
-- 记录模板只存本机 meta，不参与同步；最多 20 个，同名保存会覆盖旧模板。
 - 列表分批渲染：首屏与筛选后先显示 60 条，滚动到底或点「继续加载」增量显示；顶部计数、筛选与分组计数仍基于全部结果。
