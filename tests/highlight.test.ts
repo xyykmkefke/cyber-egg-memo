@@ -21,3 +21,16 @@ describe('搜索高亮', () => {
     expect(highlight('a & b', '   ')).toBe('a &amp; b');
   });
 });
+
+describe('高亮不碰 HTML 实体', () => {
+  it('查询词命中实体名字时不拆开实体', () => {
+    // 先把 "&" 转义成 "&amp;" 再匹配 "amp"，会让实体被 mark 拆开、页面显示成字面量。
+    expect(highlight('a & b', 'amp')).toBe('a &amp; b');
+    expect(highlight('a < b', 'lt')).toBe('a &lt; b');
+  });
+
+  it('匹配到特殊字符本身时整段高亮且已转义', () => {
+    expect(highlight('a & b', '&')).toBe('a <mark>&amp;</mark> b');
+    expect(highlight('<b>"x"</b>', 'x')).toBe('&lt;b&gt;&quot;<mark>x</mark>&quot;&lt;/b&gt;');
+  });
+});

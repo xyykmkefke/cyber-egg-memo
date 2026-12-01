@@ -4,7 +4,7 @@
 - 创建日期：2026-11-29
 - 最后更新：2026-12-01
 - 一句话说明：个人用的免费 AI 额度台账，本地优先 PWA，按结构化字段筛选。
-- 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.8.2，支持 Gist 同步）
+- 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.8.3，支持 Gist 同步）
 - 归档原因（仅已归档时填）：
 
 ## 当前进度
@@ -53,7 +53,7 @@
 
 - [x] v1.8.2：列表信息密度提升——行内边距 12/14px→7/11px、行间距 8→6px、标题 15→14px、徽标/元信息间距收紧、操作按钮 30→26px 高；移动端 44px 触控规则不受影响。
 
-- [ ] 待发版（v1.8.3 候选）：导入/同步数据的领取痕迹口径——`coerceOffer` 对 `status !== 'claimed'` 的记录清掉 `claimedAt` 与 `lastClaimedPeriod`（此前只有应用内保存、批量改状态会清，外部 JSON/CSV 导入的未领记录会带着领取日，被「领取后 N 天」推出假截止日、混进时限筛选）；补 coerce 与导入两条回归用例。
+- [x] v1.8.3：两处口径修复。① 导入/同步数据的领取痕迹——`coerceOffer` 对 `status !== 'claimed'` 的记录清掉 `claimedAt` 与 `lastClaimedPeriod`（此前只有应用内保存、批量改状态会清，外部 JSON/CSV 导入的未领记录会带着领取日，被「领取后 N 天」推出假截止日、混进时限筛选）；② 搜索高亮不再命中 HTML 实体内部（先按原文切分再逐段转义，搜「amp / lt」不会把 `&amp;` 拆开显示成字面量）。各补回归用例。
 
 ## 版本
 
@@ -89,6 +89,8 @@
 
 - v1.7.9（2026-11-30）：平台合计口径修复。`groupByPlatform` 跳过 `grant.scope !== 'total'` 的额度（此前把「每日 100 积分」这类每周期额度也加进同单位合计，与 §18.3「每周期额度不是总额度」相违）；补一条回归用例。
 
+- v1.8.3（2026-12-01）：导入口径与搜索高亮。① `coerceOffer` 与 `saveOffer` 统一领取痕迹口径——`status !== 'claimed'` 时丢弃 `claimedAt` 与 `acquisition.lastClaimedPeriod`，外部导入/同步拉取的未领记录不再被「领取后 N 天」推出假截止日；② `highlight` 改为先按原文切分、逐段转义后再包 `<mark>`，查询词不会命中 `&amp;` / `&lt;` 等实体内部。补 transfer 两条、store 导入一条、highlight 两条回归用例。
+
 - v1.8.2（2026-11-30）：列表信息密度。纯 CSS 收紧：`.row` padding 12/14→7/11px、`.list` gap 8→6px、标题字号 15→14px 与 margin 2/6→1/3px、徽标 padding 1/6→0/5px、操作按钮 30→26px；移动端媒体查询里 `.btn min-height 44px` 保持，触控不受影响。
 
 - v1.8.1（2026-11-30）：优先级可视化。列表行按 `offer.priority` 加 `p1`/`p2` class，CSS 左侧 3px 色条（`--warn`/`--bad`），行头显示「关注」/「重要」彩色徽标；普通（0）无任何标记。数据模型与同步无改动（priority 字段本就存在并参与同步）。
@@ -101,15 +103,15 @@
 
 - v1.7.10（2026-11-30）：Gist 同步写入修复。① `writeGist` 去掉 `If-Match` 头与 etag 管线——GitHub 返回弱 ETag（`W/"..."`），放进 `If-Match` 违反 RFC 7232（只接受强验证器），每次 PATCH 都被 400 Bad Request 拒绝；实测故障表现为「首次创建成功、之后所有同步 Bad Request、远端停在空库」。并发安全由读取-合并-写回、记录级 LWW、写入后回读校验继续保证。② 测试基架的假 GitHub 改为返回弱 ETag，PATCH 携带 If-Match 一律回 400，与真实行为对齐；新增回归用例「PATCH 不携带 If-Match」。
 
-## 验证记录（2026-12-01，v1.8.2 与待发版修复）
+## 验证记录（2026-12-01，v1.8.3）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：170 条通过（dates 10 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 18 / sync 20 / store 14 / snapshots 9 / maintenance 2 / migrations 5 / gates 6 / highlight 4 / labels 27 / providers 7 / prefs 4）
+- `npm run test`：172 条通过（dates 10 / status 14 / filter 11 / urlstate 7 / paste 12 / transfer 18 / sync 20 / store 14 / snapshots 9 / maintenance 2 / migrations 5 / gates 6 / highlight 6 / labels 27 / providers 7 / prefs 4）
 - `npm run build`：成功；首屏 JS gzip 97.0 KB（预算 150 KB）
 - `npm run build:pages`：成功；含 Gist 同步
 - 性能与对比度门禁：均通过（平台分组门禁随统计面板移除）
-- `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.8.2-<时间戳>`
-- 线上冒烟（2026-12-01）：`index.html` / `manifest.webmanifest` / `sw.js` / `icon.svg` / PNG 图标均 200；`sw.js` 缓存名为 `cyber-egg-shell-1.8.2-<时间戳>`；线上 JS 与本地 `build:pages` 产物同哈希（`index-ClDYNOda.js`）；线上 JS 仍含 Gist 同步文案（v1.2.0 起 Pages 构建启用同步）
+- `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.8.3-<时间戳>`
+- 线上冒烟（2026-12-01）：`index.html` / `manifest.webmanifest` / `sw.js` / `icon.svg` / PNG 图标均 200；`sw.js` 缓存名为 `cyber-egg-shell-1.8.3-<时间戳>`；线上 JS 与本地 `build:pages` 产物同哈希（`index-CLWWtJt_.js`）；线上 JS 仍含 Gist 同步文案（v1.2.0 起 Pages 构建启用同步）
 - 发布链：v1.8.0 / v1.8.1 / v1.8.2 此前只推了 main、漏打 tag，2026-12-01 已按各自提交补 tag
 - 1000 条实测（生产构建，Chromium 960×571，Long Task API）：一次性渲染 1000 条约 630ms 长任务；改为分批渲染后筛选变更约 55ms、清空筛选无 >50ms 长任务，初始 DOM 节点约 22k 降到约 1.6k；滚动到底自动续载到 360 条正常
 
