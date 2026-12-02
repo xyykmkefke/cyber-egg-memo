@@ -156,3 +156,23 @@ describe('触控目标门禁', () => {
     expect(appCss).toMatch(/\.row-actions \.btn\s*\{[^}]*min-height:\s*26px/);
   });
 });
+
+describe('版本文档对账门禁', () => {
+  // v1.8.0–v1.8.2 曾出现 package.json 已是 1.8.2、README/STATUS 还写 1.7.9/v1.8.0 的漂移，
+  // 发布链补 tag 时才发现。这里把两处对外版本点钉到 package.json 上。
+  const pkgVersion = JSON.parse(
+    readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+  ).version as string;
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const status = readFileSync(new URL('../STATUS.md', import.meta.url), 'utf8');
+
+  it('README 状态行与 package.json 同版本', () => {
+    const match = /## 状态\s*\n+\s*已完成（v(\d+\.\d+\.\d+)，/.exec(readme);
+    expect(match?.[1]).toBe(pkgVersion);
+  });
+
+  it('STATUS 在线地址行与 package.json 同版本', () => {
+    const match = /在线地址：\S+\s*（v(\d+\.\d+\.\d+)，支持 Gist 同步）/.exec(status);
+    expect(match?.[1]).toBe(pkgVersion);
+  });
+});
