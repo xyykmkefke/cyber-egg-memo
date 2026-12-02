@@ -57,7 +57,7 @@
 
 - [x] v1.8.5：移动端触控修复。v1.8.2 收紧密度时 `.row-actions .btn { min-height: 26px }` 的选择器比移动端媒体查询里的 `.btn` 更具体，手机上「标记已领 / 复制 / 删除」实际只有 26px 高（与「44px 触控规则不受影响」的说明不符）；在移动端媒体查询里同层覆盖回 44px，并加一条静态门禁。浏览器实测 390px 宽 44px、1280px 宽仍 26px。
 
-- [x] 内部门禁（随 v1.8.6 发布）：`gates` 新增「版本文档对账」——README 状态行与 STATUS 在线地址行必须与 `package.json` 同版本（v1.8.0–v1.8.2 曾出现 package 1.8.2、文档还停在 1.7.9/v1.8.0 的漂移）。
+- [x] 内部门禁（随 v1.8.6 发布）：`gates` 新增「版本文档对账」——README 状态行与 STATUS 在线地址行必须与 `package.json` 同版本（v1.8.0–v1.8.2 曾出现 package 1.8.2、文档还停在 1.7.9/v1.8.0 的漂移）；另加「README 视图列表对账」——功能表必须列全 `ViewBar` 的每个预设（此前漏了「待复核」）；`filter` 补时限（已过期 / 今天 / 30 天内）与优先级筛选的直测（原先只覆盖 7 天内/无期限）。
 
 - [x] v1.8.4：存量与写入口径收口。① `loadViews` 用 `normalizeFilter` 补齐旧版本保存的视图（缺 `review` / `priority` / `tagsMode` 等键时，套用会让筛选与渲染读 `undefined.length` 整体报错）；② `saveOffer` 与 `coerceOffer` 统一标签与张数口径——标签去空去重截 20 个、`used` 夹在 `[0,total]`、非正总数不保存（此前编辑器可存重复标签与自相矛盾的用量）；③ 「待复核」判断收敛为 `status.reviewDue` 单一实现。各补回归用例。
 
@@ -116,7 +116,7 @@
 ## 验证记录（2026-12-02，v1.8.5 + 门禁补充）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：181 条通过（dates 10 / status 16 / filter 11 / urlstate 7 / paste 12 / transfer 18 / sync 20 / store 17 / snapshots 9 / maintenance 2 / migrations 5 / gates 10 / highlight 6 / labels 27 / providers 7 / prefs 4）
+- `npm run test`：186 条通过（dates 10 / status 16 / filter 15 / urlstate 7 / paste 12 / transfer 18 / sync 20 / store 17 / snapshots 9 / maintenance 2 / migrations 5 / gates 11 / highlight 6 / labels 27 / providers 7 / prefs 4）
 - `npm run build`：成功；首屏 JS gzip 97.2 KB（预算 150 KB）
 - `npm run build:pages`：成功；含 Gist 同步
 - 性能与对比度门禁：均通过（平台分组门禁随统计面板移除）

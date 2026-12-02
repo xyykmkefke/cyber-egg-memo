@@ -176,3 +176,15 @@ describe('版本文档对账门禁', () => {
     expect(match?.[1]).toBe(pkgVersion);
   });
 });
+
+describe('README 视图列表对账', () => {
+  const viewBar = readFileSync(new URL('../src/components/ViewBar.svelte', import.meta.url), 'utf8');
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const presetNames = [...viewBar.matchAll(/name: '([^']+)'/g)].map((match) => match[1]);
+
+  it('README 功能表列全 ViewBar 的每个预设视图', () => {
+    const list = /-\s*\*\*视图\*\*：([^；]+)；/.exec(readme)?.[1] ?? '';
+    expect(presetNames.length).toBeGreaterThan(3);
+    for (const name of presetNames) expect(list).toContain(name);
+  });
+});

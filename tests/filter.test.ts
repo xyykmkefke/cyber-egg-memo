@@ -134,3 +134,34 @@ describe('全文搜索范围', () => {
     expect(result).toEqual([]);
   });
 });
+
+describe('时限与优先级筛选', () => {
+  const expired = makeOffer({ id: 'x1', claimWindow: { end: '2026-11-01' } });
+  const dueToday = makeOffer({ id: 'x2', claimWindow: { end: TODAY } });
+  const later = makeOffer({ id: 'x3', claimWindow: { end: '2026-12-20' } });
+  const pool = [expired, dueToday, later];
+
+  it('已过期只取最早截止日早于今天', () => {
+    const filter = { ...defaultFilter(), deadline: 'overdue' as const };
+    expect(applyFilter(pool, filter, TODAY).map((o) => o.id)).toEqual(['x1']);
+  });
+
+  it('今天截止只取截止日等于今天', () => {
+    const filter = { ...defaultFilter(), deadline: 'today' as const };
+    expect(applyFilter(pool, filter, TODAY).map((o) => o.id)).toEqual(['x2']);
+  });
+
+  it('30 天内含今天且不超过 30 天，排除已过期', () => {
+    const filter = { ...defaultFilter(), deadline: 'next30' as const };
+    expect(applyFilter(pool, filter, TODAY).map((o) => o.id)).toEqual(['x2', 'x3']);
+  });
+
+  it('按优先级 0/1/2 筛选', () => {
+    const normal = makeOffer({ id: 'p0', priority: 0 });
+    const watch = makeOffer({ id: 'p1', priority: 1 });
+    const critical = makeOffer({ id: 'p2', priority: 2 });
+    const filter = { ...defaultFilter(), priority: [1, 2] };
+    const ids = applyFilter([normal, watch, critical], filter, TODAY).map((o) => o.id);
+    expect(ids.sort()).toEqual(['p1', 'p2']);
+  });
+});
