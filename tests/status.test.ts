@@ -136,3 +136,16 @@ describe('reviewDue', () => {
     expect(reviewDue(makeOffer({ verifiedAt: '2026-12-01' }), TODAY)).toBe(false);
   });
 });
+
+describe('自动到账的有效期', () => {
+  it('按到账日推算「领取后 N 天」到期', () => {
+    const offer = makeOffer({
+      status: 'unclaimed',
+      acquisition: { mode: 'auto', cadence: 'once' },
+      claimedAt: '2026-11-01',
+      grants: [{ unit: 'usd', amount: 10, scope: 'total', validDays: 10 }]
+    });
+    expect(holdingState(offer, '2026-11-05')).toBe('held');
+    expect(holdingState(offer, '2026-11-20')).toBe('expired');
+  });
+});

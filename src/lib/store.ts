@@ -90,14 +90,15 @@ export async function saveOffer(input: Offer): Promise<Offer> {
   const clientId = await ensureClientId();
   const now = new Date().toISOString();
   const isNew = !input.createdAt;
-  // 只有 status=claimed 才保留领取痕迹；改回未领/无需领取时清掉，避免统计与有效期按已领算。
-  const claimed = input.status === 'claimed';
+  // 只有「已领」或「自动到账」才保留领取痕迹；改回未领/失效时清掉，避免统计与有效期按已领算。
+  // 自动到账按设计登录即持有，领取日（到账日）是「领取后 N 天」到期推算的唯一依据，不能丢。
+  const keepClaimTraces = input.status === 'claimed' || input.acquisition?.mode === 'auto';
   const record: Offer = {
     ...input,
     id: input.id || newId(),
     provider: canonicalProvider(input.provider),
-    claimedAt: claimed ? input.claimedAt : undefined,
-    acquisition: claimed
+    claimedAt: keepClaimTraces ? input.claimedAt : undefined,
+    acquisition: keepClaimTraces
       ? input.acquisition
       : { ...input.acquisition, lastClaimedPeriod: undefined },
     tags: normalizeTags(input.tags),
@@ -196,9 +197,9 @@ export async function batchClaim(ids: string[]): Promise<void> {
 }
 
 export async function batchSetStatus(ids: string[], status: OfferStatus): Promise<void> {
-  // 与 saveOffer 口径一致：只有 claimed 才保留领取痕迹。
+  // 与 saveOffer 口径一致：只有「已领」或「自动到账」保留领取痕迹。
   await updateMany(ids, (offer) =>
-    status === 'claimed'
+    status === 'claimed' || offer.acquisition?.mode === 'auto'
       ? { status }
       : {
           status,

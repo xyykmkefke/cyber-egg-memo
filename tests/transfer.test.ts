@@ -256,3 +256,16 @@ describe('领取痕迹口径', () => {
     expect(earliestDeadline(offer!)).toBe('2026-02-04');
   });
 });
+
+describe('自动到账的领取痕迹', () => {
+  it('coerceOffer 保留自动到账记录的领取日', () => {
+    const offer = coerceOffer({
+      provider: 'wiro',
+      title: '自动到账额度',
+      status: 'unclaimed',
+      claimedAt: '2026-01-05',
+      acquisition: { mode: 'auto' }
+    });
+    expect(offer?.claimedAt).toBe('2026-01-05');
+  });
+});

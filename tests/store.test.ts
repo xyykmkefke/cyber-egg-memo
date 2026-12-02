@@ -290,3 +290,21 @@ describe('保存口径', () => {
     expect(zero.quantity).toBeUndefined();
   });
 });
+
+describe('自动到账的领取痕迹', () => {
+  it('保存时保留到账日，批量改状态也不丢', async () => {
+    const saved = await saveOffer(
+      makeOffer({
+        id: 'auto1',
+        status: 'unclaimed',
+        acquisition: { mode: 'auto', cadence: 'once' },
+        claimedAt: '2026-11-01'
+      })
+    );
+    expect(saved.claimedAt).toBe('2026-11-01');
+
+    await batchSetStatus(['auto1'], 'invalid');
+    const row = await db.offers.get('auto1');
+    expect(row?.claimedAt).toBe('2026-11-01');
+  });
+});
