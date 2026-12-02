@@ -117,10 +117,10 @@
 
 - v1.7.10（2026-11-30）：Gist 同步写入修复。① `writeGist` 去掉 `If-Match` 头与 etag 管线——GitHub 返回弱 ETag（`W/"..."`），放进 `If-Match` 违反 RFC 7232（只接受强验证器），每次 PATCH 都被 400 Bad Request 拒绝；实测故障表现为「首次创建成功、之后所有同步 Bad Request、远端停在空库」。并发安全由读取-合并-写回、记录级 LWW、写入后回读校验继续保证。② 测试基架的假 GitHub 改为返回弱 ETag，PATCH 携带 If-Match 一律回 400，与真实行为对齐；新增回归用例「PATCH 不携带 If-Match」。
 
-## 验证记录（2026-12-02，v1.8.6）
+## 验证记录（2026-12-02，v1.8.6 + 快照补充）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：189 条通过（dates 10 / status 17 / filter 15 / urlstate 7 / paste 12 / transfer 19 / sync 20 / store 18 / snapshots 9 / maintenance 2 / migrations 5 / gates 11 / highlight 6 / labels 27 / providers 7 / prefs 4）
+- `npm run test`：194 条通过（dates 10 / status 17 / filter 15 / urlstate 7 / paste 12 / transfer 19 / sync 20 / store 18 / snapshots 14 / maintenance 2 / migrations 5 / gates 11 / highlight 6 / labels 27 / providers 7 / prefs 4）
 - `npm run build`：成功；首屏 JS gzip 97.2 KB（预算 150 KB）
 - `npm run build:pages`：成功；含 Gist 同步
 - 性能与对比度门禁：均通过（平台分组门禁随统计面板移除）

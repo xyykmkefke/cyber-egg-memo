@@ -1,9 +1,11 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../src/lib/db';
 import {
   createSnapshot,
+  getPersistStatus,
   listSnapshots,
+  maybeAutoSnapshot,
   MAX_SNAPSHOTS,
   restoreSnapshot,
   verifySnapshot
@@ -176,5 +178,56 @@ describe('导入后撤销', () => {
     expect(rows.map((row) => row.id).sort()).toEqual(['dead', 'o1']);
     expect(rows.find((row) => row.id === 'dead')?.deletedAt).toBe('2026-11-01T00:00:00.000Z');
     expect(rows.find((row) => row.id === 'o1')?.title).toBe('原有记录');
+  });
+});
+
+describe('自动快照节流', () => {
+  it('空库不建自动快照', async () => {
+    expect(await maybeAutoSnapshot(12)).toBeNull();
+    expect(await db.snapshots.count()).toBe(0);
+  });
+
+  it('有数据且从未快照过时建一份 auto 快照', async () => {
+    await db.offers.put(makeOffer({ id: 'o1' }));
+    const snap = await maybeAutoSnapshot(12);
+    expect(snap?.kind).toBe('auto');
+    expect(await db.snapshots.count()).toBe(1);
+    const meta = await db.meta.get('lastSnapshotAt');
+    expect(meta?.value).toBe(snap?.createdAt);
+  });
+
+  it('12 小时内不重复建，超过后才再建', async () => {
+    await db.offers.put(makeOffer({ id: 'o1' }));
+    const first = await maybeAutoSnapshot(12);
+    expect(first).not.toBeNull();
+
+    expect(await maybeAutoSnapshot(12)).toBeNull();
+
+    const stale = new Date(Date.now() - 13 * 3_600_000).toISOString();
+    await db.meta.put({ key: 'lastSnapshotAt', value: stale });
+    expect(await maybeAutoSnapshot(12)).not.toBeNull();
+    expect(await db.snapshots.count()).toBe(2);
+  });
+});
+
+describe('持久化存储状态', () => {
+  it('浏览器不提供 storage.persist 时返回 unsupported', async () => {
+    vi.stubGlobal('navigator', {});
+    try {
+      expect(await getPersistStatus()).toBe('unsupported');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('已授予持久化时返回 granted', async () => {
+    vi.stubGlobal('navigator', {
+      storage: { persist: async () => true, persisted: async () => true }
+    });
+    try {
+      expect(await getPersistStatus()).toBe('granted');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
