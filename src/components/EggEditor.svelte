@@ -119,7 +119,8 @@ import { windowIssue } from '../lib/dates';
       return;
     }
     for (const g of draft.grants) {
-      if (!g.unlimited && (g.amount === undefined || Number.isNaN(g.amount))) {
+      // 清空数字框时 bind:value 给的是 null，不能用 `=== undefined` 判断，否则会存成空额度。
+      if (!g.unlimited && (typeof g.amount !== 'number' || Number.isNaN(g.amount))) {
         error = '额度需要填写数量，或勾选「无限」';
         return;
       }

@@ -6,7 +6,7 @@ import { canonicalProvider, providerAliasTarget } from './providers';
 import { broadcastChange } from './crosstab';
 import { planImport, type ConflictMode, type ImportPlan } from './transfer';
 import { normalizeFilter, type FilterState, type SavedView } from './filter';
-import type { Eligibility, Offer, OpLog, OfferStatus, OpType } from './types';
+import type { Eligibility, Grant, Offer, OpLog, OfferStatus, OpType } from './types';
 
 export const offers = writable<Offer[]>([]);
 export const savedViews = writable<SavedView[]>([]);
@@ -79,6 +79,20 @@ function normalizeTags(tags: string[]): string[] {
   return out;
 }
 
+/**
+ * 数字输入框被清空时 Svelte 的 `bind:value` 给的是 `null`（不是 `undefined`）。
+ * null 一旦落库就会被当成合法数字：`validDays: null` 让 addDays 加 0 天、
+ * 记录立刻判为过期；`amount: null` 在列表里显示成「$null」。这里按「未填」处理。
+ */
+function normalizeGrant(grant: Grant): Grant {
+  const clean: Grant = { ...grant };
+  for (const key of ['amount', 'validDays', 'remaining'] as const) {
+    const value = clean[key];
+    if (typeof value !== 'number' || !Number.isFinite(value)) delete clean[key];
+  }
+  return clean;
+}
+
 /** 与 coerceOffer 同一口径：张数/次数只保留总数大于 0 的记录，已用夹在 [0, total]。 */
 function normalizeQuantity(quantity: Offer['quantity']): Offer['quantity'] {
   if (!quantity || !(quantity.total > 0)) return undefined;
@@ -102,6 +116,7 @@ export async function saveOffer(input: Offer): Promise<Offer> {
       ? input.acquisition
       : { ...input.acquisition, lastClaimedPeriod: undefined },
     tags: normalizeTags(input.tags),
+    grants: input.grants.map(normalizeGrant),
     quantity: normalizeQuantity(input.quantity),
     createdAt: input.createdAt || now,
     updatedAt: now,

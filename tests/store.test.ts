@@ -21,6 +21,8 @@ import {
 } from '../src/lib/store';
 import { defaultFilter, applyFilter, type SavedView } from '../src/lib/filter';
 import { parseBackup } from '../src/lib/transfer';
+import { earliestDeadline, holdingState, isGrantExpired } from '../src/lib/status';
+import { formatAmount } from '../src/lib/labels';
 import { makeOffer } from './factory';
 
 function makeView(id: string, name = '学生'): SavedView {
@@ -306,5 +308,51 @@ describe('自动到账的领取痕迹', () => {
     await batchSetStatus(['auto1'], 'invalid');
     const row = await db.offers.get('auto1');
     expect(row?.claimedAt).toBe('2026-11-01');
+  });
+});
+
+describe('数字输入框清空（null）不写入额度字段', () => {
+  it('清空「领取后有效天数」不会让记录立刻过期', async () => {
+    const saved = await saveOffer(
+      makeOffer({
+        id: 'n1',
+        status: 'claimed',
+        claimedAt: '2026-11-29',
+        claimWindow: {},
+        grants: [{ unit: 'usd', amount: 10, scope: 'total', validDays: null as never }]
+      })
+    );
+
+    expect(saved.grants[0]).not.toHaveProperty('validDays');
+    // 修复前 validDays=null 被当作 0 天，领取次日即判过期。
+    expect(isGrantExpired(saved.grants[0], saved, '2026-11-30')).toBe(false);
+    expect(holdingState(saved, '2026-11-30')).toBe('held');
+    expect(earliestDeadline(saved)).toBeNull();
+  });
+
+  it('清空「剩余量」不会把 null 写进额度', async () => {
+    const saved = await saveOffer(
+      makeOffer({
+        id: 'n2',
+        status: 'claimed',
+        grants: [{ unit: 'usd', amount: 10, scope: 'total', remaining: null as never }]
+      })
+    );
+
+    expect(saved.grants[0]).not.toHaveProperty('remaining');
+    expect(holdingState(saved, '2026-11-30')).toBe('held');
+  });
+
+  it('清空「数量」不会在列表里显示 $null', async () => {
+    const saved = await saveOffer(
+      makeOffer({
+        id: 'n3',
+        grants: [{ unit: 'usd', amount: null as never, scope: 'total' }]
+      })
+    );
+
+    expect(saved.grants[0]).not.toHaveProperty('amount');
+    // 修复前 amount=null 会渲染成字面量「$null」。
+    expect(formatAmount(saved.grants[0])).not.toContain('null');
   });
 });
