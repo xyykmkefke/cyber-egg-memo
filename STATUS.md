@@ -4,7 +4,7 @@
 - 创建日期：2026-11-29
 - 最后更新：2026-12-02
 - 一句话说明：个人用的免费 AI 额度台账，本地优先 PWA，按结构化字段筛选。
-- 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.8.4，支持 Gist 同步）
+- 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.8.5，支持 Gist 同步）
 - 归档原因（仅已归档时填）：
 
 ## 当前进度
@@ -55,6 +55,8 @@
 
 - [x] v1.8.3：两处口径修复。① 导入/同步数据的领取痕迹——`coerceOffer` 对 `status !== 'claimed'` 的记录清掉 `claimedAt` 与 `lastClaimedPeriod`（此前只有应用内保存、批量改状态会清，外部 JSON/CSV 导入的未领记录会带着领取日，被「领取后 N 天」推出假截止日、混进时限筛选）；② 搜索高亮不再命中 HTML 实体内部（先按原文切分再逐段转义，搜「amp / lt」不会把 `&amp;` 拆开显示成字面量）。各补回归用例。
 
+- [x] v1.8.5：移动端触控修复。v1.8.2 收紧密度时 `.row-actions .btn { min-height: 26px }` 的选择器比移动端媒体查询里的 `.btn` 更具体，手机上「标记已领 / 复制 / 删除」实际只有 26px 高（与「44px 触控规则不受影响」的说明不符）；在移动端媒体查询里同层覆盖回 44px，并加一条静态门禁。浏览器实测 390px 宽 44px、1280px 宽仍 26px。
+
 - [x] v1.8.4：存量与写入口径收口。① `loadViews` 用 `normalizeFilter` 补齐旧版本保存的视图（缺 `review` / `priority` / `tagsMode` 等键时，套用会让筛选与渲染读 `undefined.length` 整体报错）；② `saveOffer` 与 `coerceOffer` 统一标签与张数口径——标签去空去重截 20 个、`used` 夹在 `[0,total]`、非正总数不保存（此前编辑器可存重复标签与自相矛盾的用量）；③ 「待复核」判断收敛为 `status.reviewDue` 单一实现。各补回归用例。
 
 ## 版本
@@ -91,6 +93,8 @@
 
 - v1.7.9（2026-11-30）：平台合计口径修复。`groupByPlatform` 跳过 `grant.scope !== 'total'` 的额度（此前把「每日 100 积分」这类每周期额度也加进同单位合计，与 §18.3「每周期额度不是总额度」相违）；补一条回归用例。
 
+- v1.8.5（2026-12-02）：移动端触控目标。`.row-actions .btn` 的 26px 密度规则选择器比移动端 `.btn` 覆盖更具体，手机上行动作按钮实际只有 26px；移动端媒体查询内同层覆盖为 44px（桌面仍 26px），并新增一条静态门禁（移动端 44px + 桌面 26px 同时断言）。浏览器实测 390×844 下按钮高 44px、1280×720 下 26px。
+
 - v1.8.4（2026-12-02）：存量视图与写入口径。① `loadViews` 加载时用 `normalizeFilter` 补齐旧视图缺失的筛选键（`review`/`priority`/`tagsMode` 等），套用不再因 `undefined.length` 整页报错；② `saveOffer` 与 `coerceOffer` 统一标签与张数口径（去空去重截 20、`used` 夹在 `[0,total]`、非正总数不保存）；③ 「待复核」收敛为 `status.reviewDue`，列表角标与筛选共用一处。补 store 三条、status 两条回归用例。
 
 - v1.8.3（2026-12-01）：导入口径与搜索高亮。① `coerceOffer` 与 `saveOffer` 统一领取痕迹口径——`status !== 'claimed'` 时丢弃 `claimedAt` 与 `acquisition.lastClaimedPeriod`，外部导入/同步拉取的未领记录不再被「领取后 N 天」推出假截止日；② `highlight` 改为先按原文切分、逐段转义后再包 `<mark>`，查询词不会命中 `&amp;` / `&lt;` 等实体内部。补 transfer 两条、store 导入一条、highlight 两条回归用例。
@@ -107,15 +111,16 @@
 
 - v1.7.10（2026-11-30）：Gist 同步写入修复。① `writeGist` 去掉 `If-Match` 头与 etag 管线——GitHub 返回弱 ETag（`W/"..."`），放进 `If-Match` 违反 RFC 7232（只接受强验证器），每次 PATCH 都被 400 Bad Request 拒绝；实测故障表现为「首次创建成功、之后所有同步 Bad Request、远端停在空库」。并发安全由读取-合并-写回、记录级 LWW、写入后回读校验继续保证。② 测试基架的假 GitHub 改为返回弱 ETag，PATCH 携带 If-Match 一律回 400，与真实行为对齐；新增回归用例「PATCH 不携带 If-Match」。
 
-## 验证记录（2026-12-02，v1.8.4）
+## 验证记录（2026-12-02，v1.8.5）
 
 - `npm run check`：0 errors / 0 warnings
-- `npm run test`：177 条通过（dates 10 / status 16 / filter 11 / urlstate 7 / paste 12 / transfer 18 / sync 20 / store 17 / snapshots 9 / maintenance 2 / migrations 5 / gates 6 / highlight 6 / labels 27 / providers 7 / prefs 4）
+- `npm run test`：179 条通过（dates 10 / status 16 / filter 11 / urlstate 7 / paste 12 / transfer 18 / sync 20 / store 17 / snapshots 9 / maintenance 2 / migrations 5 / gates 8 / highlight 6 / labels 27 / providers 7 / prefs 4）
 - `npm run build`：成功；首屏 JS gzip 97.2 KB（预算 150 KB）
 - `npm run build:pages`：成功；含 Gist 同步
 - 性能与对比度门禁：均通过（平台分组门禁随统计面板移除）
-- `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.8.4-<时间戳>`
-- 线上冒烟（2026-12-02）：`index.html` / `manifest.webmanifest` / `sw.js` / `icon.svg` / PNG 图标均 200；`sw.js` 缓存名为 `cyber-egg-shell-1.8.4-<时间戳>`；线上 JS 与本地 `build:pages` 产物同哈希（`index-CYSMHGEQ.js`）；线上 JS 仍含 Gist 同步文案（v1.2.0 起 Pages 构建启用同步）
+- 触控目标：浏览器实测 390×844 下 `.row-actions .btn` 高 44px、1280×720 下 26px
+- `dist/sw.js`：缓存版本自动替换为 `cyber-egg-shell-1.8.5-<时间戳>`
+- 线上冒烟（2026-12-02）：`index.html` / `manifest.webmanifest` / `sw.js` / `icon.svg` / PNG 图标均 200；`sw.js` 缓存名为 `cyber-egg-shell-1.8.5-<时间戳>`；线上 JS 与本地 `build:pages` 产物同哈希（`index-ziN88fJL.js`）；线上 JS 仍含 Gist 同步文案（v1.2.0 起 Pages 构建启用同步）
 - 发布链：v1.8.0 / v1.8.1 / v1.8.2 此前只推了 main、漏打 tag，2026-12-01 已按各自提交补 tag
 - 1000 条实测（生产构建，Chromium 960×571，Long Task API）：一次性渲染 1000 条约 630ms 长任务；改为分批渲染后筛选变更约 55ms、清空筛选无 >50ms 长任务，初始 DOM 节点约 22k 降到约 1.6k；滚动到底自动续载到 360 条正常
 

@@ -564,6 +564,8 @@ mark {
     flex-direction: row;
   }
   .btn,
+  /* 行内操作按钮的 26px 密度规则选择器更具体，必须在同一层覆盖回 44px */
+  .row-actions .btn,
   .toolbar input[type='search'],
   .toolbar select {
     min-height: 44px;

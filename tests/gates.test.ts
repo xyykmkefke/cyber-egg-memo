@@ -144,3 +144,15 @@ describe('搜索性能门禁', () => {
     expect(cost).toBeLessThan(150);
   });
 });
+
+describe('触控目标门禁', () => {
+  it('移动端行内操作按钮覆盖回 44px 触控高度', () => {
+    // 密度规则 `.row-actions .btn` 选择器比 `.btn` 更具体，只写移动端 `.btn` 覆盖不住，
+    // 结果手机上「标记已领/复制/删除」仍是 26px 高。
+    expect(appCss).toMatch(/@media \(max-width: 640px\)[\s\S]*?\.row-actions \.btn[^{]*\{[^}]*min-height:\s*44px/);
+  });
+
+  it('桌面仍保留 26px 密度规则', () => {
+    expect(appCss).toMatch(/\.row-actions \.btn\s*\{[^}]*min-height:\s*26px/);
+  });
+});
