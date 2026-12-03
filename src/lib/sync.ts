@@ -648,8 +648,13 @@ export function mergePayload(
   let pulled = 0;
 
   for (const incoming of remote?.offers ?? []) {
-    if (isFutureStamp(incoming.updatedAt)) continue;
     const current = offers.get(incoming.id);
+    if (isFutureStamp(incoming.updatedAt)) {
+      // 未来戳不可信、不采信，但也不能把远端那条删掉：本地没有就原样保留，
+      // 否则时钟超前的设备数据会因下一次 PATCH 被永久删除。
+      if (!current) offers.set(incoming.id, incoming);
+      continue;
+    }
     if (
       current &&
       lastSyncAt &&
@@ -676,14 +681,21 @@ export function mergePayload(
 
   const viewDeletes: Record<string, string> = { ...local.viewDeletes };
   for (const [id, ts] of Object.entries(remote?.viewDeletes ?? {})) {
-    if (isFutureStamp(ts)) continue;
+    if (isFutureStamp(ts)) {
+      // 同理：未来墓碑不采信，但保留在 merged 里以免 PATCH 时删掉远端的删除意图。
+      if (!viewDeletes[id]) viewDeletes[id] = ts;
+      continue;
+    }
     if (!viewDeletes[id] || ts > viewDeletes[id]) viewDeletes[id] = ts;
   }
 
   const views = new Map<string, SavedView>(local.views.map((view) => [view.id, view]));
   for (const incoming of remote?.views ?? []) {
-    if (isFutureStamp(incoming.updatedAt)) continue;
     const current = views.get(incoming.id);
+    if (isFutureStamp(incoming.updatedAt)) {
+      if (!current) views.set(incoming.id, incoming);
+      continue;
+    }
     if (!current || incoming.updatedAt > current.updatedAt) {
       views.set(incoming.id, incoming);
       pulled++;
@@ -691,6 +703,9 @@ export function mergePayload(
   }
 
   for (const [id, deletedAt] of Object.entries(viewDeletes)) {
+    // 未来墓碑不参与删除，否则本地视图会被从 merged 剔除但 applyMerged 又不删，
+    // 双方每轮互相覆盖、永不收敛。
+    if (isFutureStamp(deletedAt)) continue;
     const view = views.get(id);
     if (!view) continue;
     if (view.updatedAt > deletedAt) {

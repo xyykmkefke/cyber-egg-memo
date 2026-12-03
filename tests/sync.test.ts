@@ -660,7 +660,7 @@ describe('远端载荷校验', () => {
     ).toBe(false);
   });
 
-  it('未来时间戳的新记录不写入本地，也不留在远端', async () => {
+  it('未来时间戳的新记录不写入本地，但远端记录保留不被删除', async () => {
     const state: FakeState = { gists: new Map(), nextId: 0 };
     const gist = seedGist(
       state,
@@ -672,7 +672,8 @@ describe('远端载荷校验', () => {
     await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
 
     expect(await db.offers.get('evil')).toBeUndefined();
-    expect(gist.content).not.toContain('9999-12-31');
+    // 修复前 merged 剔除该条后 PATCH 会把远端记录永久删掉（时钟超前的设备丢数据）。
+    expect(gist.content).toContain('9999-12-31');
   });
 
   it('未来时间戳不能覆盖本地记录', async () => {
@@ -693,7 +694,7 @@ describe('远端载荷校验', () => {
     expect(gist.content).not.toContain('9999-12-31');
   });
 
-  it('未来时间戳的远端视图不写入本地', async () => {
+  it('未来时间戳的远端视图不写入本地，但远端保留', async () => {
     const state: FakeState = { gists: new Map(), nextId: 0 };
     const gist = seedGist(
       state,
@@ -714,32 +715,63 @@ describe('远端载荷校验', () => {
     await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
 
     expect(await db.views.get('v1')).toBeUndefined();
-    expect(gist.content).not.toContain('9999-12-31');
+    expect(gist.content).toContain('9999-12-31');
   });
 
-  it('未来时间戳的视图墓碑不删本地视图', async () => {
+  it('未来时间戳的视图墓碑不删本地视图，并保留在远端', async () => {
     await db.views.put(makeView('v1', '2026-12-01T00:00:00.000Z'));
     const state: FakeState = { gists: new Map(), nextId: 0 };
-    seedGist(state, payload([], [], { v1: '9999-12-31T00:00:00.000Z' }));
+    const gist = seedGist(state, payload([], [], { v1: '9999-12-31T00:00:00.000Z' }));
 
     await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
 
     expect(await db.views.get('v1')).toBeTruthy();
+    expect(gist.content).toContain('9999-12-31');
   });
 
-  it('24h 容差边界：容差内接受、超过丢弃', () => {
+  it('24h 容差边界：容差内按 LWW 接受，超过保留本地且保留远端记录', () => {
     const now = Date.now();
     const within = new Date(now + 23 * 3_600_000).toISOString();
     const beyond = new Date(now + 25 * 3_600_000).toISOString();
-    const { merged } = mergePayload(
-      payload([]),
-      payload([
-        makeOffer({ id: 'a', updatedAt: within }),
-        makeOffer({ id: 'b', updatedAt: beyond })
-      ])
-    );
+    const local = payload([
+      makeOffer({
+        id: 'a',
+        title: '本地A',
+        updatedAt: new Date(now - 2 * 3_600_000).toISOString()
+      }),
+      makeOffer({
+        id: 'b',
+        title: '本地B',
+        updatedAt: new Date(now - 2 * 3_600_000).toISOString()
+      })
+    ]);
+    const remote = payload([
+      makeOffer({ id: 'a', title: '远端A', updatedAt: within }),
+      makeOffer({ id: 'b', title: '远端B', updatedAt: beyond }),
+      makeOffer({ id: 'c', title: '仅远端C', updatedAt: beyond })
+    ]);
 
-    expect(merged.offers.map((offer) => offer.id)).toEqual(['a']);
+    const { merged } = mergePayload(local, remote);
+    const byId = new Map(merged.offers.map((offer) => [offer.id, offer]));
+    expect(byId.get('a')?.title).toBe('远端A');
+    expect(byId.get('b')?.title).toBe('本地B');
+    // 无本地副本的未来记录原样保留，避免 PATCH 把远端删掉。
+    expect(byId.get('c')?.title).toBe('仅远端C');
+  });
+
+  it('本地未来墓碑不会把视图从合并结果里删掉', () => {
+    const view = {
+      id: 'v1',
+      name: '学生',
+      filter: { ...defaultFilter(), claim: ['open' as const] },
+      createdAt: '2026-11-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z'
+    };
+    const local = { ...payload([], [view]), viewDeletes: { v1: '9999-12-31T00:00:00.000Z' } };
+
+    const { merged } = mergePayload(local, null);
+
+    expect(merged.views.map((item) => item.id)).toEqual(['v1']);
   });
 
   it('app 或 schemaVersion 不符时拒绝载荷，缺字段仍兼容', async () => {
