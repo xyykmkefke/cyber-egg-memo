@@ -231,3 +231,40 @@ describe('持久化存储状态', () => {
     }
   });
 });
+
+describe('快照恢复的安全边界', () => {
+  it('只有墓碑的快照默认拒绝恢复，不清空当前存活数据', async () => {
+    await db.offers.put(
+      makeOffer({ id: 'gone', deletedAt: '2026-11-01T00:00:00.000Z' })
+    );
+    const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+
+    await db.offers.put(makeOffer({ id: 'live', title: '当前数据' }));
+
+    // 修复前按行数判空，墓碑让保护失效，恢复会把 live 清掉再写回墓碑。
+    await expect(restoreSnapshot(snapshot.id)).rejects.toThrow('内容为空');
+    expect((await db.offers.get('live'))?.title).toBe('当前数据');
+  });
+
+  it('只有墓碑时不建自动快照', async () => {
+    await db.offers.put(
+      makeOffer({ id: 'gone', deletedAt: '2026-11-01T00:00:00.000Z' })
+    );
+
+    expect(await maybeAutoSnapshot(12)).toBeNull();
+    expect(await db.snapshots.count()).toBe(0);
+  });
+
+  it('哈希正确但含无法解析的行时拒绝恢复，不静默丢记录', async () => {
+    await db.offers.put({ ...makeOffer({ id: 'raw' }), provider: '' });
+    const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+    expect(await verifySnapshot(snapshot)).toBe(true);
+
+    await db.offers.clear();
+    await db.offers.put(makeOffer({ id: 'live', title: '当前数据' }));
+
+    // 修复前 parseBackup 丢弃非法行后继续恢复，等于用 0 条记录覆盖当前库。
+    await expect(restoreSnapshot(snapshot.id)).rejects.toThrow('无法解析');
+    expect((await db.offers.get('live'))?.title).toBe('当前数据');
+  });
+});

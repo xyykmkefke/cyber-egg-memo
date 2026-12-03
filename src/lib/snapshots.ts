@@ -81,7 +81,13 @@ export async function restoreSnapshot(
   if (!(await verifySnapshot(snapshot))) throw new Error('快照校验失败：内容已被修改，已拒绝恢复');
 
   const parsed = parseBackup(snapshot.payload);
-  if (!options.allowEmpty && parsed.offers.length === 0 && parsed.views.length === 0) {
+  // parseBackup 会丢弃结构非法的行；此时继续恢复等于用残缺数据覆盖当前库，必须整体拒绝。
+  if (parsed.skipped > 0) {
+    throw new Error(`快照含 ${parsed.skipped} 条无法解析的记录，已拒绝恢复`);
+  }
+  // 只按存活记录判空：清空数据后留下的墓碑不算内容，否则「全墓碑快照」会绕过保护清空当前库。
+  const liveOffers = parsed.offers.filter((offer) => !offer.deletedAt);
+  if (!options.allowEmpty && liveOffers.length === 0 && parsed.views.length === 0) {
     throw new Error('快照内容为空，已拒绝恢复');
   }
 
@@ -110,7 +116,8 @@ export async function maybeAutoSnapshot(maxAgeHours = 12): Promise<Snapshot | nu
   const row = await db.meta.get('lastSnapshotAt');
   const lastAt = typeof row?.value === 'string' ? Date.parse(row.value) : 0;
   if (lastAt && Date.now() - lastAt < maxAgeHours * 3_600_000) return null;
-  const count = await db.offers.count();
+  // 只算存活记录：清空数据后剩下的墓碑不构成「有数据」，不该生成自动快照。
+  const count = await db.offers.filter((offer) => !offer.deletedAt).count();
   if (count === 0) return null;
   return createSnapshot('auto');
 }
