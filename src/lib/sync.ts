@@ -515,7 +515,12 @@ export function parseSyncPayload(text: string): SyncPayload | null {
     if (!data || typeof data !== 'object') return null;
     // 异源或更高版本的载荷静默合并会丢字段；缺字段的旧载荷继续兼容。
     if (data.app !== undefined && data.app !== 'cyber-egg-memo') return null;
-    if (typeof data.schemaVersion === 'number' && data.schemaVersion > SCHEMA_VERSION) return null;
+    if (
+      data.schemaVersion !== undefined &&
+      (typeof data.schemaVersion !== 'number' || data.schemaVersion > SCHEMA_VERSION)
+    ) {
+      return null;
+    }
     const rawOffers = Array.isArray(data.offers) ? data.offers : [];
     const rawViews = Array.isArray(data.views) ? data.views : [];
 

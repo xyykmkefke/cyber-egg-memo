@@ -291,7 +291,8 @@ describe('Gist 同步', () => {
     await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
 
     expect(await db.views.get('v1')).toBeUndefined();
-    expect(gist.content).toContain('viewDeletes');
+    const pushed = JSON.parse(gist.content) as { viewDeletes: Record<string, string> };
+    expect(pushed.viewDeletes.v1).toBe(deletedAt);
   });
 
   it('远端内容损坏时拒绝覆盖本地', async () => {
@@ -692,11 +693,64 @@ describe('远端载荷校验', () => {
     expect(gist.content).not.toContain('9999-12-31');
   });
 
+  it('未来时间戳的远端视图不写入本地', async () => {
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    const gist = seedGist(
+      state,
+      payload(
+        [],
+        [
+          {
+            id: 'v1',
+            name: '未来视图',
+            filter: { ...defaultFilter(), claim: ['open'] },
+            createdAt: '2026-11-01T00:00:00.000Z',
+            updatedAt: '9999-12-31T00:00:00.000Z'
+          }
+        ]
+      )
+    );
+
+    await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
+
+    expect(await db.views.get('v1')).toBeUndefined();
+    expect(gist.content).not.toContain('9999-12-31');
+  });
+
+  it('未来时间戳的视图墓碑不删本地视图', async () => {
+    await db.views.put(makeView('v1', '2026-12-01T00:00:00.000Z'));
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    seedGist(state, payload([], [], { v1: '9999-12-31T00:00:00.000Z' }));
+
+    await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
+
+    expect(await db.views.get('v1')).toBeTruthy();
+  });
+
+  it('24h 容差边界：容差内接受、超过丢弃', () => {
+    const now = Date.now();
+    const within = new Date(now + 23 * 3_600_000).toISOString();
+    const beyond = new Date(now + 25 * 3_600_000).toISOString();
+    const { merged } = mergePayload(
+      payload([]),
+      payload([
+        makeOffer({ id: 'a', updatedAt: within }),
+        makeOffer({ id: 'b', updatedAt: beyond })
+      ])
+    );
+
+    expect(merged.offers.map((offer) => offer.id)).toEqual(['a']);
+  });
+
   it('app 或 schemaVersion 不符时拒绝载荷，缺字段仍兼容', async () => {
     expect(parseSyncPayload(JSON.stringify({ app: 'other', offers: [] }))).toBeNull();
     expect(
       parseSyncPayload(JSON.stringify({ app: 'cyber-egg-memo', schemaVersion: 99, offers: [] }))
     ).toBeNull();
+    // 非数字 schemaVersion 不能被当作兼容载荷（此前只挡了数字 > 当前版本）。
+    expect(parseSyncPayload(JSON.stringify({ schemaVersion: '99', offers: [] }))).toBeNull();
+    expect(parseSyncPayload(JSON.stringify({ schemaVersion: null, offers: [] }))).toBeNull();
+    expect(parseSyncPayload(JSON.stringify({ schemaVersion: true, offers: [] }))).toBeNull();
     expect(parseSyncPayload(JSON.stringify({ offers: [] }))).not.toBeNull();
 
     const state: FakeState = { gists: new Map(), nextId: 0 };
