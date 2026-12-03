@@ -105,20 +105,42 @@ export async function restoreSnapshot(
   }
 
   const clientId = await getClientId();
-  const now = new Date().toISOString();
+  let now = new Date().toISOString();
   const restoredViewIds = new Set(parsed.views.map((view) => view.id));
   const restoredOfferIds = new Set(parsed.offers.map((offer) => offer.id));
 
   await db.transaction('rw', db.offers, db.views, db.ops, async () => {
-    const [localOffers, localViews, viewDeleteOps] = await Promise.all([
+    const [localOffers, localViews, ops] = await Promise.all([
       db.offers.toArray(),
       db.views.toArray(),
-      db.ops.filter((op) => op.entity === 'view' && op.type === 'delete').toArray()
+      db.ops.toArray()
     ]);
+    // 恢复写入的时间必须越过库内/快照里已有的所有时间戳；否则未来时钟或导入的未来
+    // 时间戳会让远端较新的墓碑在下次同步时把刚恢复的行再删掉。
+    const stamps = [Date.now()];
+    const collect = (value: string | undefined): void => {
+      if (!value) return;
+      const ms = Date.parse(value);
+      if (Number.isFinite(ms)) stamps.push(ms);
+    };
+    for (const offer of [...localOffers, ...parsed.offers]) {
+      collect(offer.updatedAt);
+      collect(offer.createdAt);
+      collect(offer.deletedAt);
+    }
+    for (const view of [...localViews, ...parsed.views]) {
+      collect(view.updatedAt);
+      collect(view.createdAt);
+    }
+    for (const op of ops) collect(op.ts);
+    const nowMs = stamps.reduce((max, ms) => (ms > max ? ms : max), Date.now()) + 1;
+    now = new Date(nowMs).toISOString();
+
     const localOffersById = new Map(localOffers.map((offer) => [offer.id, offer]));
     const localViewsById = new Map(localViews.map((view) => [view.id, view]));
     const latestViewDelete = new Map<string, string>();
-    for (const op of viewDeleteOps) {
+    for (const op of ops) {
+      if (op.entity !== 'view' || op.type !== 'delete') continue;
       if (!latestViewDelete.has(op.recordId) || op.ts > latestViewDelete.get(op.recordId)!) {
         latestViewDelete.set(op.recordId, op.ts);
       }

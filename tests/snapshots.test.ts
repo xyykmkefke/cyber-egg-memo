@@ -362,4 +362,27 @@ describe('快照恢复与同步的一致性', () => {
       ops.some((op) => op.entity === 'view' && op.type === 'create' && op.recordId === 'v1')
     ).toBe(true);
   });
+
+  it('快照外的未来时间戳记录：墓碑时间也要越过它', async () => {
+    await db.offers.put(makeOffer({ id: 'o1' }));
+    const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+    await db.offers.put(makeOffer({ id: 'future', updatedAt: '2099-01-01T00:00:00.000Z' }));
+
+    await restoreSnapshot(snapshot.id);
+
+    const tomb = await db.offers.get('future');
+    expect(tomb?.deletedAt).toBeTruthy();
+    // 修复前墓碑用真实 now（2026），比行本身 2099 旧，下次同步会被远端复活。
+    expect(Date.parse(tomb!.deletedAt!)).toBeGreaterThan(Date.parse('2099-01-01T00:00:00.000Z'));
+  });
+
+  it('快照内的未来时间戳记录恢复后会被推到未来之上', async () => {
+    await db.offers.put(makeOffer({ id: 'o1', updatedAt: '2099-01-01T00:00:00.000Z' }));
+    const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+
+    await restoreSnapshot(snapshot.id);
+
+    const row = await db.offers.get('o1');
+    expect(Date.parse(row!.updatedAt)).toBeGreaterThan(Date.parse('2099-01-01T00:00:00.000Z'));
+  });
 });
