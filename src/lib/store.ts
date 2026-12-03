@@ -468,6 +468,7 @@ export interface ImportResult {
   updated: number;
   skipped: number;
   viewsAdded: number;
+  viewsSkipped: number;
 }
 
 export async function importOffers(
@@ -525,11 +526,22 @@ export async function importOffers(
   }
 
   let viewsAdded = 0;
-  for (const view of viewImports) {
-    const exists = await db.views.where('name').equals(view.name).first();
-    if (exists) continue;
-    await db.views.put({ ...view, id: newId(), createdAt: now, updatedAt: now });
-    viewsAdded++;
+  let viewsSkipped = 0;
+  if (viewImports.length > 0) {
+    await db.transaction('rw', db.views, db.ops, async () => {
+      for (const view of viewImports) {
+        const exists = await db.views.where('name').equals(view.name).first();
+        if (exists) {
+          // 同名视图按覆盖键处理：计为跳过，让 UI 能报出来。
+          viewsSkipped++;
+          continue;
+        }
+        const record: SavedView = { ...view, id: newId(), createdAt: now, updatedAt: now };
+        await db.views.put(record);
+        await db.ops.put(makeOp(clientId, now, 'create', 'view', record.id, record));
+        viewsAdded++;
+      }
+    });
   }
 
   await load();
@@ -541,7 +553,8 @@ export async function importOffers(
     added: plan.counts.new,
     updated: plan.counts.update,
     skipped: plan.counts.skip,
-    viewsAdded
+    viewsAdded,
+    viewsSkipped
   };
 }
 

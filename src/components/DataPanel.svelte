@@ -274,9 +274,14 @@
       const snapshot = await createSnapshot('manual');
       const result = await importOffers(pending, mode, pendingViews);
       await refreshStats();
-      const viewPart = result.viewsAdded > 0 ? `，视图 ${result.viewsAdded}` : '';
+      const parts: string[] = [];
+      if (result.added + result.updated + result.skipped > 0) {
+        parts.push(`新增 ${result.added}，覆盖 ${result.updated}，跳过 ${result.skipped}`);
+      }
+      if (result.viewsAdded > 0) parts.push(`视图 ${result.viewsAdded} 个`);
+      if (result.viewsSkipped > 0) parts.push(`同名视图跳过 ${result.viewsSkipped} 个`);
       onDone(
-        `导入完成：新增 ${result.added}，覆盖 ${result.updated}，跳过 ${result.skipped}${viewPart}；导入前快照已保留`,
+        `导入完成：${parts.length > 0 ? parts.join('，') : '没有新增内容'}；导入前快照已保留`,
         {
           label: '撤销导入',
           run: async () => {

@@ -362,6 +362,37 @@ describe('数字输入框清空（null）不写入额度字段', () => {
   });
 });
 
+describe('视图导入统计与 op', () => {
+  it('新视图计数并写 create op，同名视图计入 viewsSkipped', async () => {
+    await db.views.put(makeView('v0', '已有'));
+
+    const result = await importOffers([], 'skip', [
+      { id: '', name: '已有', filter: defaultFilter(), createdAt: '', updatedAt: '' },
+      { id: '', name: '新视图', filter: defaultFilter(), createdAt: '', updatedAt: '' }
+    ]);
+
+    expect(result.viewsAdded).toBe(1);
+    expect(result.viewsSkipped).toBe(1);
+    const ops = await db.ops.toArray();
+    const created = ops.filter((op) => op.entity === 'view' && op.type === 'create');
+    expect(created).toHaveLength(1);
+    const view = await db.views.where('name').equals('新视图').first();
+    expect(view).toBeTruthy();
+    expect(created[0].recordId).toBe(view!.id);
+  });
+
+  it('全部同名时不新增视图也不写 op', async () => {
+    await db.views.put(makeView('v0', '已有'));
+
+    const result = await importOffers([], 'skip', [
+      { id: '', name: '已有', filter: defaultFilter(), createdAt: '', updatedAt: '' }
+    ]);
+
+    expect(result.viewsAdded).toBe(0);
+    expect(result.viewsSkipped).toBe(1);
+    expect((await db.ops.toArray()).filter((op) => op.entity === 'view')).toHaveLength(0);
+  });
+});
 describe('载入时补齐损坏行的结构字段', () => {
   it('缺 grants/tags/eligibility/access/acquisition 的行不会让列表与编辑器崩', async () => {
     const broken = {
