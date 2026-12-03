@@ -78,7 +78,10 @@ describe('快照恢复演练', () => {
 
     const result = await restoreSnapshot(snapshot.id);
     expect(result).toEqual({ offers: 1, views: 1 });
-    expect((await db.offers.toArray()).map((offer) => offer.id)).toEqual(['o1']);
+    // 存活记录回到快照内容；快照后新增的记录以墓碑保留，删除意图才能同步出去。
+    const rows = await db.offers.toArray();
+    expect(rows.filter((offer) => !offer.deletedAt).map((offer) => offer.id)).toEqual(['o1']);
+    expect(rows.find((offer) => offer.id === 'o2')?.deletedAt).toBeTruthy();
     expect((await db.views.toArray()).map((view) => view.id)).toEqual(['v1']);
   });
 
@@ -105,7 +108,9 @@ describe('快照恢复演练', () => {
     await expect(restoreSnapshot(empty.id)).rejects.toThrow('内容为空');
     const result = await restoreSnapshot(empty.id, { allowEmpty: true });
     expect(result).toEqual({ offers: 0, views: 0 });
-    expect(await db.offers.count()).toBe(0);
+    // 记录以墓碑保留（供同步删除），界面上（load 过滤墓碑后）为空。
+    expect(await db.offers.filter((offer) => !offer.deletedAt).count()).toBe(0);
+    expect((await db.offers.get('o1'))?.deletedAt).toBeTruthy();
   });
 });
 
@@ -162,7 +167,7 @@ describe('恢复快照的跨标签页通知', () => {
 });
 
 describe('导入后撤销', () => {
-  it('恢复导入前快照得到完全一致的记录集，墓碑也保留', async () => {
+  it('恢复导入前快照：存活记录一致，导入记录以墓碑保留', async () => {
     await db.offers.put(makeOffer({ id: 'o1', title: '原有记录' }));
     await db.offers.put(
       makeOffer({ id: 'dead', title: '已删除记录', deletedAt: '2026-11-01T00:00:00.000Z' })
@@ -175,9 +180,11 @@ describe('导入后撤销', () => {
     await restoreSnapshot(snapshot.id, { allowEmpty: true });
 
     const rows = await db.offers.toArray();
-    expect(rows.map((row) => row.id).sort()).toEqual(['dead', 'o1']);
+    expect(rows.filter((row) => !row.deletedAt).map((row) => row.id)).toEqual(['o1']);
     expect(rows.find((row) => row.id === 'dead')?.deletedAt).toBe('2026-11-01T00:00:00.000Z');
     expect(rows.find((row) => row.id === 'o1')?.title).toBe('原有记录');
+    // 导入记录必须以墓碑留下，否则下一次同步会把它从远端拉回，撤销失效。
+    expect(rows.find((row) => row.id === 'n1')?.deletedAt).toBeTruthy();
   });
 });
 
@@ -266,5 +273,80 @@ describe('快照恢复的安全边界', () => {
     // 修复前 parseBackup 丢弃非法行后继续恢复，等于用 0 条记录覆盖当前库。
     await expect(restoreSnapshot(snapshot.id)).rejects.toThrow('无法解析');
     expect((await db.offers.get('live'))?.title).toBe('当前数据');
+  });
+});
+
+describe('快照恢复与同步的一致性', () => {
+  it('快照外的记录改写成墓碑并写 delete op，同步不会把它们拉回', async () => {
+    await db.offers.put(makeOffer({ id: 'o1' }));
+    await db.views.put(makeView('v1', '学生'));
+    const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+
+    await db.offers.put(makeOffer({ id: 'n1', title: '快照后新增' }));
+    await db.views.put(makeView('v2', '快照后视图'));
+
+    await restoreSnapshot(snapshot.id);
+
+    const n1 = await db.offers.get('n1');
+    expect(n1?.deletedAt).toBeTruthy();
+    const ops = await db.ops.toArray();
+    expect(
+      ops.some((op) => op.entity === 'offer' && op.type === 'delete' && op.recordId === 'n1')
+    ).toBe(true);
+    expect(
+      ops.some((op) => op.entity === 'view' && op.type === 'delete' && op.recordId === 'v2')
+    ).toBe(true);
+    expect(await db.views.get('v2')).toBeUndefined();
+  });
+
+  it('恢复的存活记录 bump updatedAt/rev 并写 restore op，远端旧墓碑不再胜出', async () => {
+    await db.offers.put(
+      makeOffer({ id: 'o1', rev: 2, updatedAt: '2026-11-01T00:00:00.000Z' })
+    );
+    const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+    await db.offers.put(
+      makeOffer({
+        id: 'o1',
+        deletedAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+        rev: 5
+      })
+    );
+
+    await restoreSnapshot(snapshot.id);
+
+    const row = await db.offers.get('o1');
+    expect(row?.deletedAt).toBeUndefined();
+    expect(row?.rev).toBe(6);
+    // 恢复后的时间必须晚于远端墓碑，否则 isNewerOffer 会判远端胜出、记录再次被删。
+    expect(Date.parse(row!.updatedAt)).toBeGreaterThan(Date.parse('2026-12-01T00:00:00.000Z'));
+    const ops = await db.ops.toArray();
+    expect(
+      ops.some((op) => op.entity === 'offer' && op.type === 'restore' && op.recordId === 'o1')
+    ).toBe(true);
+  });
+
+  it('恢复的视图 bump updatedAt 并写 create op', async () => {
+    await db.views.put(makeView('v1', '2026-11-01T00:00:00.000Z'));
+    const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+    await db.views.delete('v1');
+    await db.ops.put({
+      opId: 'del-v1',
+      clientId: 'c1',
+      ts: '2026-12-01T00:00:00.000Z',
+      type: 'delete',
+      entity: 'view',
+      recordId: 'v1'
+    });
+
+    await restoreSnapshot(snapshot.id);
+
+    const view = await db.views.get('v1');
+    expect(view).toBeTruthy();
+    expect(Date.parse(view!.updatedAt)).toBeGreaterThan(Date.parse('2026-12-01T00:00:00.000Z'));
+    const ops = await db.ops.toArray();
+    expect(
+      ops.some((op) => op.entity === 'view' && op.type === 'create' && op.recordId === 'v1')
+    ).toBe(true);
   });
 });

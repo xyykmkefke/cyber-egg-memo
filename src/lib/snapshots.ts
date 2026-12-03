@@ -2,11 +2,23 @@ import { db } from './db';
 import { buildBackup, parseBackup } from './transfer';
 import { newId } from './id';
 import { SCHEMA_VERSION } from './types';
-import type { Snapshot } from './types';
-import { load, loadViews } from './store';
+import type { Offer, OpLog, Snapshot } from './types';
+import type { SavedView } from './filter';
+import { getClientId, load, loadViews } from './store';
 import { broadcastChange } from './crosstab';
 
 export const MAX_SNAPSHOTS = 7;
+
+function makeOp(
+  clientId: string,
+  now: string,
+  type: OpLog['type'],
+  entity: OpLog['entity'],
+  recordId: string,
+  patch?: unknown
+): OpLog {
+  return { opId: newId(), clientId, ts: now, type, entity, recordId, patch };
+}
 
 /** SHA-256（十六进制），浏览器与 Node 均通过 WebCrypto 提供。 */
 export async function sha256(text: string): Promise<string> {
@@ -91,12 +103,69 @@ export async function restoreSnapshot(
     throw new Error('快照内容为空，已拒绝恢复');
   }
 
+  const clientId = await getClientId();
+  const now = new Date().toISOString();
   const restoredViewIds = new Set(parsed.views.map((view) => view.id));
+  const restoredOfferIds = new Set(parsed.offers.map((offer) => offer.id));
+
   await db.transaction('rw', db.offers, db.views, db.ops, async () => {
-    await db.offers.clear();
-    await db.views.clear();
-    for (const offer of parsed.offers) await db.offers.put(offer);
-    for (const view of parsed.views) await db.views.put(view);
+    const [localOffers, localViews, viewDeleteOps] = await Promise.all([
+      db.offers.toArray(),
+      db.views.toArray(),
+      db.ops.filter((op) => op.entity === 'view' && op.type === 'delete').toArray()
+    ]);
+    const localOffersById = new Map(localOffers.map((offer) => [offer.id, offer]));
+    const localViewsById = new Map(localViews.map((view) => [view.id, view]));
+    const latestViewDelete = new Map<string, string>();
+    for (const op of viewDeleteOps) {
+      if (!latestViewDelete.has(op.recordId) || op.ts > latestViewDelete.get(op.recordId)!) {
+        latestViewDelete.set(op.recordId, op.ts);
+      }
+    }
+
+    // 快照外的存活记录改写成墓碑：否则同步会把它们当成「本地缺失」从远端重新拉回，
+    // 撤销导入/回滚快照会被静默抵消。
+    for (const offer of localOffers) {
+      if (offer.deletedAt || restoredOfferIds.has(offer.id)) continue;
+      const record: Offer = {
+        ...offer,
+        deletedAt: now,
+        updatedAt: now,
+        rev: (offer.rev ?? 0) + 1
+      };
+      await db.offers.put(record);
+      await db.ops.put(makeOp(clientId, now, 'delete', 'offer', offer.id, record));
+    }
+    for (const view of localViews) {
+      if (restoredViewIds.has(view.id)) continue;
+      await db.views.delete(view.id);
+      // 已有不早于该视图修改时间的删除墓碑时不重复写，避免每次恢复都堆一条。
+      const priorDelete = latestViewDelete.get(view.id);
+      if (!priorDelete || priorDelete < view.updatedAt) {
+        await db.ops.put(makeOp(clientId, now, 'delete', 'view', view.id, { name: view.name }));
+      }
+    }
+
+    // 快照内的记录按「刚发生一次本地修改」写回：bump updatedAt/rev 并留 op，
+    // 否则远端较新的墓碑会在下一次同步时把刚恢复的记录又删掉。
+    for (const offer of parsed.offers) {
+      const local = localOffersById.get(offer.id);
+      const record: Offer = {
+        ...offer,
+        updatedAt: now,
+        rev: Math.max(offer.rev ?? 0, local?.rev ?? 0) + 1,
+        clientId: offer.clientId || local?.clientId || clientId
+      };
+      await db.offers.put(record);
+      await db.ops.put(
+        makeOp(clientId, now, record.deletedAt ? 'delete' : 'restore', 'offer', record.id, record)
+      );
+    }
+    for (const view of parsed.views) {
+      const record: SavedView = { ...view, updatedAt: now };
+      await db.views.put(record);
+      await db.ops.put(makeOp(clientId, now, 'create', 'view', record.id, record));
+    }
     // 视图已按快照恢复，清掉它们的删除墓碑；否则下次同步合并会按墓碑把刚恢复的视图再删一遍。
     await db.ops
       .filter(

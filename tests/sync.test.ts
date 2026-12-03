@@ -18,6 +18,8 @@ import {
 } from '../src/lib/sync';
 import { makeOffer } from './factory';
 import type { OpLog } from '../src/lib/types';
+import { createSnapshot, restoreSnapshot } from '../src/lib/snapshots';
+import { importOffers, removeOffer } from '../src/lib/store';
 
 const FILE = 'cyber-egg.json';
 const DESC = 'cyber-egg-memo-sync';
@@ -165,6 +167,7 @@ beforeEach(async () => {
   await db.offers.clear();
   await db.views.clear();
   await db.ops.clear();
+  await db.snapshots.clear();
   await db.meta.clear();
 });
 
@@ -524,5 +527,46 @@ describe('待同步计数', () => {
     });
 
     expect((await pendingBreakdown()).views).toBe(0);
+  });
+});
+
+describe('快照恢复与同步的一致性', () => {
+  it('撤销导入后，同步不会把被清掉的记录从远端拉回', async () => {
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    const fetchImpl = makeFetch(state);
+
+    await db.offers.put(makeOffer({ id: 'o1', title: '原有' }));
+    const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+    await importOffers([makeOffer({ id: 'n1', title: '导入' })], 'skip');
+    await syncNow(config(''), { fetch: fetchImpl, retries: 0 });
+
+    await restoreSnapshot(snapshot.id, { allowEmpty: true });
+    await syncNow(config(''), { fetch: fetchImpl, retries: 0 });
+
+    // 修复前恢复直接删行，第二次同步把远端仍存活的 n1 又拉了回来。
+    const n1 = await db.offers.get('n1');
+    expect(n1?.deletedAt).toBeTruthy();
+    expect(state.gists.size).toBe(1);
+  });
+
+  it('恢复已删除的记录后，同步不会按远端旧墓碑再删一次', async () => {
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    const fetchImpl = makeFetch(state);
+
+    await db.offers.put(
+      makeOffer({ id: 'o1', title: '原有', updatedAt: '2026-11-01T00:00:00.000Z' })
+    );
+    const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+    await removeOffer('o1');
+    // 固定墓碑时间，避免与恢复写入落在同一毫秒导致比较依赖 clientId。
+    const tombstone = await db.offers.get('o1');
+    await db.offers.put({ ...tombstone!, updatedAt: '2026-11-02T00:00:00.000Z' });
+    await syncNow(config(''), { fetch: fetchImpl, retries: 0 });
+
+    await restoreSnapshot(snapshot.id);
+    await syncNow(config(''), { fetch: fetchImpl, retries: 0 });
+
+    // 修复前恢复保留旧 updatedAt（11-01），比远端墓碑（11-02）旧，同步后又被删。
+    expect((await db.offers.get('o1'))?.deletedAt).toBeUndefined();
   });
 });
