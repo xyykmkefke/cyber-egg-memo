@@ -509,6 +509,14 @@ function rawId(value: unknown): string {
   return typeof id === 'string' ? id : '';
 }
 
+/** updatedAt 存在但不是可解析的字符串时，coerce 会回填 now 让它凭空变最新，必须跳过。 */
+function hasInvalidUpdatedAt(item: unknown): boolean {
+  if (!item || typeof item !== 'object') return false;
+  const value = (item as Record<string, unknown>).updatedAt;
+  if (value === undefined) return false;
+  return typeof value !== 'string' || asTimestamp(value) === undefined;
+}
+
 export function parseSyncPayload(text: string): SyncPayload | null {
   try {
     const data = JSON.parse(text) as Record<string, unknown>;
@@ -526,26 +534,33 @@ export function parseSyncPayload(text: string): SyncPayload | null {
 
     const offers: Offer[] = [];
     for (const item of rawOffers) {
-      if (!rawId(item)) continue;
+      if (!rawId(item) || hasInvalidUpdatedAt(item)) continue;
       const offer = coerceOffer(item);
       if (offer) offers.push(offer);
     }
 
     const views: SavedView[] = [];
     for (const item of rawViews) {
-      if (!rawId(item)) continue;
+      if (!rawId(item) || hasInvalidUpdatedAt(item)) continue;
       const view = coerceView(item);
       if (view) views.push(view);
     }
 
     const rawDeletes =
-      data.viewDeletes && typeof data.viewDeletes === 'object'
+      data.viewDeletes && typeof data.viewDeletes === 'object' && !Array.isArray(data.viewDeletes)
         ? (data.viewDeletes as Record<string, unknown>)
         : {};
     const viewDeletes: Record<string, string> = {};
     for (const [id, ts] of Object.entries(rawDeletes)) {
       // 墓碑时间戳要归一：字符串比较下 '2026/01/05' 会大于 '2026-02-01T…'，误删更新的视图。
-      if (typeof ts === 'string') viewDeletes[id] = asTimestamp(ts) ?? ts;
+      // 其它设备/工具可能写 epoch 数字；数组形状在上一行已拒绝，避免生成 "0"/"1" 假墓碑。
+      const stamp =
+        typeof ts === 'string'
+          ? asTimestamp(ts)
+          : typeof ts === 'number' && Number.isFinite(ts)
+            ? new Date(ts).toISOString()
+            : undefined;
+      if (stamp) viewDeletes[id] = stamp;
     }
 
     return {

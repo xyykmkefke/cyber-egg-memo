@@ -794,6 +794,55 @@ describe('远端载荷校验', () => {
   });
 });
 
+describe('载荷形状校验', () => {
+  it('viewDeletes 接受 epoch 数字并归一为 ISO', () => {
+    const parsed = parseSyncPayload(JSON.stringify({ viewDeletes: { v1: 1764800000000 } }));
+    expect(parsed?.viewDeletes.v1).toBe(new Date(1764800000000).toISOString());
+  });
+
+  it('viewDeletes 为数组时忽略，不生成数字键墓碑', () => {
+    const parsed = parseSyncPayload(
+      JSON.stringify({ viewDeletes: ['2026-12-01T00:00:00.000Z'] })
+    );
+    expect(parsed?.viewDeletes).toEqual({});
+  });
+
+  it('updatedAt 不可解析的远端记录被跳过，不会以 now 覆盖本地', async () => {
+    const parsed = parseSyncPayload(
+      JSON.stringify({
+        offers: [{ id: 'o1', provider: 'wiro', title: '远端', updatedAt: 'garbage' }]
+      })
+    );
+    expect(parsed?.offers).toEqual([]);
+
+    await db.offers.put(
+      makeOffer({ id: 'o1', title: '本地', updatedAt: '2026-12-03T00:00:00.000Z' })
+    );
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    state.gists.set('g1', {
+      id: 'g1',
+      description: DESC,
+      content: JSON.stringify({
+        offers: [{ id: 'o1', provider: 'wiro', title: '远端', updatedAt: 'garbage' }]
+      }),
+      version: 1
+    });
+
+    await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
+
+    expect((await db.offers.get('o1'))?.title).toBe('本地');
+  });
+
+  it('非 ISO 但可解析的 updatedAt 仍被接受并归一', () => {
+    const parsed = parseSyncPayload(
+      JSON.stringify({
+        offers: [{ id: 'o1', provider: 'wiro', title: 'x', updatedAt: '2026/02/01' }]
+      })
+    );
+    expect(parsed?.offers[0].updatedAt).toBe(new Date('2026/02/01').toISOString());
+  });
+});
+
 describe('快照恢复与同步的一致性', () => {
   it('撤销导入后，同步不会把被清掉的记录从远端拉回', async () => {
     const state: FakeState = { gists: new Map(), nextId: 0 };
