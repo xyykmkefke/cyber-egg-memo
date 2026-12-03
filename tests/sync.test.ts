@@ -10,6 +10,8 @@ import {
   GistError,
   loadSyncConfig,
   mergePayload,
+  isNewerOffer,
+  parseSyncPayload,
   pendingBreakdown,
   resolveConflict,
   syncNow,
@@ -644,6 +646,65 @@ describe('视图删除墓碑时间戳', () => {
     // 墓碑（02-01）确实晚于视图（01-01），应删除；推送内容里墓碑已归一。
     expect(await db.views.get('v1')).toBeUndefined();
     expect(gist.content).not.toContain('2026/02/01');
+  });
+});
+
+describe('远端载荷校验', () => {
+  it('isNewerOffer 不采信未来时间戳', () => {
+    expect(
+      isNewerOffer(
+        { updatedAt: '9999-12-31T00:00:00.000Z' },
+        { updatedAt: '2026-12-03T00:00:00.000Z' }
+      )
+    ).toBe(false);
+  });
+
+  it('未来时间戳的新记录不写入本地，也不留在远端', async () => {
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    const gist = seedGist(
+      state,
+      payload([
+        makeOffer({ id: 'evil', title: '未来', updatedAt: '9999-12-31T00:00:00.000Z' })
+      ])
+    );
+
+    await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
+
+    expect(await db.offers.get('evil')).toBeUndefined();
+    expect(gist.content).not.toContain('9999-12-31');
+  });
+
+  it('未来时间戳不能覆盖本地记录', async () => {
+    await db.offers.put(
+      makeOffer({ id: 'o1', title: '本地', updatedAt: '2026-12-03T00:00:00.000Z' })
+    );
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    const gist = seedGist(
+      state,
+      payload([
+        makeOffer({ id: 'o1', title: '未来', updatedAt: '9999-12-31T00:00:00.000Z' })
+      ])
+    );
+
+    await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
+
+    expect((await db.offers.get('o1'))?.title).toBe('本地');
+    expect(gist.content).not.toContain('9999-12-31');
+  });
+
+  it('app 或 schemaVersion 不符时拒绝载荷，缺字段仍兼容', async () => {
+    expect(parseSyncPayload(JSON.stringify({ app: 'other', offers: [] }))).toBeNull();
+    expect(
+      parseSyncPayload(JSON.stringify({ app: 'cyber-egg-memo', schemaVersion: 99, offers: [] }))
+    ).toBeNull();
+    expect(parseSyncPayload(JSON.stringify({ offers: [] }))).not.toBeNull();
+
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    seedGist(state, { ...payload([makeOffer({ id: 'o1' })]), app: 'other' });
+    await expect(syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 })).rejects.toThrow(
+      '无法解析'
+    );
+    expect(await db.offers.count()).toBe(0);
   });
 });
 

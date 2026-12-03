@@ -513,6 +513,9 @@ export function parseSyncPayload(text: string): SyncPayload | null {
   try {
     const data = JSON.parse(text) as Record<string, unknown>;
     if (!data || typeof data !== 'object') return null;
+    // 异源或更高版本的载荷静默合并会丢字段；缺字段的旧载荷继续兼容。
+    if (data.app !== undefined && data.app !== 'cyber-egg-memo') return null;
+    if (typeof data.schemaVersion === 'number' && data.schemaVersion > SCHEMA_VERSION) return null;
     const rawOffers = Array.isArray(data.offers) ? data.offers : [];
     const rawViews = Array.isArray(data.views) ? data.views : [];
 
@@ -553,11 +556,21 @@ export function parseSyncPayload(text: string): SyncPayload | null {
   }
 }
 
+/** 超过当前 24h 的时间戳视为不可信（时钟超前或被篡改），不参与 LWW 比较。 */
+const FUTURE_TOLERANCE_MS = 24 * 60 * 60 * 1000;
+
+function isFutureStamp(value: string): boolean {
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) && ms > Date.now() + FUTURE_TOLERANCE_MS;
+}
+
 /** 记录级 last-write-wins；同时间比 clientId，再比 rev。 */
 export function isNewerOffer(
   incoming: { updatedAt: string; clientId?: string; rev?: number },
   current: { updatedAt: string; clientId?: string; rev?: number }
 ): boolean {
+  // 未来时间戳若参与比较会永久压过本地编辑（下一次同步即清掉冲突线索）。
+  if (isFutureStamp(incoming.updatedAt)) return false;
   if (incoming.updatedAt !== current.updatedAt) return incoming.updatedAt > current.updatedAt;
   if ((incoming.clientId ?? '') !== (current.clientId ?? '')) {
     return (incoming.clientId ?? '') > (current.clientId ?? '');
@@ -630,6 +643,7 @@ export function mergePayload(
   let pulled = 0;
 
   for (const incoming of remote?.offers ?? []) {
+    if (isFutureStamp(incoming.updatedAt)) continue;
     const current = offers.get(incoming.id);
     if (
       current &&
@@ -657,11 +671,13 @@ export function mergePayload(
 
   const viewDeletes: Record<string, string> = { ...local.viewDeletes };
   for (const [id, ts] of Object.entries(remote?.viewDeletes ?? {})) {
+    if (isFutureStamp(ts)) continue;
     if (!viewDeletes[id] || ts > viewDeletes[id]) viewDeletes[id] = ts;
   }
 
   const views = new Map<string, SavedView>(local.views.map((view) => [view.id, view]));
   for (const incoming of remote?.views ?? []) {
+    if (isFutureStamp(incoming.updatedAt)) continue;
     const current = views.get(incoming.id);
     if (!current || incoming.updatedAt > current.updatedAt) {
       views.set(incoming.id, incoming);
@@ -706,6 +722,7 @@ async function applyMerged(merged: SyncPayload): Promise<number> {
 
   await db.transaction('rw', db.offers, db.views, async () => {
     for (const offer of merged.offers) {
+      if (isFutureStamp(offer.updatedAt)) continue;
       const current = localOffers.get(offer.id);
       if (!current || isNewerOffer(offer, current)) {
         await db.offers.put(offer);
@@ -713,6 +730,7 @@ async function applyMerged(merged: SyncPayload): Promise<number> {
       }
     }
     for (const view of merged.views) {
+      if (isFutureStamp(view.updatedAt)) continue;
       const current = localViews.get(view.id);
       if (!current || view.updatedAt > current.updatedAt) {
         await db.views.put(view);
@@ -720,6 +738,7 @@ async function applyMerged(merged: SyncPayload): Promise<number> {
       }
     }
     for (const [id, deletedAt] of Object.entries(merged.viewDeletes)) {
+      if (isFutureStamp(deletedAt)) continue;
       const current = localViews.get(id);
       if (current && !mergedViewIds.has(id) && deletedAt >= current.updatedAt) {
         await db.views.delete(id);
