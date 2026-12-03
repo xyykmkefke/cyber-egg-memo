@@ -55,6 +55,16 @@
 
   $: plan =
     pending.length > 0 || pendingViews.length > 0 ? planImport(items, pending, mode) : null;
+  $: existingViewNames = new Set(views.map((view) => view.name));
+  $: newViewCount = pendingViews.filter((view) => !existingViewNames.has(view.name)).length;
+  $: duplicateViewCount = pendingViews.length - newViewCount;
+  // 视图以名称为覆盖键：覆盖模式会更新同名视图，跳过/新建模式下同名会被跳过。
+  $: actionableViews = newViewCount + (mode === 'overwrite' ? duplicateViewCount : 0);
+  $: importCount = plan ? plan.counts.new + plan.counts.update : 0;
+  $: confirmLabel =
+    [importCount > 0 ? `${importCount} 条` : '', actionableViews > 0 ? `${actionableViews} 个视图` : '']
+      .filter(Boolean)
+      .join(' + ') || '0 项';
   $: persistLabel =
     persistStatus === 'granted' ? '已授予' : persistStatus === 'denied' ? '未授予' : '不支持';
 
@@ -267,7 +277,7 @@
   }
 
   async function confirmImport(): Promise<void> {
-    if (pending.length === 0 && pendingViews.length === 0) return;
+    if (pending.length === 0 && actionableViews === 0) return;
     busy = true;
     error = '';
     try {
@@ -278,7 +288,8 @@
       if (result.added + result.updated + result.skipped > 0) {
         parts.push(`新增 ${result.added}，覆盖 ${result.updated}，跳过 ${result.skipped}`);
       }
-      if (result.viewsAdded > 0) parts.push(`视图 ${result.viewsAdded} 个`);
+      if (result.viewsAdded > 0) parts.push(`视图新增 ${result.viewsAdded} 个`);
+      if (result.viewsUpdated > 0) parts.push(`视图更新 ${result.viewsUpdated} 个`);
       if (result.viewsSkipped > 0) parts.push(`同名视图跳过 ${result.viewsSkipped} 个`);
       onDone(
         `导入完成：${parts.length > 0 ? parts.join('，') : '没有新增内容'}；导入前快照已保留`,
@@ -444,8 +455,13 @@
 
       {#if plan}
         <div class="plan-summary">
-          新增 {plan.counts.new} · 覆盖 {plan.counts.update} · 跳过 {plan.counts.skip}{#if pendingViews.length > 0}
-            · 视图 {pendingViews.length} 个{/if}
+          {#if pending.length > 0}
+            新增 {plan.counts.new} · 覆盖 {plan.counts.update} · 跳过 {plan.counts.skip}
+          {/if}
+          {#if pendingViews.length > 0}
+            {#if pending.length > 0}·{/if}
+            视图 新增 {newViewCount}{#if mode === 'overwrite'} · 更新 {duplicateViewCount}{:else} · 跳过同名 {duplicateViewCount}{/if}
+          {/if}
         </div>
         <ul class="plan-list">
           {#each plan.entries.slice(0, 8) as entry}
@@ -463,8 +479,8 @@
         </ul>
         <div class="button-row">
           <button class="btn" on:click={reset}>重新选择</button>
-          <button class="btn primary" on:click={confirmImport} disabled={busy}>
-            {busy ? '导入中…' : `确认导入 ${plan.counts.new + plan.counts.update} 条${pendingViews.length > 0 ? ` + ${pendingViews.length} 个视图` : ''}`}
+          <button class="btn primary" on:click={confirmImport} disabled={busy || (importCount === 0 && actionableViews === 0)}>
+            {busy ? '导入中…' : `确认导入 ${confirmLabel}`}
           </button>
         </div>
       {/if}

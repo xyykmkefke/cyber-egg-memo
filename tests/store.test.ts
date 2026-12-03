@@ -392,6 +392,47 @@ describe('视图导入统计与 op', () => {
     expect(result.viewsSkipped).toBe(1);
     expect((await db.ops.toArray()).filter((op) => op.entity === 'view')).toHaveLength(0);
   });
+
+  it('覆盖模式更新同名视图 filter 并写 update op', async () => {
+    await db.views.put(makeView('v0', '已有'));
+    const imported = { ...defaultFilter(), claim: ['closed' as const] };
+
+    const result = await importOffers([], 'overwrite', [
+      { id: '', name: '已有', filter: imported, createdAt: '', updatedAt: '' }
+    ]);
+
+    expect(result.viewsUpdated).toBe(1);
+    expect(result.viewsAdded).toBe(0);
+    expect(result.viewsSkipped).toBe(0);
+    const view = await db.views.where('name').equals('已有').first();
+    expect(view?.id).toBe('v0');
+    expect(view?.filter.claim).toEqual(['closed']);
+    const ops = (await db.ops.toArray()).filter((op) => op.entity === 'view');
+    expect(ops).toHaveLength(1);
+    expect(ops[0].type).toBe('update');
+    expect(ops[0].recordId).toBe('v0');
+  });
+
+  it('新建副本模式对同名视图仍是跳过并计数', async () => {
+    await db.views.put(makeView('v0', '已有'));
+
+    const result = await importOffers([], 'new', [
+      { id: '', name: '已有', filter: defaultFilter(), createdAt: '', updatedAt: '' }
+    ]);
+
+    expect(result.viewsAdded).toBe(0);
+    expect(result.viewsSkipped).toBe(1);
+  });
+
+  it('导入视图后待备份改动递增', async () => {
+    const before = (await getBackupStatus()).pending;
+
+    await importOffers([], 'skip', [
+      { id: '', name: '新视图', filter: defaultFilter(), createdAt: '', updatedAt: '' }
+    ]);
+
+    expect((await getBackupStatus()).pending).toBe(before + 1);
+  });
 });
 describe('载入时补齐损坏行的结构字段', () => {
   it('缺 grants/tags/eligibility/access/acquisition 的行不会让列表与编辑器崩', async () => {
