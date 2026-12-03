@@ -93,9 +93,10 @@ export async function restoreSnapshot(
   if (!(await verifySnapshot(snapshot))) throw new Error('快照校验失败：内容已被修改，已拒绝恢复');
 
   const parsed = parseBackup(snapshot.payload);
-  // parseBackup 会丢弃结构非法的行；此时继续恢复等于用残缺数据覆盖当前库，必须整体拒绝。
-  if (parsed.skipped > 0) {
-    throw new Error(`快照含 ${parsed.skipped} 条无法解析的记录，已拒绝恢复`);
+  // parseBackup 会丢弃结构非法的记录/视图；此时继续恢复等于用残缺数据覆盖当前库，必须整体拒绝。
+  const skippedTotal = parsed.skipped + parsed.skippedViews;
+  if (skippedTotal > 0) {
+    throw new Error(`快照含 ${skippedTotal} 条无法解析的记录，已拒绝恢复`);
   }
   // 只按存活记录判空：清空数据后留下的墓碑不算内容，否则「全墓碑快照」会绕过保护清空当前库。
   const liveOffers = parsed.offers.filter((offer) => !offer.deletedAt);

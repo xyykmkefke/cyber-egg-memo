@@ -274,6 +274,19 @@ describe('快照恢复的安全边界', () => {
     await expect(restoreSnapshot(snapshot.id)).rejects.toThrow('无法解析');
     expect((await db.offers.get('live'))?.title).toBe('当前数据');
   });
+
+  it('哈希正确但含非法视图时也拒绝恢复，本地视图不被删', async () => {
+    await db.offers.put(makeOffer({ id: 'o1' }));
+    // 名字为空的行会被 coerceView 丢弃；此前不计入 skipped，恢复照常清库。
+    await db.views.put({ ...makeView('bad', '学生'), name: '   ' });
+    const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+
+    await db.views.clear();
+    await db.views.put(makeView('v1', '当前视图'));
+
+    await expect(restoreSnapshot(snapshot.id)).rejects.toThrow('无法解析');
+    expect((await db.views.get('v1'))?.name).toBe('当前视图');
+  });
 });
 
 describe('快照恢复与同步的一致性', () => {

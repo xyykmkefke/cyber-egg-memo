@@ -358,6 +358,8 @@ export interface ParseReport {
 
 export interface BackupReport extends ParseReport {
   views: SavedView[];
+  /** 解析失败被丢弃的视图数（缺名字等）；restore 需要据此拒绝覆盖。 */
+  skippedViews: number;
 }
 
 export function buildBackup(
@@ -393,10 +395,12 @@ export function parseBackup(
   const rawViews = Array.isArray(container?.views) ? (container.views as unknown[]) : [];
 
   const offers = rawOffers.map((item) => coerceOffer(item, now)).filter((o): o is Offer => o !== null);
+  const views = rawViews.map((item) => coerceView(item, now)).filter((v): v is SavedView => v !== null);
   return {
     offers,
-    views: rawViews.map((item) => coerceView(item, now)).filter((v): v is SavedView => v !== null),
-    skipped: rawOffers.length - offers.length
+    views,
+    skipped: rawOffers.length - offers.length,
+    skippedViews: rawViews.length - views.length
   };
 }
 

@@ -149,6 +149,29 @@ describe('JSON 备份', () => {
     const parsed = parseBackup(JSON.stringify([makeOffer()]));
     expect(parsed.offers).toHaveLength(1);
     expect(parsed.views).toEqual([]);
+    expect(parsed.skippedViews).toBe(0);
+  });
+
+  it('被丢弃的视图单独计数，不再静默消失', () => {
+    const parsed = parseBackup(
+      JSON.stringify({
+        offers: [],
+        views: [
+          {
+            id: 'v1',
+            name: '有效视图',
+            filter: { ...defaultFilter(), claim: ['open'] },
+            createdAt: '2026-11-01T00:00:00.000Z',
+            updatedAt: '2026-11-01T00:00:00.000Z'
+          },
+          { id: 'v2', name: '   ', filter: {} }
+        ]
+      })
+    );
+
+    expect(parsed.views.map((view) => view.id)).toEqual(['v1']);
+    expect(parsed.skipped).toBe(0);
+    expect(parsed.skippedViews).toBe(1);
   });
 });
 
