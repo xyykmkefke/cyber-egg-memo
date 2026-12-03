@@ -9,7 +9,8 @@ import {
   offersToCSV,
   offersToMarkdown,
   parseBackup,
-  planImport
+  planImport,
+  summarizeParse
 } from '../src/lib/transfer';
 import { defaultFilter, type SavedView } from '../src/lib/filter';
 import { earliestDeadline } from '../src/lib/status';
@@ -241,6 +242,34 @@ describe('CSV 引号与换行', () => {
     expect(report.skipped).toBe(0);
     expect(report.offers).toHaveLength(1);
     expect(report.offers[0].notes).toBe(notes);
+  });
+});
+
+describe('导入预览判定', () => {
+  it('只有视图也能导入', () => {
+    expect(
+      summarizeParse({ offers: [], views: [{ id: 'v1' }], skipped: 0, skippedViews: 0 })
+    ).toEqual({ canImport: true, skipped: 0, skippedViews: 0 });
+  });
+
+  it('记录与视图都为空时不可导入，跳过数保留', () => {
+    expect(
+      summarizeParse({ offers: [], views: [], skipped: 2, skippedViews: 1 })
+    ).toEqual({ canImport: false, skipped: 2, skippedViews: 1 });
+  });
+
+  it('CSV 报告没有视图字段时按 0', () => {
+    expect(summarizeParse({ offers: [{}], skipped: 0 })).toEqual({
+      canImport: true,
+      skipped: 0,
+      skippedViews: 0
+    });
+  });
+
+  it('有记录但视图全被跳过时仍可导入，并保留视图跳过数', () => {
+    expect(
+      summarizeParse({ offers: [{ id: 'o1' }], views: [], skipped: 0, skippedViews: 3 })
+    ).toEqual({ canImport: true, skipped: 0, skippedViews: 3 });
   });
 });
 

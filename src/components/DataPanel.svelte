@@ -8,6 +8,7 @@
     offersToMarkdown,
     parseBackup,
     planImport,
+    summarizeParse,
     type ConflictMode
   } from '../lib/transfer';
   import { clearAllData, getBackupStatus, importOffers, markExported } from '../lib/store';
@@ -40,6 +41,7 @@
   let pendingViews: SavedView[] = [];
   let fileName = '';
   let skipped = 0;
+  let skippedViews = 0;
   let error = '';
   let busy = false;
   let snapshots: Snapshot[] = [];
@@ -51,7 +53,8 @@
   let stats: StorageStats | null = null;
   let statsBusy = false;
 
-  $: plan = pending.length > 0 ? planImport(items, pending, mode) : null;
+  $: plan =
+    pending.length > 0 || pendingViews.length > 0 ? planImport(items, pending, mode) : null;
   $: persistLabel =
     persistStatus === 'granted' ? '已授予' : persistStatus === 'denied' ? '未授予' : '不支持';
 
@@ -235,20 +238,28 @@
       const text = await file.text();
       if (file.name.toLowerCase().endsWith('.csv')) {
         const report = csvToOffers(text);
+        const summary = summarizeParse(report);
         pending = report.offers;
         pendingViews = [];
-        skipped = report.skipped;
+        skipped = summary.skipped;
+        skippedViews = 0;
       } else {
         const parsed = parseBackup(text);
+        const summary = summarizeParse(parsed);
         pending = parsed.offers;
         pendingViews = parsed.views;
-        skipped = parsed.skipped;
+        skipped = summary.skipped;
+        skippedViews = summary.skippedViews;
       }
-      if (pending.length === 0) error = '没有解析到有效记录（平台与标题必填）';
+      // 只有视图的备份也应可导入；此前按 pending.length 判空会把它挡住。
+      if (pending.length === 0 && pendingViews.length === 0) {
+        error = '没有解析到有效记录或视图（记录需平台与标题，视图需名称）';
+      }
     } catch (e) {
       pending = [];
       pendingViews = [];
       skipped = 0;
+      skippedViews = 0;
       error = e instanceof Error ? e.message : String(e);
     } finally {
       input.value = '';
@@ -256,7 +267,7 @@
   }
 
   async function confirmImport(): Promise<void> {
-    if (pending.length === 0) return;
+    if (pending.length === 0 && pendingViews.length === 0) return;
     busy = true;
     error = '';
     try {
@@ -286,6 +297,7 @@
     pendingViews = [];
     fileName = '';
     skipped = 0;
+    skippedViews = 0;
     error = '';
   }
 </script>
@@ -397,13 +409,17 @@
       {#if fileName}
         <p class="hint">
           {fileName} · 解析到 {pending.length} 条，视图 {pendingViews.length} 个{#if skipped > 0}
-            ，另有 {skipped} 条无法解析已跳过{/if}
+            ，另有 {skipped} 条无法解析已跳过{/if}{#if skippedViews > 0}
+            ，另有 {skippedViews} 个视图无法解析已跳过{/if}
         </p>
       {/if}
       {#if skipped > 0}
         <p class="hint">
           跳过的 {skipped} 条缺少平台或平台不是英文 slug（如中文平台名）。请把平台改成英文 slug 后重新导入。
         </p>
+      {/if}
+      {#if skippedViews > 0}
+        <p class="hint">跳过的 {skippedViews} 个视图缺少名称，已跳过。</p>
       {/if}
 
       <div class="checks">
@@ -423,7 +439,8 @@
 
       {#if plan}
         <div class="plan-summary">
-          新增 {plan.counts.new} · 覆盖 {plan.counts.update} · 跳过 {plan.counts.skip}
+          新增 {plan.counts.new} · 覆盖 {plan.counts.update} · 跳过 {plan.counts.skip}{#if pendingViews.length > 0}
+            · 视图 {pendingViews.length} 个{/if}
         </div>
         <ul class="plan-list">
           {#each plan.entries.slice(0, 8) as entry}
@@ -442,7 +459,7 @@
         <div class="button-row">
           <button class="btn" on:click={reset}>重新选择</button>
           <button class="btn primary" on:click={confirmImport} disabled={busy}>
-            {busy ? '导入中…' : `确认导入 ${plan.counts.new + plan.counts.update} 条`}
+            {busy ? '导入中…' : `确认导入 ${plan.counts.new + plan.counts.update} 条${pendingViews.length > 0 ? ` + ${pendingViews.length} 个视图` : ''}`}
           </button>
         </div>
       {/if}

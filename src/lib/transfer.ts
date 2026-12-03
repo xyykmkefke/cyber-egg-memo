@@ -362,6 +362,26 @@ export interface BackupReport extends ParseReport {
   skippedViews: number;
 }
 
+export interface ParseSummary {
+  canImport: boolean;
+  skipped: number;
+  skippedViews: number;
+}
+
+/** 导入预览判定：记录或视图任一可导入就继续；跳过数按记录/视图分开统计。 */
+export function summarizeParse(report: {
+  offers: unknown[];
+  views?: unknown[];
+  skipped: number;
+  skippedViews?: number;
+}): ParseSummary {
+  return {
+    canImport: report.offers.length + (report.views?.length ?? 0) > 0,
+    skipped: report.skipped,
+    skippedViews: report.skippedViews ?? 0
+  };
+}
+
 export function buildBackup(
   offers: Offer[],
   views: SavedView[],
