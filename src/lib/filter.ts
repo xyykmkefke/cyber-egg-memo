@@ -228,6 +228,12 @@ export function applyFilter(items: Offer[], filter: FilterState, today: string):
 }
 
 function compare(a: Offer, b: Offer, sort: SortMode, today: string): number {
+  const base = compareKeys(a, b, sort, today);
+  // 并列时用 id 兜底，保证排序结果与输入顺序无关（列表插入/同步顺序不影响展示）。
+  return base !== 0 ? base : a.id.localeCompare(b.id);
+}
+
+function compareKeys(a: Offer, b: Offer, sort: SortMode, today: string): number {
   if (sort === 'updated') return b.updatedAt.localeCompare(a.updatedAt);
   if (sort === 'priority') {
     if (b.priority !== a.priority) return b.priority - a.priority;

@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { makeOffer } from './factory';
-import { applyFilter, defaultFilter, facetCount } from '../src/lib/filter';
+import {
+  applyFilter,
+  defaultFilter,
+  facetCount,
+  type FacetGroup,
+  type SortMode
+} from '../src/lib/filter';
+import {
+  ACCESS_CHANNELS,
+  ACQUISITION_MODES,
+  ASSET_TYPES,
+  ELIGIBILITIES,
+  UNITS
+} from '../src/lib/labels';
+import { CLAIM_STATES, HOLDING_STATES } from '../src/lib/status';
 
 const TODAY = '2026-11-29';
 
@@ -96,9 +110,87 @@ describe('applyFilter', () => {
 
 describe('facetCount', () => {
   it('排除自身分组后统计命中数', () => {
-    const filter = { ...defaultFilter(), access: ['api' as const] };
+    const filter = { ...defaultFilter(), claim: ['claimed' as const], access: ['api' as const] };
+    // claim 组自身条件被放宽：open(a) 仍应计入；不放松则为 0。
     expect(facetCount(all, filter, 'claim', 'open', TODAY)).toBe(1);
     expect(facetCount(all, filter, 'claim', 'claimed', TODAY)).toBe(0);
+    // access 组放宽：client(b) 仍应计入；不放松则为 0。
+    expect(facetCount(all, filter, 'access', 'client', TODAY)).toBe(1);
+  });
+
+  it('八组计数与数据一致', () => {
+    const f = defaultFilter();
+    const counts = (group: FacetGroup, values: readonly string[]) =>
+      values.map((value) => facetCount(all, f, group, value, TODAY));
+
+    expect(counts('claim', CLAIM_STATES)).toEqual([0, 1, 0, 1, 0, 1, 0]);
+    expect(counts('holding', HOLDING_STATES)).toEqual([2, 1, 0, 0, 0]);
+    expect(counts('assetType', ASSET_TYPES)).toEqual(
+      ASSET_TYPES.map((value) => (value === 'token_quota' ? 2 : value === 'credits' ? 1 : 0))
+    );
+    expect(counts('unit', UNITS)).toEqual(
+      UNITS.map((value) => (value === 'usd' || value === 'credits' || value === 'tokens' ? 1 : 0))
+    );
+    expect(counts('eligibility', ELIGIBILITIES)).toEqual(
+      ELIGIBILITIES.map((value) => (value === 'student' ? 3 : 0))
+    );
+    expect(counts('provider', ['wiro', 'qoder', 'capy'])).toEqual([1, 1, 1]);
+    expect(counts('mode', ACQUISITION_MODES)).toEqual(
+      ACQUISITION_MODES.map((value) => (value === 'manual' ? 2 : value === 'none' ? 1 : 0))
+    );
+    expect(counts('access', ACCESS_CHANNELS)).toEqual(
+      ACCESS_CHANNELS.map((value) => (value === 'api' ? 2 : value === 'client' ? 1 : 0))
+    );
+  });
+});
+
+describe('排序全序', () => {
+  const permutations = [
+    [openOffer, claimedOffer, noDeadline],
+    [claimedOffer, noDeadline, openOffer],
+    [noDeadline, openOffer, claimedOffer],
+    [claimedOffer, openOffer, noDeadline]
+  ];
+
+  function expectOrder(sort: SortMode, expected: string[]): void {
+    for (const items of permutations) {
+      expect(applyFilter(items, { ...defaultFilter(), sort }, TODAY).map((o) => o.id)).toEqual(
+        expected
+      );
+    }
+  }
+
+  it('五种排序的 id 顺序不随输入顺序变化', () => {
+    expectOrder('smart', ['a', 'c', 'b']);
+    expectOrder('urgency', ['a', 'b', 'c']);
+    expectOrder('updated', ['a', 'b', 'c']);
+    expectOrder('priority', ['a', 'b', 'c']);
+    expectOrder('provider', ['c', 'b', 'a']);
+  });
+});
+
+describe('today 跨日', () => {
+  it('daily 已领在次日回到可领', () => {
+    const filter = { ...defaultFilter(), claim: ['claimed' as const] };
+    expect(applyFilter(all, filter, TODAY).map((o) => o.id)).toEqual(['b']);
+    expect(applyFilter(all, filter, '2026-11-30').map((o) => o.id)).toEqual([]);
+  });
+
+  it('「今天截止」与 7 天窗口随 today 变化', () => {
+    const todayFilter = { ...defaultFilter(), deadline: 'today' as const };
+    expect(applyFilter(all, todayFilter, '2026-12-05').map((o) => o.id)).toEqual(['a']);
+    expect(applyFilter(all, todayFilter, '2026-12-06').map((o) => o.id)).toEqual([]);
+
+    const next7 = { ...defaultFilter(), deadline: 'next7' as const };
+    expect(applyFilter(all, next7, '2026-12-05').map((o) => o.id)).toEqual(['a']);
+    expect(applyFilter(all, next7, '2026-12-06').map((o) => o.id)).toEqual([]);
+  });
+
+  it('待复核 30 天边界', () => {
+    const edge = makeOffer({ id: 'edge', verifiedAt: '2026-10-30' });
+    const review = { ...defaultFilter(), review: 'due' as const };
+    expect(applyFilter([edge], review, '2026-11-29').map((o) => o.id)).toEqual([]);
+    expect(applyFilter([edge], review, '2026-11-30').map((o) => o.id)).toEqual(['edge']);
   });
 });
 

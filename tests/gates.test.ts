@@ -51,6 +51,18 @@ describe('性能门禁', () => {
     expect(counts.length).toBeGreaterThan(20);
     expect(counts.some((count) => count > 0)).toBe(true);
     expect(cost).toBeLessThan(300);
+
+    // 精确计数：只断言 some>0 时，分组实现算错也会通过。
+    expect(facetCount(offers, filter, 'claim', 'open', TODAY)).toBe(1000);
+    expect(facetCount(offers, filter, 'claim', 'closed', TODAY)).toBe(0);
+    expect(facetCount(offers, filter, 'holding', 'none', TODAY)).toBe(1000);
+    expect(facetCount(offers, filter, 'assetType', 'token_quota', TODAY)).toBe(1000);
+    expect(facetCount(offers, filter, 'unit', 'usd', TODAY)).toBe(1000);
+    expect(facetCount(offers, filter, 'eligibility', 'student', TODAY)).toBe(500);
+    expect(facetCount(offers, filter, 'eligibility', 'general', TODAY)).toBe(500);
+    expect(facetCount(offers, filter, 'provider', 'provider-0', TODAY)).toBe(40);
+    expect(facetCount(offers, filter, 'mode', 'manual', TODAY)).toBe(1000);
+    expect(facetCount(offers, filter, 'access', 'api', TODAY)).toBe(1000);
   });
 });
 
