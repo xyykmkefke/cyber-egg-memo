@@ -489,13 +489,17 @@ function normalizePayload(payload: SyncPayload): SyncPayload {
     const view = coerceView(item);
     if (view) views.push(view);
   }
+  const viewDeletes: Record<string, string> = {};
+  for (const [id, ts] of Object.entries(payload.viewDeletes)) {
+    viewDeletes[id] = asTimestamp(ts) ?? ts;
+  }
   return {
     app: 'cyber-egg-memo',
     schemaVersion: SCHEMA_VERSION,
     exportedAt: payload.exportedAt,
     offers,
     views,
-    viewDeletes: payload.viewDeletes
+    viewDeletes
   };
 }
 
@@ -532,7 +536,8 @@ export function parseSyncPayload(text: string): SyncPayload | null {
         : {};
     const viewDeletes: Record<string, string> = {};
     for (const [id, ts] of Object.entries(rawDeletes)) {
-      if (typeof ts === 'string') viewDeletes[id] = ts;
+      // 墓碑时间戳要归一：字符串比较下 '2026/01/05' 会大于 '2026-02-01T…'，误删更新的视图。
+      if (typeof ts === 'string') viewDeletes[id] = asTimestamp(ts) ?? ts;
     }
 
     return {
@@ -580,8 +585,9 @@ async function collectViewDeletes(): Promise<Record<string, string>> {
     .toArray();
   const deletes: Record<string, string> = {};
   for (const op of ops) {
-    if (!deletes[op.recordId] || op.ts > deletes[op.recordId]) {
-      deletes[op.recordId] = op.ts;
+    const ts = asTimestamp(op.ts) ?? op.ts;
+    if (!deletes[op.recordId] || ts > deletes[op.recordId]) {
+      deletes[op.recordId] = ts;
     }
   }
   return deletes;

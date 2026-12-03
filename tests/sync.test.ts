@@ -613,6 +613,40 @@ describe('本地库存量时间戳', () => {
   });
 });
 
+describe('视图删除墓碑时间戳', () => {
+  it('非 ISO 的远端墓碑不会删掉更新的视图，推送时归一', async () => {
+    await db.views.put(makeView('v1', '2026-02-01T00:00:00.000Z'));
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    const gist = seedGist(state, payload([], [], { v1: '2026/01/05' }));
+
+    await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
+
+    // 修复前 '2026/01/05' 按字符串大于 '2026-02-01T…'，视图被误删。
+    expect((await db.views.get('v1'))?.updatedAt).toBe('2026-02-01T00:00:00.000Z');
+    expect(gist.content).not.toContain('2026/01/05');
+  });
+
+  it('本地非 ISO 的视图墓碑推送前归一，按时间值判断能否删除', async () => {
+    await db.views.put(makeView('v1', '2026-01-01T00:00:00.000Z'));
+    await db.ops.put({
+      opId: 'del-v1',
+      clientId: 'c1',
+      ts: '2026/02/01',
+      type: 'delete',
+      entity: 'view',
+      recordId: 'v1'
+    });
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    const gist = seedGist(state, payload([], []));
+
+    await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
+
+    // 墓碑（02-01）确实晚于视图（01-01），应删除；推送内容里墓碑已归一。
+    expect(await db.views.get('v1')).toBeUndefined();
+    expect(gist.content).not.toContain('2026/02/01');
+  });
+});
+
 describe('快照恢复与同步的一致性', () => {
   it('撤销导入后，同步不会把被清掉的记录从远端拉回', async () => {
     const state: FakeState = { gists: new Map(), nextId: 0 };
