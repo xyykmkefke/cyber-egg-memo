@@ -837,13 +837,14 @@ describe('载荷形状校验', () => {
     expect(parsed?.viewDeletes).toEqual({});
   });
 
-  it('updatedAt 不可解析的远端记录被跳过，不会以 now 覆盖本地', async () => {
+  it('非法 updatedAt 的远端记录保留为最旧戳，不覆盖本地', async () => {
     const parsed = parseSyncPayload(
       JSON.stringify({
         offers: [{ id: 'o1', provider: 'wiro', title: '远端', updatedAt: 'garbage' }]
       })
     );
-    expect(parsed?.offers).toEqual([]);
+    expect(parsed?.offers).toHaveLength(1);
+    expect(parsed?.offers[0].updatedAt).toBe('1970-01-01T00:00:00.000Z');
 
     await db.offers.put(
       makeOffer({ id: 'o1', title: '本地', updatedAt: '2026-12-03T00:00:00.000Z' })
@@ -861,6 +862,47 @@ describe('载荷形状校验', () => {
     await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
 
     expect((await db.offers.get('o1'))?.title).toBe('本地');
+  });
+
+  it('无本地副本时非法 updatedAt 的记录保留，不被 PATCH 删除', async () => {
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    const gist = {
+      id: 'g1',
+      description: DESC,
+      content: JSON.stringify({
+        offers: [{ id: 'bad1', provider: 'wiro', title: '远端坏戳', updatedAt: 'garbage' }]
+      }),
+      version: 1
+    };
+    state.gists.set('g1', gist);
+
+    await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
+
+    const row = await db.offers.get('bad1');
+    expect(row?.title).toBe('远端坏戳');
+    expect(row?.updatedAt).toBe('1970-01-01T00:00:00.000Z');
+    // 修复前该条被跳过，merged 不含它，PATCH 会把远端记录删掉。
+    expect(gist.content).toContain('远端坏戳');
+  });
+
+  it('非法 updatedAt 的远端视图同样保留', async () => {
+    const parsed = parseSyncPayload(
+      JSON.stringify({ views: [{ id: 'v1', name: '坏戳视图', updatedAt: 'garbage' }] })
+    );
+    expect(parsed?.views).toHaveLength(1);
+    expect(parsed?.views[0].updatedAt).toBe('1970-01-01T00:00:00.000Z');
+
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    state.gists.set('g1', {
+      id: 'g1',
+      description: DESC,
+      content: JSON.stringify({ views: [{ id: 'v1', name: '坏戳视图', updatedAt: 'garbage' }] }),
+      version: 1
+    });
+
+    await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
+
+    expect((await db.views.get('v1'))?.name).toBe('坏戳视图');
   });
 
   it('非 ISO 但可解析的 updatedAt 仍被接受并归一', () => {

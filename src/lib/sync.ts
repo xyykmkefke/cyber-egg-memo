@@ -95,6 +95,8 @@ const FILE_NAME = 'cyber-egg.json';
 const DESCRIPTION = 'cyber-egg-memo-sync';
 const CONFIG_KEY = 'gistSyncConfig';
 const LAST_KEY = 'lastSyncAt';
+/** 非法时间戳归一成最旧值：payload 稳定、不会赢得 LWW，也不会被当成「本地缺失」删掉。 */
+const OLDEST_STAMP = '1970-01-01T00:00:00.000Z';
 
 let serverNow = '';
 
@@ -534,16 +536,21 @@ export function parseSyncPayload(text: string): SyncPayload | null {
 
     const offers: Offer[] = [];
     for (const item of rawOffers) {
-      if (!rawId(item) || hasInvalidUpdatedAt(item)) continue;
+      if (!rawId(item)) continue;
       const offer = coerceOffer(item);
-      if (offer) offers.push(offer);
+      if (!offer) continue;
+      // 时间戳无法解析时保留数据、按最旧值参与 LWW（而不是丢弃后让 PATCH 删掉远端）。
+      if (hasInvalidUpdatedAt(item)) offer.updatedAt = OLDEST_STAMP;
+      offers.push(offer);
     }
 
     const views: SavedView[] = [];
     for (const item of rawViews) {
-      if (!rawId(item) || hasInvalidUpdatedAt(item)) continue;
+      if (!rawId(item)) continue;
       const view = coerceView(item);
-      if (view) views.push(view);
+      if (!view) continue;
+      if (hasInvalidUpdatedAt(item)) view.updatedAt = OLDEST_STAMP;
+      views.push(view);
     }
 
     const rawDeletes =
@@ -626,7 +633,8 @@ function withIsoStamps<T extends { createdAt: string; updatedAt: string }>(row: 
   return {
     ...row,
     createdAt: asTimestamp(row.createdAt) ?? row.createdAt,
-    updatedAt: asTimestamp(row.updatedAt) ?? row.updatedAt
+    // 非法 updatedAt 归一成固定最旧值：payload 稳定（不会每次序列化都回填 now），也不会赢得 LWW。
+    updatedAt: asTimestamp(row.updatedAt) ?? OLDEST_STAMP
   };
 }
 
