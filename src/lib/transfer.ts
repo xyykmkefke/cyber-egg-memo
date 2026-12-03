@@ -70,6 +70,12 @@ function epochToIso(value: number): string | undefined {
 }
 
 /**
+ * 字段存在但无法解析的时间戳统一归一成最旧值：不能每次回填 now（canonical/回读会漂移），
+ * 也不应让它赢得同步 LWW。
+ */
+const OLDEST_STAMP = '1970-01-01T00:00:00.000Z';
+
+/**
  * 时间戳归一成 ISO。导入的 JSON/CSV 可能写 `2026/12/05` 这类格式，
  * 而同步的 LWW 用字符串比较：第 5 位的 `/` 大于 `-`，旧记录会压过新记录。
  */
@@ -222,7 +228,7 @@ export function coerceOffer(raw: unknown, now: string = new Date().toISOString()
   const priorityRaw = asNumber(r.priority);
   const priority = priorityRaw === 1 || priorityRaw === 2 ? priorityRaw : 0;
 
-  const createdAt = asTimestamp(r.createdAt) ?? now;
+  const createdAt = asTimestamp(r.createdAt) ?? (r.createdAt === undefined ? now : OLDEST_STAMP);
   const updatedAt = asTimestamp(r.updatedAt) ?? createdAt;
   const rev = Math.max(0, Math.floor(asNumber(r.rev) ?? 0));
   const clientId = asString(r.clientId, 80) ?? '';
@@ -275,8 +281,8 @@ export function coerceView(raw: unknown, now: string = new Date().toISOString())
     id: asString(r.id, 80) ?? newId(),
     name,
     filter: normalizeFilter(r.filter),
-    createdAt: asTimestamp(r.createdAt) ?? now,
-    updatedAt: asTimestamp(r.updatedAt) ?? now
+    createdAt: asTimestamp(r.createdAt) ?? (r.createdAt === undefined ? now : OLDEST_STAMP),
+    updatedAt: asTimestamp(r.updatedAt) ?? (r.updatedAt === undefined ? now : OLDEST_STAMP)
   };
 }
 

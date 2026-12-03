@@ -187,9 +187,12 @@ export async function pendingBreakdown(): Promise<{ offers: number; views: numbe
   }
   // 与 LWW 同口径按时间值比较：旧库里 2026/01/05 这类写法按字符串会恒大于 ISO。
   const lastMs = Date.parse(last);
+  const oldestMs = Date.parse(OLDEST_STAMP);
   const isAfter = (value: string): boolean => {
     const ms = Date.parse(value);
-    return Number.isNaN(ms) || Number.isNaN(lastMs) ? value > last : ms > lastMs;
+    // 非法时间戳归为最旧值，否则字符串比较会让它一直显示为「待同步」。
+    const stamp = Number.isNaN(ms) ? oldestMs : ms;
+    return Number.isNaN(lastMs) ? value > last : stamp > lastMs;
   };
   const [offers, changedViews, viewDeletes] = await Promise.all([
     db.offers.filter((offer) => isAfter(offer.updatedAt)).count(),

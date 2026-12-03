@@ -915,6 +915,25 @@ describe('载荷形状校验', () => {
   });
 });
 
+it('本地非法 updatedAt 不计入待同步', async () => {
+    await db.meta.put({ key: 'lastSyncAt', value: '2026-12-01T00:00:00.000Z' });
+    await db.offers.put(makeOffer({ id: 'g1', updatedAt: 'garbage' }));
+
+    expect((await pendingBreakdown()).offers).toBe(0);
+  });
+
+  it('createdAt 非法时 canonical 稳定，不会每次回填 now', () => {
+    const bad = payload([
+      makeOffer({ id: 'x', createdAt: 'garbage', updatedAt: '2026-12-01T00:00:00.000Z' })
+    ]);
+
+    const first = canonicalPayload(bad);
+    const second = canonicalPayload(bad);
+
+    expect(first).toBe(second);
+    expect(first).toContain('1970-01-01T00:00:00.000Z');
+  });
+
 describe('快照恢复与同步的一致性', () => {
   it('撤销导入后，同步不会把被清掉的记录从远端拉回', async () => {
     const state: FakeState = { gists: new Map(), nextId: 0 };

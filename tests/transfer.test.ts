@@ -343,12 +343,16 @@ describe('导入时间戳归一（同步 LWW 依赖字符串比较）', () => {
     expect(isNewerOffer(parsed.offers[0], local)).toBe(false);
   });
 
-  it('无法解析的时间戳回退到创建/当前时间，不保留任意字符串', () => {
-    const offer = coerceOffer(
+  it('无法解析的时间戳归一为最旧值，缺字段才回退当前时间', () => {
+    const bad = coerceOffer(
       { provider: 'wiro', title: '坏时间', createdAt: '昨天', updatedAt: '???' },
       '2026-12-03T00:00:00.000Z'
     );
-    expect(offer?.createdAt).toBe('2026-12-03T00:00:00.000Z');
-    expect(offer?.updatedAt).toBe('2026-12-03T00:00:00.000Z');
+    expect(bad?.createdAt).toBe('1970-01-01T00:00:00.000Z');
+    expect(bad?.updatedAt).toBe('1970-01-01T00:00:00.000Z');
+
+    const missing = coerceOffer({ provider: 'wiro', title: '缺字段' }, '2026-12-03T00:00:00.000Z');
+    expect(missing?.createdAt).toBe('2026-12-03T00:00:00.000Z');
+    expect(missing?.updatedAt).toBe('2026-12-03T00:00:00.000Z');
   });
 });
