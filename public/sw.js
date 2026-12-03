@@ -6,32 +6,34 @@ const offline = () => new Response('', { status: 504, statusText: 'Offline' });
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(SHELL_CACHE)
-      .then((cache) =>
-        // 逐项写入：任一文件失败不应让整次更新失败
-        Promise.all(
-          SHELL.map((url) =>
-            cache.add(new Request(url, { cache: 'reload' })).catch(() => undefined)
-          )
-        )
-      )
-      .then(() => self.skipWaiting())
+    caches.open(SHELL_CACHE).then(async (cache) => {
+      const results = await Promise.allSettled(
+        SHELL.map((url) => cache.add(new Request(url, { cache: 'reload' })))
+      );
+      // 任一壳资源失败都不让新 SW 接管：否则 activate 会删掉唯一的旧缓存，
+      // 之后离线导航直接落到 504，且浏览器不会再重试这次安装。
+      if (results.some((result) => result.status === 'rejected')) {
+        await caches.delete(SHELL_CACHE);
+        throw new Error('shell precache failed');
+      }
+      await self.skipWaiting();
+    })
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((key) => key.startsWith('cyber-egg-') && key !== SHELL_CACHE)
-            .map((key) => caches.delete(key))
-        )
-      )
-      .then(() => self.clients.claim())
+    caches.keys().then(async (keys) => {
+      // 删除旧壳前先确认新壳至少含入口页；不完整时保留上一版缓存作为离线回退。
+      const current = await caches.open(SHELL_CACHE);
+      if (!(await current.match('./', { ignoreSearch: true }))) return;
+      await Promise.all(
+        keys
+          .filter((key) => key.startsWith('cyber-egg-') && key !== SHELL_CACHE)
+          .map((key) => caches.delete(key))
+      );
+      await self.clients.claim();
+    })
   );
 });
 
@@ -51,11 +53,11 @@ self.addEventListener('fetch', (event) => {
           .then((response) => {
             if (response.ok) {
               const copy = response.clone();
-              caches
+              return caches
                 .open(SHELL_CACHE)
                 .then((cache) => cache.put(new Request(url.origin + url.pathname), copy))
-                .catch(() => undefined);
-              return response;
+                .catch(() => undefined)
+                .then(() => response);
             }
             return cached || response;
           })
@@ -65,6 +67,8 @@ self.addEventListener('fetch', (event) => {
               .match('./', { ignoreSearch: true })
               .then((root) => root || offline())
           );
+        // 1.5 秒竞速可能让 respondWith 先结束；waitUntil 保活写入，避免 SW 被回收丢写。
+        event.waitUntil(network.then(() => undefined).catch(() => undefined));
 
         if (!cached) return network;
         const timer = new Promise((resolve) => setTimeout(() => resolve(cached), 1500));
@@ -81,15 +85,16 @@ self.addEventListener('fetch', (event) => {
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
-            caches
+            return caches
               .open(SHELL_CACHE)
               .then((cache) => cache.put(request, copy))
-              .catch(() => undefined);
-            return response;
+              .catch(() => undefined)
+              .then(() => response);
           }
           return cached || response;
         })
         .catch(() => cached || offline());
+      event.waitUntil(network.then(() => undefined).catch(() => undefined));
       return cached || network;
     })
   );
