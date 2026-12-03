@@ -800,6 +800,36 @@ describe('载荷形状校验', () => {
     expect(parsed?.viewDeletes.v1).toBe(new Date(1764800000000).toISOString());
   });
 
+  it('毫秒与秒级 epoch 的 updatedAt 都被接受并归一', () => {
+    const ms = parseSyncPayload(
+      JSON.stringify({
+        offers: [{ id: 'o1', provider: 'wiro', title: '毫秒', updatedAt: 1764800000000 }]
+      })
+    );
+    expect(ms?.offers[0].updatedAt).toBe(new Date(1764800000000).toISOString());
+
+    const sec = parseSyncPayload(
+      JSON.stringify({
+        offers: [{ id: 'o2', provider: 'wiro', title: '秒', updatedAt: 1764800000 }]
+      })
+    );
+    expect(sec?.offers[0].updatedAt).toBe(new Date(1764800000 * 1000).toISOString());
+
+    const tomb = parseSyncPayload(JSON.stringify({ viewDeletes: { v1: 1764800000 } }));
+    expect(tomb?.viewDeletes.v1).toBe(new Date(1764800000 * 1000).toISOString());
+  });
+
+  it('越界数字墓碑只跳过该条，不让整包解析失败', () => {
+    const parsed = parseSyncPayload(
+      JSON.stringify({
+        viewDeletes: { bad: 8640000000000001, ok: '2026-12-01T00:00:00.000Z' }
+      })
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed?.viewDeletes.bad).toBeUndefined();
+    expect(parsed?.viewDeletes.ok).toBe('2026-12-01T00:00:00.000Z');
+  });
+
   it('viewDeletes 为数组时忽略，不生成数字键墓碑', () => {
     const parsed = parseSyncPayload(
       JSON.stringify({ viewDeletes: ['2026-12-01T00:00:00.000Z'] })

@@ -59,11 +59,22 @@ function asDate(value: unknown): string | undefined {
   return date.toISOString().slice(0, 10) === text ? text : undefined;
 }
 
+/** 毫秒/秒级 epoch → ISO；越界返回 undefined（new Date 越界会抛 RangeError）。 */
+function epochToIso(value: number): string | undefined {
+  if (!Number.isFinite(value)) return undefined;
+  // 1e12 以下按秒级 epoch 处理（另一台设备/工具常用秒），其余按毫秒。
+  const ms = Math.abs(value) < 1e12 ? value * 1000 : value;
+  if (Math.abs(ms) > 8.64e15) return undefined;
+  const date = new Date(ms);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
+
 /**
  * 时间戳归一成 ISO。导入的 JSON/CSV 可能写 `2026/12/05` 这类格式，
  * 而同步的 LWW 用字符串比较：第 5 位的 `/` 大于 `-`，旧记录会压过新记录。
  */
 export function asTimestamp(value: unknown): string | undefined {
+  if (typeof value === 'number') return epochToIso(value);
   const text = asString(value, 40);
   if (!text) return undefined;
   const ms = Date.parse(text);

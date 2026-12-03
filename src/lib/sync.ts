@@ -514,7 +514,7 @@ function hasInvalidUpdatedAt(item: unknown): boolean {
   if (!item || typeof item !== 'object') return false;
   const value = (item as Record<string, unknown>).updatedAt;
   if (value === undefined) return false;
-  return typeof value !== 'string' || asTimestamp(value) === undefined;
+  return asTimestamp(value) === undefined;
 }
 
 export function parseSyncPayload(text: string): SyncPayload | null {
@@ -553,13 +553,8 @@ export function parseSyncPayload(text: string): SyncPayload | null {
     const viewDeletes: Record<string, string> = {};
     for (const [id, ts] of Object.entries(rawDeletes)) {
       // 墓碑时间戳要归一：字符串比较下 '2026/01/05' 会大于 '2026-02-01T…'，误删更新的视图。
-      // 其它设备/工具可能写 epoch 数字；数组形状在上一行已拒绝，避免生成 "0"/"1" 假墓碑。
-      const stamp =
-        typeof ts === 'string'
-          ? asTimestamp(ts)
-          : typeof ts === 'number' && Number.isFinite(ts)
-            ? new Date(ts).toISOString()
-            : undefined;
+      // 其它设备/工具可能写秒/毫秒 epoch；asTimestamp 负责换算与越界保护，数组形状已拒绝。
+      const stamp = asTimestamp(ts);
       if (stamp) viewDeletes[id] = stamp;
     }
 
