@@ -186,7 +186,8 @@ export const HOLDING_LABELS: Record<string, string> = {
 export function formatAmount(grant: { unit: string; amount?: number; unlimited?: boolean }): string {
   const unit = LABELS[grant.unit] ?? grant.unit;
   if (grant.unlimited) return `${unit} ∞`;
-  if (grant.amount === undefined) return unit;
+  // 旧版本清空数字框会落库 null/NaN；按「未填」只显示单位，而不是字面量「$null」。
+  if (typeof grant.amount !== 'number' || !Number.isFinite(grant.amount)) return unit;
   const n = grant.amount;
   const compact =
     Math.abs(n) >= 1_000_000

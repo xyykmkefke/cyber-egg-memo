@@ -24,6 +24,11 @@ export const CLAIM_STATES: ClaimState[] = [
 
 export const HOLDING_STATES: HoldingState[] = ['none', 'held', 'partial', 'used_up', 'expired'];
 
+/** 旧版本把清空的数字框存成 null；NaN 会让 addDays 抛 RangeError，都按「未填」处理。 */
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
 export function claimState(offer: Offer, today: string): ClaimState {
   if (offer.status === 'invalid') return 'invalid';
   if (offer.acquisition.mode === 'none') return 'not_required';
@@ -46,7 +51,7 @@ export function claimState(offer: Offer, today: string): ClaimState {
 
 export function isGrantExpired(grant: Grant, offer: Offer, today: string): boolean {
   if (grant.validUntil && today > grant.validUntil) return true;
-  if (grant.validDays !== undefined && offer.claimedAt && today > addDays(offer.claimedAt, grant.validDays)) {
+  if (isFiniteNumber(grant.validDays) && offer.claimedAt && today > addDays(offer.claimedAt, grant.validDays)) {
     return true;
   }
   return false;
@@ -105,7 +110,7 @@ export function earliestDeadline(offer: Offer): string | null {
   if (offer.usageDeadline) dates.push(offer.usageDeadline);
   for (const g of offer.grants) {
     if (g.validUntil) dates.push(g.validUntil);
-    if (g.validDays !== undefined && offer.claimedAt) dates.push(addDays(offer.claimedAt, g.validDays));
+    if (isFiniteNumber(g.validDays) && offer.claimedAt) dates.push(addDays(offer.claimedAt, g.validDays));
   }
   if (dates.length === 0) return null;
   return dates.sort()[0];

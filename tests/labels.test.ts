@@ -89,4 +89,10 @@ describe('label / formatAmount', () => {
     expect(formatAmount({ unit: 'requests', unlimited: true })).toBe('请求 ∞');
     expect(formatAmount({ unit: 'gb' })).toBe('GB');
   });
+
+  it('存量数据里的 null / NaN 数量按未填处理，不显示字面量 null', () => {
+    expect(formatAmount({ unit: 'usd', amount: null as never })).toBe('USD');
+    expect(formatAmount({ unit: 'tokens', amount: Number.NaN })).toBe('tokens');
+    expect(formatAmount({ unit: 'cny', amount: Number.POSITIVE_INFINITY })).toBe('CNY');
+  });
 });

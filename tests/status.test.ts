@@ -86,6 +86,24 @@ describe('access 与时限', () => {
     expect(isGrantExpired(grant, offer, '2026-11-27')).toBe(false);
     expect(isGrantExpired(grant, offer, '2026-11-28')).toBe(true);
   });
+
+  it('存量数据里的 validDays=null 不参与过期与截止日计算', () => {
+    const offer = makeOffer({
+      status: 'claimed',
+      claimedAt: '2026-11-01',
+      claimWindow: {},
+      availability: {},
+      usageDeadline: undefined,
+      grants: [{ unit: 'usd', amount: 10, scope: 'total', validDays: null as never }]
+    });
+    // 修复前 validDays=null 被 addDays 当作 0 天，领取次日即判过期，截止日退化成领取日。
+    expect(isGrantExpired(offer.grants[0], offer, '2026-11-02')).toBe(false);
+    expect(earliestDeadline(offer)).toBeNull();
+    // NaN 会让 addDays 产出 Invalid Date 并在 toISOString 抛 RangeError。
+    expect(
+      isGrantExpired({ ...offer.grants[0], validDays: Number.NaN }, offer, '2026-11-02')
+    ).toBe(false);
+  });
 });
 
 describe('持有状态：自动到账', () => {
