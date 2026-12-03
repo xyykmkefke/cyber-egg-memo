@@ -1,6 +1,6 @@
 import { writable } from 'svelte/store';
 import { db } from './db';
-import { coerceOffer, coerceView } from './transfer';
+import { asTimestamp, coerceOffer, coerceView } from './transfer';
 import { getClientId, load, loadViews } from './store';
 import { newId } from './id';
 import { broadcastChange } from './crosstab';
@@ -183,10 +183,18 @@ export async function pendingBreakdown(): Promise<{ offers: number; views: numbe
   if (!last) {
     return { offers: await db.offers.count(), views: await db.views.count() };
   }
+  // 与 LWW 同口径按时间值比较：旧库里 2026/01/05 这类写法按字符串会恒大于 ISO。
+  const lastMs = Date.parse(last);
+  const isAfter = (value: string): boolean => {
+    const ms = Date.parse(value);
+    return Number.isNaN(ms) || Number.isNaN(lastMs) ? value > last : ms > lastMs;
+  };
   const [offers, changedViews, viewDeletes] = await Promise.all([
-    db.offers.filter((offer) => offer.updatedAt > last).count(),
-    db.views.filter((view) => view.updatedAt > last).count(),
-    db.ops.filter((op) => op.entity === 'view' && op.type === 'delete' && op.ts > last).toArray()
+    db.offers.filter((offer) => isAfter(offer.updatedAt)).count(),
+    db.views.filter((view) => isAfter(view.updatedAt)).count(),
+    db.ops
+      .filter((op) => op.entity === 'view' && op.type === 'delete' && isAfter(op.ts))
+      .toArray()
   ]);
   // 视图删除后表里已没有对应记录，只能从操作日志的删除墓碑统计，否则会误显示「已同步」。
   const deletedViews = new Set(viewDeletes.map((op) => op.recordId));
@@ -579,12 +587,23 @@ async function collectViewDeletes(): Promise<Record<string, string>> {
   return deletes;
 }
 
+/** 本地库可能存有旧版本导入的非 ISO 时间戳；按字符串比较前统一归一到 ISO。 */
+function withIsoStamps<T extends { createdAt: string; updatedAt: string }>(row: T): T {
+  return {
+    ...row,
+    createdAt: asTimestamp(row.createdAt) ?? row.createdAt,
+    updatedAt: asTimestamp(row.updatedAt) ?? row.updatedAt
+  };
+}
+
 async function buildLocalPayload(): Promise<SyncPayload> {
-  const [offers, views, viewDeletes] = await Promise.all([
+  const [offerRows, viewRows, viewDeletes] = await Promise.all([
     db.offers.toArray(),
     db.views.toArray(),
     collectViewDeletes()
   ]);
+  const offers = offerRows.map(withIsoStamps);
+  const views = viewRows.map(withIsoStamps);
   return {
     app: 'cyber-egg-memo',
     schemaVersion: SCHEMA_VERSION,
@@ -670,8 +689,13 @@ export function mergePayload(
 
 async function applyMerged(merged: SyncPayload): Promise<number> {
   let changed = 0;
-  const localOffers = new Map((await db.offers.toArray()).map((offer) => [offer.id, offer]));
-  const localViews = new Map((await db.views.toArray()).map((view) => [view.id, view]));
+  // 本地行的时间戳先归一，否则与远端 ISO 字符串比较时 '2026/01/05' 会压过 '2026-02-01'。
+  const localOffers = new Map(
+    (await db.offers.toArray()).map((offer) => [offer.id, withIsoStamps(offer)])
+  );
+  const localViews = new Map(
+    (await db.views.toArray()).map((view) => [view.id, withIsoStamps(view)])
+  );
   const mergedViewIds = new Set(merged.views.map((view) => view.id));
 
   await db.transaction('rw', db.offers, db.views, async () => {

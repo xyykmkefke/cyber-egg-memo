@@ -530,6 +530,89 @@ describe('待同步计数', () => {
   });
 });
 
+describe('本地库存量时间戳', () => {
+  it('非 ISO 的旧记录不再压过远端 ISO 新记录，待同步也归零', async () => {
+    await db.offers.put(
+      makeOffer({
+        id: 'o1',
+        title: '本地旧',
+        createdAt: '2026/01/05',
+        updatedAt: '2026/01/05',
+        clientId: 'dev-a'
+      })
+    );
+    await db.views.put({
+      id: 'v1',
+      name: '本地旧视图',
+      filter: { ...defaultFilter(), claim: ['open'] },
+      createdAt: '2026/01/05',
+      updatedAt: '2026/01/05'
+    });
+
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    const gist = seedGist(
+      state,
+      payload(
+        [
+          makeOffer({
+            id: 'o1',
+            title: '远端新',
+            updatedAt: '2026-02-01T00:00:00.000Z',
+            clientId: 'dev-b'
+          })
+        ],
+        [
+          {
+            id: 'v1',
+            name: '远端新视图',
+            filter: { ...defaultFilter(), claim: ['open'] },
+            createdAt: '2026-02-01T00:00:00.000Z',
+            updatedAt: '2026-02-01T00:00:00.000Z'
+          }
+        ]
+      )
+    );
+
+    await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
+
+    // 修复前 "2026/01/05" 按字符串大于 "2026-02-01T…"，本地旧记录胜出且待同步恒为 1。
+    expect((await db.offers.get('o1'))?.title).toBe('远端新');
+    expect((await db.views.get('v1'))?.name).toBe('远端新视图');
+    expect((await pendingBreakdown()).offers).toBe(0);
+    expect(gist.content).toContain('远端新');
+  });
+
+  it('本地确实更新时保留本地，待同步按时间值归零', async () => {
+    await db.offers.put(
+      makeOffer({
+        id: 'o1',
+        title: '本地新',
+        createdAt: '2026/03/01',
+        updatedAt: '2026/03/01',
+        clientId: 'dev-a'
+      })
+    );
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    seedGist(
+      state,
+      payload([
+        makeOffer({
+          id: 'o1',
+          title: '远端旧',
+          updatedAt: '2026-02-01T00:00:00.000Z',
+          clientId: 'dev-b'
+        })
+      ])
+    );
+
+    await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
+
+    expect((await db.offers.get('o1'))?.title).toBe('本地新');
+    // 库内仍是 2026/03/01，但比较按时间值，已同步后不应再计入待同步。
+    expect((await pendingBreakdown()).offers).toBe(0);
+  });
+});
+
 describe('快照恢复与同步的一致性', () => {
   it('撤销导入后，同步不会把被清掉的记录从远端拉回', async () => {
     const state: FakeState = { gists: new Map(), nextId: 0 };

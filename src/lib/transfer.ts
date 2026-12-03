@@ -63,7 +63,7 @@ function asDate(value: unknown): string | undefined {
  * 时间戳归一成 ISO。导入的 JSON/CSV 可能写 `2026/12/05` 这类格式，
  * 而同步的 LWW 用字符串比较：第 5 位的 `/` 大于 `-`，旧记录会压过新记录。
  */
-function asTimestamp(value: unknown): string | undefined {
+export function asTimestamp(value: unknown): string | undefined {
   const text = asString(value, 40);
   if (!text) return undefined;
   const ms = Date.parse(text);

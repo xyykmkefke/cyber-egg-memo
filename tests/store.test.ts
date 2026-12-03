@@ -448,4 +448,18 @@ describe('载入时补齐损坏行的结构字段', () => {
     expect(saved.acquisition.mode).toBe('manual');
     expect(saved.rev).toBe(1);
   });
+
+  it('载入时把非 ISO 时间戳归一为 ISO', async () => {
+    await db.offers.put(
+      makeOffer({ id: 'stamp', createdAt: '2026/12/05', updatedAt: '2026/12/05' })
+    );
+
+    await load();
+
+    const row = get(offers).find((item) => item.id === 'stamp');
+    const expected = new Date('2026/12/05').toISOString();
+    // 修复前原样保留，按字符串排序/比较会把 12-05 排在 12-10 之后。
+    expect(row?.createdAt).toBe(expected);
+    expect(row?.updatedAt).toBe(expected);
+  });
 });

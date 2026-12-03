@@ -4,7 +4,7 @@ import { periodKey, todayISO } from './dates';
 import { newId } from './id';
 import { canonicalProvider, providerAliasTarget } from './providers';
 import { broadcastChange } from './crosstab';
-import { planImport, type ConflictMode, type ImportPlan } from './transfer';
+import { planImport, asTimestamp, type ConflictMode, type ImportPlan } from './transfer';
 import { normalizeFilter, type FilterState, type SavedView } from './filter';
 import type { Access, Eligibility, Grant, Offer, OpLog, OfferStatus, OpType } from './types';
 
@@ -115,7 +115,11 @@ function repairLoadedOffer(offer: Offer): Offer {
       apiCompat: access.apiCompat ?? 'none',
       credential: access.credential ?? 'none'
     },
-    rev: typeof offer.rev === 'number' && Number.isFinite(offer.rev) ? offer.rev : 0
+    rev: typeof offer.rev === 'number' && Number.isFinite(offer.rev) ? offer.rev : 0,
+    // 旧版本导入落库的时间戳可能是 2026/01/05 这类写法；排序与同步 LWW 都按字符串比较，
+    // 不归一会让旧记录压过新记录。
+    createdAt: asTimestamp(offer.createdAt) ?? offer.createdAt,
+    updatedAt: asTimestamp(offer.updatedAt) ?? offer.updatedAt
   };
 }
 
