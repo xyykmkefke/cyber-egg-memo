@@ -3,15 +3,19 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { get } from 'svelte/store';
 import { db } from '../src/lib/db';
 import {
+  batchAddTags,
+  batchClaim,
   batchSetStatus,
   batchSetVerified,
   clearAllData,
   getBackupStatus,
   getDefaultViewId,
   importOffers,
+  load,
   loadViews,
   markExported,
   normalizeProviders,
+  offers,
   renameView,
   restoreOffers,
   restoreView,
@@ -23,6 +27,7 @@ import { defaultFilter, applyFilter, type SavedView } from '../src/lib/filter';
 import { parseBackup } from '../src/lib/transfer';
 import { earliestDeadline, holdingState, isGrantExpired } from '../src/lib/status';
 import { formatAmount } from '../src/lib/labels';
+import type { Offer } from '../src/lib/types';
 import { makeOffer } from './factory';
 
 function makeView(id: string, name = '学生'): SavedView {
@@ -354,5 +359,93 @@ describe('数字输入框清空（null）不写入额度字段', () => {
     expect(saved.grants[0]).not.toHaveProperty('amount');
     // 修复前 amount=null 会渲染成字面量「$null」。
     expect(formatAmount(saved.grants[0])).not.toContain('null');
+  });
+});
+
+describe('载入时补齐损坏行的结构字段', () => {
+  it('缺 grants/tags/eligibility/access/acquisition 的行不会让列表与编辑器崩', async () => {
+    const broken = {
+      ...makeOffer({ id: 'broken' }),
+      grants: undefined,
+      tags: undefined,
+      eligibility: undefined,
+      access: undefined,
+      acquisition: undefined
+    } as unknown as Offer;
+    await db.offers.put(broken);
+
+    await load();
+
+    const row = get(offers).find((item) => item.id === 'broken');
+    expect(row).toBeTruthy();
+    // 修复前这些字段是 undefined：EggRow 读 grants[0]/tags.slice、
+    // EggEditor.normalize 读 grants.length 都会直接抛 TypeError。
+    expect(row?.grants).toEqual([]);
+    expect(row?.tags).toEqual([]);
+    expect(row?.eligibility).toEqual(['general']);
+    expect(row?.access.channels).toEqual([]);
+    expect(row?.access.apiCompat).toBe('none');
+    expect(row?.access.credential).toBe('none');
+    expect(row?.acquisition.mode).toBe('manual');
+  });
+
+  it('缺 access.channels 但 access 对象存在时也会补齐', async () => {
+    await db.offers.put(
+      makeOffer({
+        id: 'half',
+        access: { channels: undefined as never, apiCompat: 'native', credential: 'api_key' }
+      })
+    );
+
+    await load();
+
+    const row = get(offers).find((item) => item.id === 'half');
+    expect(row?.access.channels).toEqual([]);
+    expect(row?.access.apiCompat).toBe('native');
+  });
+
+  it('批量操作对损坏行不再抛错，rev 正常递增', async () => {
+    await db.offers.put({
+      ...makeOffer({ id: 'b2' }),
+      grants: undefined,
+      tags: undefined,
+      acquisition: undefined,
+      rev: undefined
+    } as unknown as Offer);
+
+    // 修复前 updateMany 里 [...offer.tags] / offer.acquisition.cadence 会抛 TypeError，整批回滚。
+    await batchAddTags(['b2'], [' 新标签 ']);
+    const afterTag = await db.offers.get('b2');
+    expect(afterTag?.tags).toEqual(['新标签']);
+    expect(afterTag?.rev).toBe(1);
+
+    await db.offers.put({
+      ...makeOffer({ id: 'b4' }),
+      grants: undefined,
+      tags: undefined,
+      acquisition: undefined,
+      rev: undefined
+    } as unknown as Offer);
+    await batchClaim(['b4']);
+    const afterClaim = await db.offers.get('b4');
+    expect(afterClaim?.status).toBe('claimed');
+    expect(afterClaim?.acquisition.mode).toBe('manual');
+    expect(afterClaim?.rev).toBe(1);
+  });
+
+  it('saveOffer 对缺字段的行补默认值后再保存', async () => {
+    // 修复前 input.grants.map 直接抛 TypeError。
+    const saved = await saveOffer({
+      ...makeOffer({ id: 'b3' }),
+      grants: undefined,
+      tags: undefined,
+      acquisition: undefined,
+      rev: undefined as never
+    } as unknown as Offer);
+
+    expect(saved.grants).toEqual([]);
+    expect(saved.tags).toEqual([]);
+    expect(saved.acquisition.mode).toBe('manual');
+    expect(saved.rev).toBe(1);
   });
 });

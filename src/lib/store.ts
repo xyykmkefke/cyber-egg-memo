@@ -6,7 +6,7 @@ import { canonicalProvider, providerAliasTarget } from './providers';
 import { broadcastChange } from './crosstab';
 import { planImport, type ConflictMode, type ImportPlan } from './transfer';
 import { normalizeFilter, type FilterState, type SavedView } from './filter';
-import type { Eligibility, Grant, Offer, OpLog, OfferStatus, OpType } from './types';
+import type { Access, Eligibility, Grant, Offer, OpLog, OfferStatus, OpType } from './types';
 
 export const offers = writable<Offer[]>([]);
 export const savedViews = writable<SavedView[]>([]);
@@ -43,7 +43,7 @@ function makeOp(
 
 export async function load(): Promise<void> {
   const rows = await db.offers.toArray();
-  offers.set(rows.filter((o) => !o.deletedAt));
+  offers.set(rows.filter((o) => !o.deletedAt).map(repairLoadedOffer));
 }
 
 const EXPORT_KEY = 'lastExportAt';
@@ -93,6 +93,32 @@ function normalizeGrant(grant: Grant): Grant {
   return clean;
 }
 
+/**
+ * 载入时补齐缺失的结构字段。历史版本或外部写入可能留下缺 grants/tags/access 的行，
+ * 直接渲染会让 EggRow（grants[0] / tags.slice）和 EggEditor（grants.length）抛
+ * TypeError，整个列表或编辑器不可用。这里只补结构，不改业务字段。
+ */
+function repairLoadedOffer(offer: Offer): Offer {
+  const access = offer.access ?? ({} as Access);
+  return {
+    ...offer,
+    grants: Array.isArray(offer.grants) ? offer.grants.map(normalizeGrant) : [],
+    tags: Array.isArray(offer.tags) ? offer.tags : [],
+    eligibility:
+      Array.isArray(offer.eligibility) && offer.eligibility.length > 0
+        ? offer.eligibility
+        : ['general'],
+    acquisition: offer.acquisition ?? { mode: 'manual', cadence: 'once' },
+    access: {
+      ...access,
+      channels: Array.isArray(access.channels) ? access.channels : [],
+      apiCompat: access.apiCompat ?? 'none',
+      credential: access.credential ?? 'none'
+    },
+    rev: typeof offer.rev === 'number' && Number.isFinite(offer.rev) ? offer.rev : 0
+  };
+}
+
 /** 与 coerceOffer 同一口径：张数/次数只保留总数大于 0 的记录，已用夹在 [0, total]。 */
 function normalizeQuantity(quantity: Offer['quantity']): Offer['quantity'] {
   if (!quantity || !(quantity.total > 0)) return undefined;
@@ -103,25 +129,26 @@ function normalizeQuantity(quantity: Offer['quantity']): Offer['quantity'] {
 export async function saveOffer(input: Offer): Promise<Offer> {
   const clientId = await ensureClientId();
   const now = new Date().toISOString();
-  const isNew = !input.createdAt;
+  const base = repairLoadedOffer(input);
+  const isNew = !base.createdAt;
   // 只有「已领」或「自动到账」才保留领取痕迹；改回未领/失效时清掉，避免统计与有效期按已领算。
   // 自动到账按设计登录即持有，领取日（到账日）是「领取后 N 天」到期推算的唯一依据，不能丢。
-  const keepClaimTraces = input.status === 'claimed' || input.acquisition?.mode === 'auto';
+  const keepClaimTraces = base.status === 'claimed' || base.acquisition?.mode === 'auto';
   const record: Offer = {
-    ...input,
-    id: input.id || newId(),
-    provider: canonicalProvider(input.provider),
-    claimedAt: keepClaimTraces ? input.claimedAt : undefined,
+    ...base,
+    id: base.id || newId(),
+    provider: canonicalProvider(base.provider),
+    claimedAt: keepClaimTraces ? base.claimedAt : undefined,
     acquisition: keepClaimTraces
-      ? input.acquisition
-      : { ...input.acquisition, lastClaimedPeriod: undefined },
-    tags: normalizeTags(input.tags),
-    grants: input.grants.map(normalizeGrant),
-    quantity: normalizeQuantity(input.quantity),
-    createdAt: input.createdAt || now,
+      ? base.acquisition
+      : { ...base.acquisition, lastClaimedPeriod: undefined },
+    tags: normalizeTags(base.tags),
+    grants: base.grants.map(normalizeGrant),
+    quantity: normalizeQuantity(base.quantity),
+    createdAt: base.createdAt || now,
     updatedAt: now,
-    rev: input.rev + 1,
-    clientId: input.clientId || clientId
+    rev: base.rev + 1,
+    clientId: base.clientId || clientId
   };
 
   const op = makeOp(clientId, now, isNew ? 'create' : 'update', 'offer', record.id, record);
@@ -177,8 +204,9 @@ async function updateMany(
   const now = new Date().toISOString();
   const current = await db.offers.bulkGet(ids);
   const records: Offer[] = [];
-  for (const offer of current) {
-    if (!offer) continue;
+  for (const raw of current) {
+    if (!raw) continue;
+    const offer = repairLoadedOffer(raw);
     records.push({
       ...offer,
       ...mutate(offer),
@@ -269,7 +297,7 @@ export async function batchRemove(ids: string[]): Promise<void> {
   const records: Offer[] = [];
   for (const offer of current) {
     if (!offer) continue;
-    records.push({ ...offer, deletedAt: now, updatedAt: now, rev: offer.rev + 1 });
+    records.push({ ...offer, deletedAt: now, updatedAt: now, rev: (offer.rev ?? 0) + 1 });
   }
   if (records.length === 0) return;
 
@@ -326,7 +354,7 @@ export async function clearAllData(): Promise<{ offers: number; views: number }>
         ...offer,
         deletedAt: now,
         updatedAt: now,
-        rev: offer.rev + 1
+        rev: (offer.rev ?? 0) + 1
       };
       await db.offers.put(record);
       await db.ops.put(makeOp(clientId, now, 'delete', 'offer', record.id, record));
