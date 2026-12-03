@@ -142,6 +142,54 @@ describe('恢复快照与视图墓碑', () => {
       .toArray();
     expect(deleteOps.map((op) => op.recordId)).toEqual(['v2']);
   });
+
+  it('非 ISO 的旧墓碑早于视图更新时会补写新墓碑', async () => {
+    await db.views.put(makeView('v1', '2026-11-01T00:00:00.000Z'));
+    const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+
+    await db.views.put({ ...makeView('v2', '备用'), updatedAt: '2026-03-01T00:00:00.000Z' });
+    await db.ops.put({
+      opId: 'del-v2',
+      clientId: 'c1',
+      ts: '2026/02/01',
+      type: 'delete',
+      entity: 'view',
+      recordId: 'v2'
+    });
+
+    await restoreSnapshot(snapshot.id);
+
+    const ops = (await db.ops.toArray()).filter(
+      (op) => op.entity === 'view' && op.type === 'delete' && op.recordId === 'v2'
+    );
+    // 修复前 '2026/02/01' 按字符串大于 '2026-03-01T…'，误判为已覆盖而跳过补写。
+    expect(ops).toHaveLength(2);
+    const newest = ops.map((op) => Date.parse(op.ts)).reduce((a, b) => (b > a ? b : a), 0);
+    expect(newest).toBeGreaterThan(Date.parse('2026-03-01T00:00:00.000Z'));
+  });
+
+  it('非 ISO 的旧墓碑晚于视图更新时不会重复写', async () => {
+    await db.views.put(makeView('v1', '2026-11-01T00:00:00.000Z'));
+    const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+
+    await db.views.put({ ...makeView('v2', '备用'), updatedAt: '2026-04-01T00:00:00.000Z' });
+    await db.ops.put({
+      opId: 'del-v2b',
+      clientId: 'c1',
+      ts: '05/01/2026',
+      type: 'delete',
+      entity: 'view',
+      recordId: 'v2'
+    });
+
+    await restoreSnapshot(snapshot.id);
+
+    const ops = (await db.ops.toArray()).filter(
+      (op) => op.entity === 'view' && op.type === 'delete' && op.recordId === 'v2'
+    );
+    // 修复前 '05/01/2026' 按字符串小于 '2026-04-01T…'，会多写一条。
+    expect(ops).toHaveLength(1);
+  });
 });
 
 describe('恢复快照的跨标签页通知', () => {

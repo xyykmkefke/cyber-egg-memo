@@ -1,5 +1,5 @@
 import { db } from './db';
-import { buildBackup, parseBackup } from './transfer';
+import { buildBackup, parseBackup, asTimestamp } from './transfer';
 import { newId } from './id';
 import { SCHEMA_VERSION } from './types';
 import type { Offer, OpLog, Snapshot } from './types';
@@ -141,8 +141,10 @@ export async function restoreSnapshot(
     const latestViewDelete = new Map<string, string>();
     for (const op of ops) {
       if (op.entity !== 'view' || op.type !== 'delete') continue;
-      if (!latestViewDelete.has(op.recordId) || op.ts > latestViewDelete.get(op.recordId)!) {
-        latestViewDelete.set(op.recordId, op.ts);
+      // op.ts 可能是非 ISO 旧值；先归一再比较，避免 '2026/02/01' 被误判为最新。
+      const ts = asTimestamp(op.ts) ?? op.ts;
+      if (!latestViewDelete.has(op.recordId) || ts > latestViewDelete.get(op.recordId)!) {
+        latestViewDelete.set(op.recordId, ts);
       }
     }
 
@@ -164,7 +166,9 @@ export async function restoreSnapshot(
       await db.views.delete(view.id);
       // 已有不早于该视图修改时间的删除墓碑时不重复写，避免每次恢复都堆一条。
       const priorDelete = latestViewDelete.get(view.id);
-      if (!priorDelete || priorDelete < view.updatedAt) {
+      // 视图 updatedAt 也可能来自旧导入的非 ISO 值，比较前同样归一。
+      const viewUpdatedAt = asTimestamp(view.updatedAt) ?? view.updatedAt;
+      if (!priorDelete || priorDelete < viewUpdatedAt) {
         await db.ops.put(makeOp(clientId, now, 'delete', 'view', view.id, { name: view.name }));
       }
     }
