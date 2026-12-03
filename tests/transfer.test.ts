@@ -13,6 +13,7 @@ import {
 } from '../src/lib/transfer';
 import { defaultFilter, type SavedView } from '../src/lib/filter';
 import { earliestDeadline } from '../src/lib/status';
+import { isNewerOffer } from '../src/lib/sync';
 
 describe('coerceOffer', () => {
   it('拒绝缺少平台或标题的记录', () => {
@@ -267,5 +268,35 @@ describe('自动到账的领取痕迹', () => {
       acquisition: { mode: 'auto' }
     });
     expect(offer?.claimedAt).toBe('2026-01-05');
+  });
+});
+
+describe('导入时间戳归一（同步 LWW 依赖字符串比较）', () => {
+  it('非 ISO 的 createdAt/updatedAt 归一为 ISO，旧记录不再压过新记录', () => {
+    const parsed = parseBackup(
+      JSON.stringify({
+        offers: [{ provider: 'wiro', title: '旧记录', createdAt: '2026/12/05', updatedAt: '2026/12/05' }],
+        views: [{ id: 'v1', name: '视图', updatedAt: '2026/12/05' }]
+      })
+    );
+
+    // `2026/12/05` 按运行环境时区解析（Node 与浏览器一致），这里只要求归一结果可比较。
+    const expected = new Date('2026/12/05').toISOString();
+    expect(parsed.offers[0].createdAt).toBe(expected);
+    expect(parsed.offers[0].updatedAt).toBe(expected);
+    expect(parsed.views[0].updatedAt).toBe(expected);
+
+    // 修复前 "2026/12/05" 与 "2026-12-10T…" 比较时第 5 位 "/" > "-"，旧记录被判更新。
+    const local = makeOffer({ id: 'x', updatedAt: '2026-12-10T00:00:00.000Z', clientId: 'a' });
+    expect(isNewerOffer(parsed.offers[0], local)).toBe(false);
+  });
+
+  it('无法解析的时间戳回退到创建/当前时间，不保留任意字符串', () => {
+    const offer = coerceOffer(
+      { provider: 'wiro', title: '坏时间', createdAt: '昨天', updatedAt: '???' },
+      '2026-12-03T00:00:00.000Z'
+    );
+    expect(offer?.createdAt).toBe('2026-12-03T00:00:00.000Z');
+    expect(offer?.updatedAt).toBe('2026-12-03T00:00:00.000Z');
   });
 });

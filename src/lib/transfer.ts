@@ -59,6 +59,17 @@ function asDate(value: unknown): string | undefined {
   return date.toISOString().slice(0, 10) === text ? text : undefined;
 }
 
+/**
+ * 时间戳归一成 ISO。导入的 JSON/CSV 可能写 `2026/12/05` 这类格式，
+ * 而同步的 LWW 用字符串比较：第 5 位的 `/` 大于 `-`，旧记录会压过新记录。
+ */
+function asTimestamp(value: unknown): string | undefined {
+  const text = asString(value, 40);
+  if (!text) return undefined;
+  const ms = Date.parse(text);
+  return Number.isNaN(ms) ? undefined : new Date(ms).toISOString();
+}
+
 function asUrl(value: unknown): string | undefined {
   const text = asString(value, 2048);
   if (!text) return undefined;
@@ -200,8 +211,8 @@ export function coerceOffer(raw: unknown, now: string = new Date().toISOString()
   const priorityRaw = asNumber(r.priority);
   const priority = priorityRaw === 1 || priorityRaw === 2 ? priorityRaw : 0;
 
-  const createdAt = asString(r.createdAt, 40) ?? now;
-  const updatedAt = asString(r.updatedAt, 40) ?? createdAt;
+  const createdAt = asTimestamp(r.createdAt) ?? now;
+  const updatedAt = asTimestamp(r.updatedAt) ?? createdAt;
   const rev = Math.max(0, Math.floor(asNumber(r.rev) ?? 0));
   const clientId = asString(r.clientId, 80) ?? '';
   // 与 store.saveOffer 同一口径：只有「已领」或「自动到账」保留领取痕迹。导入/同步来的
@@ -253,8 +264,8 @@ export function coerceView(raw: unknown, now: string = new Date().toISOString())
     id: asString(r.id, 80) ?? newId(),
     name,
     filter: normalizeFilter(r.filter),
-    createdAt: asString(r.createdAt, 40) ?? now,
-    updatedAt: asString(r.updatedAt, 40) ?? now
+    createdAt: asTimestamp(r.createdAt) ?? now,
+    updatedAt: asTimestamp(r.updatedAt) ?? now
   };
 }
 
