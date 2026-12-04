@@ -397,7 +397,8 @@ interface GistBody {
 }
 
 async function findGist(fetchImpl: typeof fetch, token: string): Promise<string | null> {
-  for (let page = 1; page <= 5; page++) {
+  // 逐页翻到短页为止；50 页（5000 个）只是防异常响应的安全上限。
+  for (let page = 1; page <= 50; page++) {
     const response = await gistRequest(
       fetchImpl,
       token,
@@ -511,7 +512,8 @@ function normalizePayload(payload: SyncPayload): SyncPayload {
 function rawId(value: unknown): string {
   if (!value || typeof value !== 'object') return '';
   const id = (value as Record<string, unknown>).id;
-  return typeof id === 'string' ? id : '';
+  // 空白 id 会变成 id 为空的幽灵记录：既无法推送也无法按 id 删除。
+  return typeof id === 'string' ? id.trim() : '';
 }
 
 /** updatedAt 存在但不是可解析的字符串时，coerce 会回填 now 让它凭空变最新，必须跳过。 */
@@ -760,8 +762,9 @@ async function applyMerged(merged: SyncPayload): Promise<number> {
   const localOffers = new Map(rawOffers.map((offer) => [offer.id, withIsoStamps(offer)]));
   const localViews = new Map(rawViews.map((view) => [view.id, withIsoStamps(view)]));
   const mergedViewIds = new Set(merged.views.map((view) => view.id));
+  const clientId = await getClientId();
 
-  await db.transaction('rw', db.offers, db.views, async () => {
+  await db.transaction('rw', db.offers, db.views, db.ops, async () => {
     // 先把本地非法时间戳写回归一值，避免每轮同步都重新归一（也让 DB 自愈）。
     for (const offer of rawOffers) {
       const fixed = withIsoStamps(offer);
@@ -798,6 +801,26 @@ async function applyMerged(merged: SyncPayload): Promise<number> {
       const current = localViews.get(id);
       if (current && !mergedViewIds.has(id) && deletedAt >= current.updatedAt) {
         await db.views.delete(id);
+        changed++;
+      }
+      // 远端墓碑落成本地 delete op：否则重建 Gist/恢复时看不到这条删除意图。
+      const prior = await db.ops
+        .filter((op) => op.entity === 'view' && op.type === 'delete' && op.recordId === id)
+        .toArray();
+      const latest = prior
+        .map((op) => asTimestamp(op.ts) ?? op.ts)
+        .sort()
+        .at(-1);
+      if (!latest || latest < deletedAt) {
+        await db.ops.put({
+          opId: newId(),
+          clientId,
+          ts: deletedAt,
+          type: 'delete',
+          entity: 'view',
+          recordId: id,
+          patch: { name: localViews.get(id)?.name ?? '' }
+        });
         changed++;
       }
     }

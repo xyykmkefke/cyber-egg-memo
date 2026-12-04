@@ -955,6 +955,87 @@ it('本地非法 updatedAt 不计入待同步', async () => {
     expect(first).toContain('1970-01-01T00:00:00.000Z');
   });
 
+describe('同步边界', () => {
+  it('Gist 在第 6 页也能找到，不会新建副本', async () => {
+    const filler = (page: number, index: number) => ({
+      id: `x${page}-${index}`,
+      description: 'other',
+      files: { [FILE]: { content: '{}' } }
+    });
+    const pages = Array.from({ length: 5 }, (_, page) =>
+      Array.from({ length: 100 }, (_, index) => filler(page, index))
+    );
+    let targetContent = JSON.stringify(payload([]));
+    pages.push([
+      { id: 'g-target', description: DESC, files: { [FILE]: { content: targetContent } } }
+    ]);
+
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const raw =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      const url = new URL(raw);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (method === 'GET' && url.pathname === '/gists') {
+        const page = Number(url.searchParams.get('page') ?? '1');
+        return new Response(JSON.stringify(pages[page - 1] ?? []), { status: 200 });
+      }
+      if (url.pathname === '/gists/g-target' && method === 'GET') {
+        return new Response(
+          JSON.stringify({ id: 'g-target', description: DESC, files: { [FILE]: { content: targetContent } } }),
+          { status: 200 }
+        );
+      }
+      if (url.pathname === '/gists/g-target' && method === 'PATCH') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          files?: Record<string, { content?: string }>;
+        };
+        targetContent = body.files?.[FILE]?.content ?? targetContent;
+        return new Response(
+          JSON.stringify({ id: 'g-target', description: DESC, files: { [FILE]: { content: targetContent } } }),
+          { status: 200 }
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as typeof fetch;
+
+    await db.offers.put(makeOffer({ id: 'o1' }));
+    await syncNow(config(''), { fetch: fetchImpl, retries: 0 });
+
+    // 修复前只扫 5 页，找不到会再建一个 Gist（state 里查不到，这里看保存的 id）。
+    expect((await loadSyncConfig())?.gistId).toBe('g-target');
+  });
+
+  it('空白 id 的同步记录被丢弃', () => {
+    const parsed = parseSyncPayload(
+      JSON.stringify({
+        offers: [{ id: ' ', provider: 'wiro', title: 'x' }],
+        views: [{ id: ' ', name: 'v' }]
+      })
+    );
+    expect(parsed?.offers).toEqual([]);
+    expect(parsed?.views).toEqual([]);
+  });
+
+  it('远端视图墓碑落本地 delete op，且重复同步不重复写', async () => {
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    seedGist(state, payload([], [], { v1: '2026-12-01T00:00:00.000Z' }));
+    const fetchImpl = makeFetch(state);
+
+    await syncNow(config('g1'), { fetch: fetchImpl, retries: 0 });
+    let ops = (await db.ops.toArray()).filter(
+      (op) => op.entity === 'view' && op.type === 'delete' && op.recordId === 'v1'
+    );
+    expect(ops).toHaveLength(1);
+    expect(ops[0].ts).toBe('2026-12-01T00:00:00.000Z');
+
+    await syncNow(config('g1'), { fetch: fetchImpl, retries: 0 });
+    ops = (await db.ops.toArray()).filter(
+      (op) => op.entity === 'view' && op.type === 'delete' && op.recordId === 'v1'
+    );
+    expect(ops).toHaveLength(1);
+  });
+});
+
 describe('快照恢复与同步的一致性', () => {
   it('撤销导入后，同步不会把被清掉的记录从远端拉回', async () => {
     const state: FakeState = { gists: new Map(), nextId: 0 };
