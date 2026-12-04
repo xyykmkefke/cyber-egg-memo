@@ -189,6 +189,12 @@ describe('排序全序', () => {
     expectOrder('priority', ['a', 'b', 'c']);
     expectOrder('provider', ['c', 'b', 'a']);
   });
+
+  it('排序不修改输入数组', () => {
+    const input = [...all];
+    applyFilter(input, { ...defaultFilter(), sort: 'provider' }, TODAY);
+    expect(input.map((offer) => offer.id)).toEqual(['a', 'b', 'c']);
+  });
 });
 
 describe('today 跨日', () => {

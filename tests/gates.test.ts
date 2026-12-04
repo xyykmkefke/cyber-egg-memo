@@ -37,6 +37,26 @@ describe('性能门禁', () => {
     expect(cost).toBeLessThan(150);
   });
 
+  it('并列键较多时 smart 排序仍在预算内', () => {
+    const ties = Array.from({ length: 1000 }, (_, index) =>
+      makeOffer({
+        id: `t${index}`,
+        provider: `p${index % 5}`,
+        title: `同标题 ${index % 10}`,
+        priority: (index % 3) as 0 | 1 | 2,
+        claimWindow: { end: '2026-12-05' },
+        grants: [{ unit: 'usd', amount: 1, scope: 'total' }]
+      })
+    );
+    const filter = { ...defaultFilter(), sort: 'smart' as const };
+    const started = performance.now();
+    const result = applyFilter(ties, filter, TODAY);
+    const cost = performance.now() - started;
+
+    expect(result).toHaveLength(1000);
+    expect(cost).toBeLessThan(150);
+  });
+
   it('1000 条记录全部筛选分组计数低于 300ms', () => {
     const filter = { ...defaultFilter(), claim: ['open' as const], deadline: 'next30' as const };
     const started = performance.now();

@@ -231,7 +231,34 @@ export function applyFilter(items: Offer[], filter: FilterState, today: string):
   const q = filter.q.trim().toLowerCase();
   const bounds = deadlineBounds(filter, today);
   const result = items.filter((offer) => matches(offer, filter, today, q, bounds));
-  return result.sort((a, b) => compare(a, b, filter.sort, today));
+  if (result.length < 2) return result;
+  // 排序键按 offer 只算一次：比较器会被调用 O(n log n) 次，之前每次都重算 claim/deadline。
+  const acc = sortAccessors(filter.sort, today);
+  return result.sort((a, b) => compare(a, b, filter.sort, acc));
+}
+
+interface SortAccessors {
+  rank: (offer: Offer) => number;
+  deadline: (offer: Offer) => string | null;
+}
+
+function sortAccessors(sort: SortMode, today: string): SortAccessors {
+  const ranks = new Map<Offer, number>();
+  const deadlines = new Map<Offer, string | null>();
+  const usesRank = sort === 'smart';
+  const usesDeadline = sort === 'smart' || sort === 'urgency' || sort === 'priority';
+  return {
+    rank: (offer) => {
+      if (!usesRank) return 0;
+      if (!ranks.has(offer)) ranks.set(offer, CLAIM_RANK[claimState(offer, today)]);
+      return ranks.get(offer)!;
+    },
+    deadline: (offer) => {
+      if (!usesDeadline) return null;
+      if (!deadlines.has(offer)) deadlines.set(offer, earliestDeadline(offer));
+      return deadlines.get(offer)!;
+    }
+  };
 }
 
 interface DeadlineBounds {
@@ -247,34 +274,34 @@ function deadlineBounds(filter: FilterState, today: string): DeadlineBounds {
   };
 }
 
-function compare(a: Offer, b: Offer, sort: SortMode, today: string): number {
-  const base = compareKeys(a, b, sort, today);
+function compare(a: Offer, b: Offer, sort: SortMode, acc: SortAccessors): number {
+  const base = compareKeys(a, b, sort, acc);
   // 并列时用 id 兜底，保证排序结果与输入顺序无关（列表插入/同步顺序不影响展示）。
   return base !== 0 ? base : a.id.localeCompare(b.id);
 }
 
-function compareKeys(a: Offer, b: Offer, sort: SortMode, today: string): number {
+function compareKeys(a: Offer, b: Offer, sort: SortMode, acc: SortAccessors): number {
   if (sort === 'updated') return b.updatedAt.localeCompare(a.updatedAt);
   if (sort === 'priority') {
     if (b.priority !== a.priority) return b.priority - a.priority;
-    return byDeadline(a, b);
+    return byDeadline(a, b, acc);
   }
   if (sort === 'provider') {
     const p = a.provider.localeCompare(b.provider);
     return p !== 0 ? p : a.title.localeCompare(b.title);
   }
-  if (sort === 'urgency') return byDeadline(a, b);
+  if (sort === 'urgency') return byDeadline(a, b, acc);
 
-  const rank = CLAIM_RANK[claimState(a, today)] - CLAIM_RANK[claimState(b, today)];
+  const rank = acc.rank(a) - acc.rank(b);
   if (rank !== 0) return rank;
-  const d = byDeadline(a, b);
+  const d = byDeadline(a, b, acc);
   if (d !== 0) return d;
   return b.priority - a.priority;
 }
 
-function byDeadline(a: Offer, b: Offer): number {
-  const da = earliestDeadline(a);
-  const db = earliestDeadline(b);
+function byDeadline(a: Offer, b: Offer, acc: SortAccessors): number {
+  const da = acc.deadline(a);
+  const db = acc.deadline(b);
   if (da === db) return 0;
   if (da === null) return 1;
   if (db === null) return -1;
