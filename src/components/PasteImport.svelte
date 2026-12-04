@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { focusTrap } from '../lib/modal';
   import { formatAmount } from '../lib/labels';
-  import { parsePaste, rowToOffer, type PasteRow } from '../lib/paste';
+  import { debounce, parsePaste, rowToOffer, type PasteRow } from '../lib/paste';
   import { dedupeKey, dedupeKeyFrom, planImport, type ConflictMode } from '../lib/transfer';
   import { importOffers } from '../lib/store';
   import { createSnapshot, restoreSnapshot } from '../lib/snapshots';
@@ -22,7 +23,15 @@
   let busy = false;
   const uiState = { signature: '' };
 
-  $: rows = parsePaste(text, today);
+  // 逐键输入不立刻全量解析：200ms 内的连续输入只解析最后一次。
+  let parsedText = '';
+  const commitText = debounce((value: string) => {
+    parsedText = value;
+  }, 200);
+  onDestroy(commitText.cancel);
+
+  $: commitText.run(text);
+  $: rows = parsePaste(parsedText, today);
   $: {
     const signature = rows.map((row) => `${row.line}:${row.ok}:${row.provider}:${row.title}`).join('|');
     if (uiState.signature !== signature) {

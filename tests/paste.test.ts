@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  debounce,
   parseAmount,
   parseDateLoose,
   parsePaste,
@@ -107,5 +108,37 @@ describe('中文日期带年份', () => {
   it('未写年份仍按今天所在年补，非法日期返回 null', () => {
     expect(parseDateLoose('12月5日', TODAY)).toBe('2026-12-05');
     expect(parseDateLoose('2027年2月30日', TODAY)).toBeNull();
+  });
+});
+
+describe('debounce', () => {
+  it('连续调用只执行最后一次，cancel 丢弃，flush 立即执行', () => {
+    vi.useFakeTimers();
+    try {
+      const calls: number[] = [];
+      const d = debounce((n: number) => calls.push(n), 200);
+
+      d.run(1);
+      d.run(2);
+      d.run(3);
+      expect(calls).toEqual([]);
+      vi.advanceTimersByTime(199);
+      expect(calls).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(calls).toEqual([3]);
+
+      d.run(4);
+      d.cancel();
+      vi.advanceTimersByTime(500);
+      expect(calls).toEqual([3]);
+
+      d.run(5);
+      d.flush();
+      expect(calls).toEqual([3, 5]);
+      vi.advanceTimersByTime(500);
+      expect(calls).toEqual([3, 5]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

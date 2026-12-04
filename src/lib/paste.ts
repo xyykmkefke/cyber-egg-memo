@@ -284,3 +284,42 @@ export function rowToOffer(row: PasteRow, now: string = new Date().toISOString()
     clientId: ''
   };
 }
+
+export interface Debounced<A extends unknown[]> {
+  run(...args: A): void;
+  flush(): void;
+  cancel(): void;
+}
+
+/** 轻量防抖：粘贴框逐键输入时避免每次都全量解析。 */
+export function debounce<A extends unknown[]>(fn: (...args: A) => void, ms: number): Debounced<A> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let lastArgs: A | null = null;
+
+  return {
+    run(...args: A) {
+      lastArgs = args;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = undefined;
+        if (!lastArgs) return;
+        const pending = lastArgs;
+        lastArgs = null;
+        fn(...pending);
+      }, ms);
+    },
+    flush() {
+      if (timer) clearTimeout(timer);
+      timer = undefined;
+      if (!lastArgs) return;
+      const pending = lastArgs;
+      lastArgs = null;
+      fn(...pending);
+    },
+    cancel() {
+      if (timer) clearTimeout(timer);
+      timer = undefined;
+      lastArgs = null;
+    }
+  };
+}
