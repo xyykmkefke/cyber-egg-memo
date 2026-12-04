@@ -1110,3 +1110,41 @@ describe('载荷形状端到端', () => {
     expect(state.gists.get('g1')!.content).toContain('v9');
   });
 });
+
+describe('同名视图收敛', () => {
+  const named = (id: string, updatedAt: string) => ({
+    id,
+    name: '学生',
+    filter: { ...defaultFilter(), claim: ['open' as const] },
+    createdAt: '2026-11-01T00:00:00.000Z',
+    updatedAt
+  });
+
+  it('合并时保留较新一份并给被丢弃 id 写墓碑', () => {
+    const older = named('b', '2026-12-01T00:00:00.000Z');
+    const newer = named('a', '2026-12-02T00:00:00.000Z');
+
+    const { merged } = mergePayload(payload([], [older]), payload([], [newer]));
+
+    expect(merged.views.map((view) => view.id)).toEqual(['a']);
+    expect(merged.viewDeletes.b).toBe('2026-12-01T00:00:00.000Z');
+  });
+
+  it('同步后本地同名副本只剩较新的一条', async () => {
+    await db.views.put({
+      ...makeView('v1', '学生'),
+      updatedAt: '2026-12-01T00:00:00.000Z'
+    });
+    await db.views.put({
+      ...makeView('v2', '学生'),
+      updatedAt: '2026-12-02T00:00:00.000Z'
+    });
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    seedGist(state, payload([]));
+
+    await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
+
+    const rows = await db.views.toArray();
+    expect(rows.map((view) => view.id)).toEqual(['v2']);
+  });
+});

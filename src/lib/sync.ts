@@ -728,6 +728,29 @@ export function mergePayload(
     }
   }
 
+  // 同名视图收敛：跨设备各自保存同名视图会留下多个 id，saveView 的 where(name).first()
+  // 与 renameView 都会随机命中。保留 updatedAt 较新的一份（相同时 id 较小者），
+  // 其余 id 以墓碑同步删除，避免两边长期各留一份。
+  const byName = new Map<string, SavedView>();
+  const droppedViewIds: string[] = [];
+  for (const view of views.values()) {
+    const kept = byName.get(view.name);
+    if (!kept) {
+      byName.set(view.name, view);
+      continue;
+    }
+    const keepIncoming =
+      view.updatedAt > kept.updatedAt ||
+      (view.updatedAt === kept.updatedAt && view.id.localeCompare(kept.id) < 0);
+    const loser = keepIncoming ? kept : view;
+    if (keepIncoming) byName.set(view.name, view);
+    droppedViewIds.push(loser.id);
+    if (!viewDeletes[loser.id] || loser.updatedAt > viewDeletes[loser.id]) {
+      viewDeletes[loser.id] = loser.updatedAt;
+    }
+  }
+  for (const id of droppedViewIds) views.delete(id);
+
   for (const [id, deletedAt] of Object.entries(viewDeletes)) {
     // 未来墓碑不参与删除，否则本地视图会被从 merged 剔除但 applyMerged 又不删，
     // 双方每轮互相覆盖、永不收敛。
