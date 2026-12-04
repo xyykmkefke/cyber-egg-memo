@@ -104,14 +104,19 @@ export function clientOnly(offer: Offer): boolean {
 
 /** 所有可能的时间点里最早的一个，用于「时限」筛选与紧急度排序。 */
 export function earliestDeadline(offer: Offer): string | null {
-  const dates: string[] = [];
-  if (offer.claimWindow?.end) dates.push(offer.claimWindow.end);
-  if (offer.availability?.end) dates.push(offer.availability.end);
-  if (offer.usageDeadline) dates.push(offer.usageDeadline);
+  let earliest: string | null = null;
+  // ISO 日期字符串的字典序与日期序一致：线性取最小即可，避免每次分配数组并排序。
+  const consider = (value: string): void => {
+    if (earliest === null || value < earliest) earliest = value;
+  };
+  if (offer.claimWindow?.end) consider(offer.claimWindow.end);
+  if (offer.availability?.end) consider(offer.availability.end);
+  if (offer.usageDeadline) consider(offer.usageDeadline);
   for (const g of offer.grants) {
-    if (g.validUntil) dates.push(g.validUntil);
-    if (isFiniteNumber(g.validDays) && offer.claimedAt) dates.push(addDays(offer.claimedAt, g.validDays));
+    if (g.validUntil) consider(g.validUntil);
+    if (isFiniteNumber(g.validDays) && offer.claimedAt) {
+      consider(addDays(offer.claimedAt, g.validDays));
+    }
   }
-  if (dates.length === 0) return null;
-  return dates.sort()[0];
+  return earliest;
 }

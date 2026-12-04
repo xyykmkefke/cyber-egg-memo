@@ -41,7 +41,7 @@
   import {
     applyFilter,
     defaultFilter,
-    facetCount,
+    facetCounts,
     type DeadlineFilter,
     type FilterState,
     type SortMode
@@ -266,6 +266,11 @@
   });
 
   $: filtered = applyFilter($offers, filter, today);
+  // 同组 chip 计数一次算完，避免 30 个 chip 各扫一遍全部记录。
+  $: claimFacets = facetCounts($offers, filter, 'claim', CLAIM_STATES, today);
+  $: holdingFacets = facetCounts($offers, filter, 'holding', HOLDING_STATES, today);
+  $: assetFacets = facetCounts($offers, filter, 'assetType', ASSET_TYPES, today);
+  $: accessFacets = facetCounts($offers, filter, 'access', ACCESS_CHANNELS, today);
   $: visibleOffers = filtered.slice(0, renderCount);
   $: providers = Array.from(new Set($offers.map((o) => o.provider).filter(Boolean))).sort();
   $: activeFilters =
@@ -653,7 +658,7 @@
       {#each CLAIM_STATES as value}
         <button class="chip" class:on={filter.claim.includes(value)} on:click={() => toggle('claim', value)}>
           {CLAIM_LABELS[value]}
-          <span class="n">{facetCount($offers, filter, 'claim', value, today)}</span>
+          <span class="n">{claimFacets[value]}</span>
         </button>
       {/each}
     </div>
@@ -662,7 +667,7 @@
       {#each HOLDING_STATES as value}
         <button class="chip" class:on={filter.holding.includes(value)} on:click={() => toggle('holding', value)}>
           {HOLDING_LABELS[value]}
-          <span class="n">{facetCount($offers, filter, 'holding', value, today)}</span>
+          <span class="n">{holdingFacets[value]}</span>
         </button>
       {/each}
     </div>
@@ -671,7 +676,7 @@
       {#each ASSET_TYPES as value}
         <button class="chip" class:on={filter.assetType.includes(value)} on:click={() => toggle('assetType', value)}>
           {label(value)}
-          <span class="n">{facetCount($offers, filter, 'assetType', value, today)}</span>
+          <span class="n">{assetFacets[value]}</span>
         </button>
       {/each}
     </div>
@@ -680,7 +685,7 @@
       {#each ACCESS_CHANNELS as value}
         <button class="chip" class:on={filter.access.includes(value)} on:click={() => toggle('access', value)}>
           {label(value)}
-          <span class="n">{facetCount($offers, filter, 'access', value, today)}</span>
+          <span class="n">{accessFacets[value]}</span>
         </button>
       {/each}
     </div>

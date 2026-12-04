@@ -4,6 +4,7 @@ import {
   applyFilter,
   defaultFilter,
   facetCount,
+  facetCounts,
   type FacetGroup,
   type SortMode
 } from '../src/lib/filter';
@@ -141,6 +142,27 @@ describe('facetCount', () => {
     expect(counts('access', ACCESS_CHANNELS)).toEqual(
       ACCESS_CHANNELS.map((value) => (value === 'api' ? 2 : value === 'client' ? 1 : 0))
     );
+  });
+
+  it('facetCounts 批量结果与逐个 facetCount 完全一致', () => {
+    const f = { ...defaultFilter(), claim: ['claimed' as const], access: ['api' as const] };
+    const groups: Array<[FacetGroup, readonly string[]]> = [
+      ['claim', CLAIM_STATES],
+      ['holding', HOLDING_STATES],
+      ['assetType', ASSET_TYPES],
+      ['unit', UNITS],
+      ['eligibility', ELIGIBILITIES],
+      ['provider', ['wiro', 'qoder', 'capy']],
+      ['mode', ACQUISITION_MODES],
+      ['access', ACCESS_CHANNELS]
+    ];
+
+    for (const [group, values] of groups) {
+      const batch = facetCounts(all, f, group, values, TODAY);
+      for (const value of values) {
+        expect(batch[value]).toBe(facetCount(all, f, group, value, TODAY));
+      }
+    }
   });
 });
 

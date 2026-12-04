@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { makeOffer } from './factory';
-import { applyFilter, defaultFilter, facetCount } from '../src/lib/filter';
+import { applyFilter, defaultFilter, facetCount, facetCounts } from '../src/lib/filter';
 import { ACCESS_CHANNELS, ASSET_TYPES } from '../src/lib/labels';
 import { CLAIM_STATES, HOLDING_STATES } from '../src/lib/status';
 
@@ -63,6 +63,13 @@ describe('性能门禁', () => {
     expect(facetCount(offers, filter, 'provider', 'provider-0', TODAY)).toBe(40);
     expect(facetCount(offers, filter, 'mode', 'manual', TODAY)).toBe(1000);
     expect(facetCount(offers, filter, 'access', 'api', TODAY)).toBe(1000);
+
+    // 批量计数：一次扫描 7 个 claim chip，应显著快于逐个调用。
+    const batchStart = performance.now();
+    const batch = facetCounts(offers, filter, 'claim', CLAIM_STATES, TODAY);
+    const batchCost = performance.now() - batchStart;
+    expect(batch.open).toBe(1000);
+    expect(batchCost).toBeLessThan(100);
   });
 });
 

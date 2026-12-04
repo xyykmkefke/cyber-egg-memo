@@ -159,7 +159,13 @@ const CLAIM_RANK: Record<ClaimState, number> = {
   invalid: 6
 };
 
-function matches(offer: Offer, filter: FilterState, today: string, q: string): boolean {
+function matches(
+  offer: Offer,
+  filter: FilterState,
+  today: string,
+  q: string,
+  bounds: DeadlineBounds = {}
+): boolean {
   if (q) {
     const haystack = [
       offer.provider,
@@ -214,8 +220,8 @@ function matches(offer: Offer, filter: FilterState, today: string, q: string): b
     if (!deadline) return false;
     if (filter.deadline === 'overdue') return deadline < today;
     if (filter.deadline === 'today') return deadline === today;
-    if (filter.deadline === 'next7') return deadline >= today && deadline <= addDays(today, 7);
-    if (filter.deadline === 'next30') return deadline >= today && deadline <= addDays(today, 30);
+    if (filter.deadline === 'next7') return deadline >= today && deadline <= (bounds.next7 ?? addDays(today, 7));
+    if (filter.deadline === 'next30') return deadline >= today && deadline <= (bounds.next30 ?? addDays(today, 30));
   }
 
   return true;
@@ -223,8 +229,22 @@ function matches(offer: Offer, filter: FilterState, today: string, q: string): b
 
 export function applyFilter(items: Offer[], filter: FilterState, today: string): Offer[] {
   const q = filter.q.trim().toLowerCase();
-  const result = items.filter((offer) => matches(offer, filter, today, q));
+  const bounds = deadlineBounds(filter, today);
+  const result = items.filter((offer) => matches(offer, filter, today, q, bounds));
   return result.sort((a, b) => compare(a, b, filter.sort, today));
+}
+
+interface DeadlineBounds {
+  next7?: string;
+  next30?: string;
+}
+
+/** next7/next30 的上界按 today 只算一次，避免每条 offer 重算 addDays。 */
+function deadlineBounds(filter: FilterState, today: string): DeadlineBounds {
+  return {
+    next7: filter.deadline === 'next7' ? addDays(today, 7) : undefined,
+    next30: filter.deadline === 'next30' ? addDays(today, 30) : undefined
+  };
 }
 
 function compare(a: Offer, b: Offer, sort: SortMode, today: string): number {
@@ -279,13 +299,31 @@ export function facetCount(
   value: string,
   today: string
 ): number {
+  return facetCounts(items, filter, group, [value], today)[value];
+}
+
+/**
+ * 一次算出同组多个 chip 的命中数：组内条件统一放宽，只做一遍 matches，
+ * 避免 App 里 30 个 chip 各扫一遍全部记录。返回键覆盖传入的全部 value（无命中为 0）。
+ */
+export function facetCounts<T extends string>(
+  items: Offer[],
+  filter: FilterState,
+  group: FacetGroup,
+  values: readonly T[],
+  today: string
+): Record<T, number> {
   const relaxed = { ...filter, [group]: [] } as unknown as FilterState;
   const q = relaxed.q.trim().toLowerCase();
-  let count = 0;
+  const bounds = deadlineBounds(relaxed, today);
+  const counts = Object.fromEntries(values.map((value) => [value, 0])) as Record<T, number>;
   for (const offer of items) {
-    if (matches(offer, relaxed, today, q) && matchesValue(offer, group, value, today)) count++;
+    if (!matches(offer, relaxed, today, q, bounds)) continue;
+    for (const value of values) {
+      if (matchesValue(offer, group, value, today)) counts[value]++;
+    }
   }
-  return count;
+  return counts;
 }
 
 function matchesValue(offer: Offer, group: FacetGroup, value: string, today: string): boolean {
