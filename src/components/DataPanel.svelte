@@ -10,6 +10,7 @@
     planImport,
     redactCodes,
     summarizeParse,
+    computeViewPreview,
     type ConflictMode
   } from '../lib/transfer';
   import { clearAllData, getBackupStatus, importOffers, markExported } from '../lib/store';
@@ -56,11 +57,15 @@
 
   $: plan =
     pending.length > 0 || pendingViews.length > 0 ? planImport(items, pending, mode) : null;
-  $: existingViewNames = new Set(views.map((view) => view.name));
-  $: newViewCount = pendingViews.filter((view) => !existingViewNames.has(view.name)).length;
-  $: duplicateViewCount = pendingViews.length - newViewCount;
-  // 视图以名称为覆盖键：覆盖模式会更新同名视图，跳过/新建模式下同名会被跳过。
-  $: actionableViews = newViewCount + (mode === 'overwrite' ? duplicateViewCount : 0);
+  $: viewPreview = computeViewPreview(
+    pendingViews,
+    views.map((view) => view.name),
+    mode
+  );
+  // 与 importOffers 的顺序去重一致：同名首次新增，后续按模式计更新或跳过。
+  $: newViewCount = viewPreview.added;
+  $: duplicateViewCount = viewPreview.updated + viewPreview.skipped;
+  $: actionableViews = viewPreview.actionable;
   $: importCount = plan ? plan.counts.new + plan.counts.update : 0;
   $: confirmLabel =
     [importCount > 0 ? `${importCount} 条` : '', actionableViews > 0 ? `${actionableViews} 个视图` : '']

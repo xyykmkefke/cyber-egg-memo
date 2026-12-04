@@ -399,6 +399,42 @@ export function summarizeParse(report: {
   };
 }
 
+export interface ViewImportPreview {
+  added: number;
+  updated: number;
+  skipped: number;
+  /** 本次会实际写入的视图数（跳过模式下同名的不会写入）。 */
+  actionable: number;
+}
+
+/**
+ * 视图导入预览，与 importOffers 的顺序语义一致：同名出现在已有集合或本次已出现时，
+ * overwrite 计更新、skip/new 计跳过；首次出现计新增。
+ */
+export function computeViewPreview(
+  pendingViews: Pick<SavedView, 'name'>[],
+  existingNames: Iterable<string>,
+  mode: ConflictMode
+): ViewImportPreview {
+  const existing = new Set(existingNames);
+  const seen = new Set<string>();
+  let added = 0;
+  let updated = 0;
+  let skipped = 0;
+  for (const view of pendingViews) {
+    const duplicate = existing.has(view.name) || seen.has(view.name);
+    if (!duplicate) {
+      added++;
+      seen.add(view.name);
+    } else if (mode === 'overwrite') {
+      updated++;
+    } else {
+      skipped++;
+    }
+  }
+  return { added, updated, skipped, actionable: added + (mode === 'overwrite' ? updated : 0) };
+}
+
 export function buildBackup(
   offers: Offer[],
   views: SavedView[],

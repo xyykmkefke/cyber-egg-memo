@@ -433,6 +433,26 @@ describe('视图导入统计与 op', () => {
 
     expect((await getBackupStatus()).pending).toBe(before + 1);
   });
+
+  it('覆盖模式写入时间晚于既有未来 updatedAt', async () => {
+    const future = new Date(Date.now() + 3_600_000).toISOString();
+    await db.views.put({ ...makeView('v0', '已有'), updatedAt: future });
+
+    const result = await importOffers([], 'overwrite', [
+      {
+        id: '',
+        name: '已有',
+        filter: { ...defaultFilter(), claim: ['closed' as const] },
+        createdAt: '',
+        updatedAt: ''
+      }
+    ]);
+
+    expect(result.viewsUpdated).toBe(1);
+    const view = await db.views.where('name').equals('已有').first();
+    // 修复前写 now，比未来时间旧，下次同步会被旧 filter 覆盖回去。
+    expect(Date.parse(view!.updatedAt)).toBeGreaterThan(Date.parse(future));
+  });
 });
 describe('载入时补齐损坏行的结构字段', () => {
   it('缺 grants/tags/eligibility/access/acquisition 的行不会让列表与编辑器崩', async () => {

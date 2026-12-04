@@ -11,7 +11,8 @@ import {
   parseBackup,
   planImport,
   redactCodes,
-  summarizeParse
+  summarizeParse,
+  computeViewPreview
 } from '../src/lib/transfer';
 import { defaultFilter, type SavedView } from '../src/lib/filter';
 import { earliestDeadline } from '../src/lib/status';
@@ -255,6 +256,40 @@ describe('券码导出', () => {
 
     expect(buildBackup(redactCodes([offer]), [])).not.toContain('SECRET123');
     expect(buildBackup([offer], [])).toContain('SECRET123');
+  });
+});
+
+describe('视图导入预览', () => {
+  const view = (name: string) => ({ name });
+
+  it('[A,A]：skip 为新增 1/跳过 1，overwrite 为新增 1/更新 1', () => {
+    expect(computeViewPreview([view('A'), view('A')], [], 'skip')).toEqual({
+      added: 1,
+      updated: 0,
+      skipped: 1,
+      actionable: 1
+    });
+    expect(computeViewPreview([view('A'), view('A')], [], 'overwrite')).toEqual({
+      added: 1,
+      updated: 1,
+      skipped: 0,
+      actionable: 2
+    });
+  });
+
+  it('已有同名：skip/new 跳过，overwrite 更新', () => {
+    expect(computeViewPreview([view('A')], ['A'], 'skip')).toEqual({
+      added: 0,
+      updated: 0,
+      skipped: 1,
+      actionable: 0
+    });
+    expect(computeViewPreview([view('A')], ['A'], 'overwrite')).toEqual({
+      added: 0,
+      updated: 1,
+      skipped: 0,
+      actionable: 1
+    });
   });
 });
 

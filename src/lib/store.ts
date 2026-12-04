@@ -536,14 +536,20 @@ export async function importOffers(
         if (exists) {
           // 视图以名称为覆盖键：覆盖模式更新 filter；跳过/新建模式不制造重名（计为跳过）。
           if (mode === 'overwrite') {
+            // 既有视图的 updatedAt 可能在未来（时钟偏差/同步而来，24h 内仍参与 LWW），
+            // 覆盖写入必须晚于它，否则下次同步会把 filter 改回旧值。
+            const prevMs = Date.parse(asTimestamp(exists.updatedAt) ?? exists.updatedAt);
+            const stamp = new Date(
+              Number.isNaN(prevMs) ? Date.now() : Math.max(Date.now(), prevMs + 1)
+            ).toISOString();
             const record: SavedView = {
               ...view,
               id: exists.id,
               createdAt: exists.createdAt,
-              updatedAt: now
+              updatedAt: stamp
             };
             await db.views.put(record);
-            await db.ops.put(makeOp(clientId, now, 'update', 'view', record.id, record));
+            await db.ops.put(makeOp(clientId, stamp, 'update', 'view', record.id, record));
             viewsUpdated++;
           } else {
             viewsSkipped++;
