@@ -17,7 +17,11 @@ export function broadcastChange(): void {
 export function onExternalChange(callback: () => void): () => void {
   const bus = getChannel();
   if (!bus) return () => undefined;
-  const handler = () => callback();
+  // 只响应约定的变更消息：同源任意消息不应触发全量重读数据库。
+  const handler = (event: MessageEvent) => {
+    if (event.data !== 'changed') return;
+    callback();
+  };
   bus.addEventListener('message', handler);
   return () => bus.removeEventListener('message', handler);
 }

@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { defaultFilter } from '../src/lib/filter';
-import { decodeFilterHash, encodeFilterHash, isDefaultFilter } from '../src/lib/urlstate';
+import { decodeFilterHash, encodeFilterHash } from '../src/lib/urlstate';
 
 describe('URL 筛选状态', () => {
   it('默认筛选不写入 hash', () => {
     expect(encodeFilterHash(defaultFilter())).toBe('');
-    expect(isDefaultFilter(defaultFilter())).toBe(true);
   });
 
   it('编码后能无损还原', () => {

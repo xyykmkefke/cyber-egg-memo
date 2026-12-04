@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { diffDays } from '../lib/dates';
   import { highlight } from '../lib/highlight';
   import { formatAmount, CLAIM_LABELS, HOLDING_LABELS, label } from '../lib/labels';
@@ -28,6 +29,12 @@
 
   let touchStart: { x: number; y: number } | null = null;
   let suppressClick = false;
+  let suppressTimer: ReturnType<typeof setTimeout> | undefined;
+
+  // 组件销毁后不再写已失效实例的闭包变量。
+  onDestroy(() => {
+    if (suppressTimer) clearTimeout(suppressTimer);
+  });
 
   function onTouchStart(event: TouchEvent): void {
     if (event.touches.length !== 1) return;
@@ -43,7 +50,8 @@
     if (Math.abs(dx) < 60 || Math.abs(dy) > 40) return;
 
     suppressClick = true;
-    setTimeout(() => (suppressClick = false), 300);
+    if (suppressTimer) clearTimeout(suppressTimer);
+    suppressTimer = setTimeout(() => (suppressClick = false), 300);
     if (dx < 0) {
       if (claim === 'open' || claim === 'not_started') onClaim(offer);
     } else {

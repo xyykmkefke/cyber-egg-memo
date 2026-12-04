@@ -1,4 +1,4 @@
-import { defaultFilter, normalizeFilter, type FilterState } from './filter';
+import { normalizeFilter, type FilterState } from './filter';
 
 /** URL 里只存与默认值不同的字段，键名压到 1–2 个字符。 */
 interface CompactFilter {
@@ -87,8 +87,4 @@ export function decodeFilterHash(hash: string): FilterState | null {
   } catch {
     return null;
   }
-}
-
-export function isDefaultFilter(filter: FilterState): boolean {
-  return JSON.stringify(filter) === JSON.stringify(defaultFilter());
 }

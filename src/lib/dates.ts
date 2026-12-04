@@ -33,20 +33,6 @@ export function msUntilNextDay(now: Date = new Date(), timeZone = SHANGHAI): num
   return 86_400_000 - elapsed;
 }
 
-/** 把任意时间戳（带时间或纯日期）折算成业务时区的 `YYYY-MM`。 */
-export function monthISO(value: string): string {
-  const iso = value.trim();
-  if (/^\d{4}-\d{2}$/.test(iso)) return iso;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso.slice(0, 7);
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso.slice(0, 7);
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: SHANGHAI,
-    year: 'numeric',
-    month: '2-digit'
-  }).format(date);
-}
-
 /** 起止日期倒挂时返回提示；缺一端或顺序正常返回 null。 */
 export function windowIssue(start?: string, end?: string): string | null {
   if (!start || !end) return null;
