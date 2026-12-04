@@ -819,15 +819,36 @@ describe('载荷形状校验', () => {
     expect(tomb?.viewDeletes.v1).toBe(new Date(1764800000 * 1000).toISOString());
   });
 
-  it('越界数字墓碑只跳过该条，不让整包解析失败', () => {
+  it('越界数字墓碑归一为最旧值，不让整包解析失败', () => {
     const parsed = parseSyncPayload(
       JSON.stringify({
         viewDeletes: { bad: 8640000000000001, ok: '2026-12-01T00:00:00.000Z' }
       })
     );
     expect(parsed).not.toBeNull();
-    expect(parsed?.viewDeletes.bad).toBeUndefined();
+    expect(parsed?.viewDeletes.bad).toBe('1970-01-01T00:00:00.000Z');
     expect(parsed?.viewDeletes.ok).toBe('2026-12-01T00:00:00.000Z');
+  });
+
+  it('非法的 viewDeletes 字符串保留为最旧墓碑而不是消失', () => {
+    const parsed = parseSyncPayload(JSON.stringify({ viewDeletes: { v1: 'garbage' } }));
+    expect(parsed?.viewDeletes.v1).toBe('1970-01-01T00:00:00.000Z');
+  });
+
+  it('同步后本地非法时间戳写回归一值', async () => {
+    await db.offers.put({
+      ...makeOffer({ id: 'o1' }),
+      createdAt: 'garbage',
+      updatedAt: 'garbage'
+    });
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    seedGist(state, payload([]));
+
+    await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
+
+    const row = await db.offers.get('o1');
+    expect(row?.createdAt).toBe('1970-01-01T00:00:00.000Z');
+    expect(row?.updatedAt).toBe('1970-01-01T00:00:00.000Z');
   });
 
   it('viewDeletes 为数组时忽略，不生成数字键墓碑', () => {

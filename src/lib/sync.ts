@@ -564,8 +564,9 @@ export function parseSyncPayload(text: string): SyncPayload | null {
     for (const [id, ts] of Object.entries(rawDeletes)) {
       // 墓碑时间戳要归一：字符串比较下 '2026/01/05' 会大于 '2026-02-01T…'，误删更新的视图。
       // 其它设备/工具可能写秒/毫秒 epoch；asTimestamp 负责换算与越界保护，数组形状已拒绝。
-      const stamp = asTimestamp(ts);
-      if (stamp) viewDeletes[id] = stamp;
+      // 归一失败时保留为最旧墓碑（不参与删除），而不是直接丢弃让远端墓碑被 PATCH 删掉。
+      const stamp = asTimestamp(ts) ?? OLDEST_STAMP;
+      viewDeletes[id] = stamp;
     }
 
     return {
@@ -604,7 +605,8 @@ export function isNewerOffer(
 }
 
 function sameOffer(a: Offer, b: Offer): boolean {
-  return JSON.stringify(coerceOffer(a)) === JSON.stringify(coerceOffer(b));
+  // 固定参考时间：缺 createdAt 时两次 coerce 不再各自回填 now，避免误报冲突。
+  return JSON.stringify(coerceOffer(a, OLDEST_STAMP)) === JSON.stringify(coerceOffer(b, OLDEST_STAMP));
 }
 
 export function canonicalPayload(payload: SyncPayload): string {
@@ -635,7 +637,8 @@ async function collectViewDeletes(): Promise<Record<string, string>> {
 function withIsoStamps<T extends { createdAt: string; updatedAt: string }>(row: T): T {
   return {
     ...row,
-    createdAt: asTimestamp(row.createdAt) ?? row.createdAt,
+    // 非法/缺失的创建时间也归一到固定最旧值，避免每次序列化 coerce 都回填 now。
+    createdAt: asTimestamp(row.createdAt) ?? OLDEST_STAMP,
     // 非法 updatedAt 归一成固定最旧值：payload 稳定（不会每次序列化都回填 now），也不会赢得 LWW。
     updatedAt: asTimestamp(row.updatedAt) ?? OLDEST_STAMP
   };
@@ -753,15 +756,27 @@ export function mergePayload(
 async function applyMerged(merged: SyncPayload): Promise<number> {
   let changed = 0;
   // 本地行的时间戳先归一，否则与远端 ISO 字符串比较时 '2026/01/05' 会压过 '2026-02-01'。
-  const localOffers = new Map(
-    (await db.offers.toArray()).map((offer) => [offer.id, withIsoStamps(offer)])
-  );
-  const localViews = new Map(
-    (await db.views.toArray()).map((view) => [view.id, withIsoStamps(view)])
-  );
+  const [rawOffers, rawViews] = await Promise.all([db.offers.toArray(), db.views.toArray()]);
+  const localOffers = new Map(rawOffers.map((offer) => [offer.id, withIsoStamps(offer)]));
+  const localViews = new Map(rawViews.map((view) => [view.id, withIsoStamps(view)]));
   const mergedViewIds = new Set(merged.views.map((view) => view.id));
 
   await db.transaction('rw', db.offers, db.views, async () => {
+    // 先把本地非法时间戳写回归一值，避免每轮同步都重新归一（也让 DB 自愈）。
+    for (const offer of rawOffers) {
+      const fixed = withIsoStamps(offer);
+      if (fixed.createdAt !== offer.createdAt || fixed.updatedAt !== offer.updatedAt) {
+        await db.offers.put(fixed);
+        changed++;
+      }
+    }
+    for (const view of rawViews) {
+      const fixed = withIsoStamps(view);
+      if (fixed.createdAt !== view.createdAt || fixed.updatedAt !== view.updatedAt) {
+        await db.views.put(fixed);
+        changed++;
+      }
+    }
     for (const offer of merged.offers) {
       if (isFutureStamp(offer.updatedAt)) continue;
       const current = localOffers.get(offer.id);
