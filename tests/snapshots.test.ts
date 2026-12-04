@@ -434,3 +434,47 @@ describe('快照恢复与同步的一致性', () => {
     expect(Date.parse(row!.updatedAt)).toBeGreaterThan(Date.parse('2099-01-01T00:00:00.000Z'));
   });
 });
+
+describe('恢复时间越过所有未来时间戳', () => {
+  it('快照内的未来视图恢复后 updatedAt 越过未来', async () => {
+    await db.views.put({
+      ...makeView('v1', '学生'),
+      updatedAt: '2099-01-01T00:00:00.000Z'
+    });
+    const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+
+    await restoreSnapshot(snapshot.id);
+
+    const view = await db.views.get('v1');
+    expect(Date.parse(view!.updatedAt)).toBeGreaterThan(Date.parse('2099-01-01T00:00:00.000Z'));
+  });
+
+  it('op.ts 为未来时，恢复写入也越过它', async () => {
+    await db.views.put(makeView('v1', '学生'));
+    await db.ops.put({
+      opId: 'future-op',
+      clientId: 'c1',
+      ts: '2099-01-01T00:00:00.000Z',
+      type: 'delete',
+      entity: 'view',
+      recordId: 'other'
+    });
+    const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+
+    await restoreSnapshot(snapshot.id);
+
+    const view = await db.views.get('v1');
+    expect(Date.parse(view!.updatedAt)).toBeGreaterThan(Date.parse('2099-01-01T00:00:00.000Z'));
+  });
+
+  it('allowEmpty 恢复空快照时，未来记录的墓碑越过未来', async () => {
+    const empty = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
+    await db.offers.put(makeOffer({ id: 'f', updatedAt: '2099-01-01T00:00:00.000Z' }));
+
+    await restoreSnapshot(empty.id, { allowEmpty: true });
+
+    const tomb = await db.offers.get('f');
+    expect(tomb?.deletedAt).toBeTruthy();
+    expect(Date.parse(tomb!.deletedAt!)).toBeGreaterThan(Date.parse('2099-01-01T00:00:00.000Z'));
+  });
+});

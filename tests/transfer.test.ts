@@ -404,3 +404,33 @@ describe('导入时间戳归一（同步 LWW 依赖字符串比较）', () => {
     expect(missing?.updatedAt).toBe('2026-12-03T00:00:00.000Z');
   });
 });
+
+describe('备份解析的混合与容器类型', () => {
+  it('同一 payload 内合法/非法记录与视图分别计数', () => {
+    const report = parseBackup(
+      JSON.stringify({
+        offers: [
+          { provider: 'wiro', title: '好记录' },
+          { provider: '', title: '坏记录' }
+        ],
+        views: [
+          { id: 'v1', name: '好视图', filter: {} },
+          { id: 'v2', name: '   ', filter: {} }
+        ]
+      })
+    );
+
+    expect(report.offers).toHaveLength(1);
+    expect(report.views).toHaveLength(1);
+    expect(report.skipped).toBe(1);
+    expect(report.skippedViews).toBe(1);
+  });
+
+  it('offers/views 不是数组时按空处理，跳过量都为 0', () => {
+    const report = parseBackup(JSON.stringify({ offers: 'x', views: {} }));
+    expect(report.offers).toEqual([]);
+    expect(report.views).toEqual([]);
+    expect(report.skipped).toBe(0);
+    expect(report.skippedViews).toBe(0);
+  });
+});

@@ -1076,3 +1076,37 @@ describe('快照恢复与同步的一致性', () => {
     expect((await db.offers.get('o1'))?.deletedAt).toBeUndefined();
   });
 });
+
+describe('载荷形状端到端', () => {
+  it('数字墓碑合并后推送 ISO，且不会误删更新的视图', async () => {
+    await db.views.put(makeView('v1', '2026-12-01T00:00:00.000Z'));
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    const gist = seedGist(state, payload([], [], { v1: 1764800000000 as never }));
+
+    await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
+
+    expect(await db.views.get('v1')).toBeTruthy();
+    const pushed = JSON.parse(gist.content) as {
+      views: Array<{ id: string }>;
+      viewDeletes: Record<string, string>;
+    };
+    expect(pushed.views.map((view) => view.id)).toEqual(['v1']);
+    expect(pushed.viewDeletes.v1).toBeUndefined();
+  });
+
+  it('非法 updatedAt 的远端视图以最旧戳保留，远端内容不丢', async () => {
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    const content = JSON.stringify({
+      offers: [],
+      views: [{ id: 'v9', name: '坏戳视图', updatedAt: 'garbage' }]
+    });
+    state.gists.set('g1', { id: 'g1', description: DESC, content, version: 1 });
+
+    await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
+
+    const view = await db.views.get('v9');
+    expect(view?.name).toBe('坏戳视图');
+    expect(view?.updatedAt).toBe('1970-01-01T00:00:00.000Z');
+    expect(state.gists.get('g1')!.content).toContain('v9');
+  });
+});
