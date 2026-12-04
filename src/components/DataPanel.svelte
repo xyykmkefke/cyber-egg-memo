@@ -8,6 +8,7 @@
     offersToMarkdown,
     parseBackup,
     planImport,
+    redactCodes,
     summarizeParse,
     type ConflictMode
   } from '../lib/transfer';
@@ -207,7 +208,8 @@
   function exportFilteredJSON(): void {
     download(
       `cyber-egg-filtered-${today}.json`,
-      buildBackup(filteredItems, []),
+      // 分享/按筛选导出不含券码，与 CSV 口径一致；完整备份仍保留。
+      buildBackup(redactCodes(filteredItems), []),
       'application/json'
     );
   }

@@ -10,6 +10,7 @@ import {
   offersToMarkdown,
   parseBackup,
   planImport,
+  redactCodes,
   summarizeParse
 } from '../src/lib/transfer';
 import { defaultFilter, type SavedView } from '../src/lib/filter';
@@ -242,6 +243,18 @@ describe('CSV 引号与换行', () => {
     expect(report.skipped).toBe(0);
     expect(report.offers).toHaveLength(1);
     expect(report.offers[0].notes).toBe(notes);
+  });
+});
+
+describe('券码导出', () => {
+  it('分享/筛选导出剔除券码，完整备份仍保留', () => {
+    const offer = makeOffer({
+      id: 'c1',
+      acquisition: { mode: 'code', code: 'SECRET123' }
+    });
+
+    expect(buildBackup(redactCodes([offer]), [])).not.toContain('SECRET123');
+    expect(buildBackup([offer], [])).toContain('SECRET123');
   });
 });
 

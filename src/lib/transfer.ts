@@ -414,6 +414,14 @@ export function buildBackup(
   return JSON.stringify(payload, null, 2);
 }
 
+/** 分享/按筛选导出时剔除券码；完整备份仍保留（CSV 同样不含 code）。 */
+export function redactCodes(offers: Offer[]): Offer[] {
+  return offers.map((offer) => ({
+    ...offer,
+    acquisition: { ...offer.acquisition, code: undefined }
+  }));
+}
+
 export function parseBackup(
   text: string,
   now: string = new Date().toISOString()
