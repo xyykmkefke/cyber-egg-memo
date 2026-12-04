@@ -182,8 +182,29 @@ describe('版本文档对账门禁', () => {
   const pkgVersion = JSON.parse(
     readFileSync(new URL('../package.json', import.meta.url), 'utf8')
   ).version as string;
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+    scripts?: Record<string, string>;
+  };
+  const lock = JSON.parse(
+    readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8')
+  ) as { version?: string; lockfileVersion?: number; packages?: Record<string, { version?: string }> };
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
   const status = readFileSync(new URL('../STATUS.md', import.meta.url), 'utf8');
+
+  it('check 脚本对 warning 也失败', () => {
+    expect(pkg.scripts?.check).toContain('--fail-on-warnings');
+  });
+
+  it('package-lock 根版本与 package.json 一致', () => {
+    expect(lock.version).toBe(pkgVersion);
+    expect(lock.packages?.['']?.version).toBe(pkgVersion);
+    expect(lock.lockfileVersion).toBe(3);
+  });
+
+  it('README 最后更新行与 package.json 同版本', () => {
+    const match = /最后更新：[^\n]*（v(\d+\.\d+\.\d+)）/.exec(readme);
+    expect(match?.[1]).toBe(pkgVersion);
+  });
 
   it('README 状态行与 package.json 同版本', () => {
     const match = /## 状态\s*\n+\s*已完成（v(\d+\.\d+\.\d+)，/.exec(readme);
