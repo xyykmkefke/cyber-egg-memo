@@ -338,7 +338,7 @@ describe('快照恢复的安全边界', () => {
 });
 
 describe('快照恢复与同步的一致性', () => {
-  it('快照外的记录改写成墓碑并写 delete op，同步不会把它们拉回', async () => {
+  it('快照外的记录改成墓碑、视图写 delete op，同步不会把它们拉回', async () => {
     await db.offers.put(makeOffer({ id: 'o1' }));
     await db.views.put(makeView('v1', '学生'));
     const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
@@ -351,16 +351,15 @@ describe('快照恢复与同步的一致性', () => {
     const n1 = await db.offers.get('n1');
     expect(n1?.deletedAt).toBeTruthy();
     const ops = await db.ops.toArray();
-    expect(
-      ops.some((op) => op.entity === 'offer' && op.type === 'delete' && op.recordId === 'n1')
-    ).toBe(true);
+    // offer 墓碑靠行本身同步，不写无消费方的 op；视图删除仍需要 op。
+    expect(ops.some((op) => op.entity === 'offer')).toBe(false);
     expect(
       ops.some((op) => op.entity === 'view' && op.type === 'delete' && op.recordId === 'v2')
     ).toBe(true);
     expect(await db.views.get('v2')).toBeUndefined();
   });
 
-  it('恢复的存活记录 bump updatedAt/rev 并写 restore op，远端旧墓碑不再胜出', async () => {
+  it('恢复的存活记录 bump updatedAt/rev，不再写无消费方的 restore op', async () => {
     await db.offers.put(
       makeOffer({ id: 'o1', rev: 2, updatedAt: '2026-11-01T00:00:00.000Z' })
     );
@@ -382,12 +381,10 @@ describe('快照恢复与同步的一致性', () => {
     // 恢复后的时间必须晚于远端墓碑，否则 isNewerOffer 会判远端胜出、记录再次被删。
     expect(Date.parse(row!.updatedAt)).toBeGreaterThan(Date.parse('2026-12-01T00:00:00.000Z'));
     const ops = await db.ops.toArray();
-    expect(
-      ops.some((op) => op.entity === 'offer' && op.type === 'restore' && op.recordId === 'o1')
-    ).toBe(true);
+    expect(ops.some((op) => op.entity === 'offer')).toBe(false);
   });
 
-  it('恢复的视图 bump updatedAt 并写 create op', async () => {
+  it('恢复的视图 bump updatedAt，不写 create op', async () => {
     await db.views.put(makeView('v1', '2026-11-01T00:00:00.000Z'));
     const snapshot = await createSnapshot('manual', '2026-11-29T00:00:00.000Z');
     await db.views.delete('v1');
@@ -406,9 +403,7 @@ describe('快照恢复与同步的一致性', () => {
     expect(view).toBeTruthy();
     expect(Date.parse(view!.updatedAt)).toBeGreaterThan(Date.parse('2026-12-01T00:00:00.000Z'));
     const ops = await db.ops.toArray();
-    expect(
-      ops.some((op) => op.entity === 'view' && op.type === 'create' && op.recordId === 'v1')
-    ).toBe(true);
+    expect(ops.some((op) => op.entity === 'view' && op.type === 'create')).toBe(false);
   });
 
   it('快照外的未来时间戳记录：墓碑时间也要越过它', async () => {

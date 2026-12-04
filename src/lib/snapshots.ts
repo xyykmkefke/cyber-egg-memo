@@ -159,7 +159,6 @@ export async function restoreSnapshot(
         rev: (offer.rev ?? 0) + 1
       };
       await db.offers.put(record);
-      await db.ops.put(makeOp(clientId, now, 'delete', 'offer', offer.id, record));
     }
     for (const view of localViews) {
       if (restoredViewIds.has(view.id)) continue;
@@ -173,8 +172,9 @@ export async function restoreSnapshot(
       }
     }
 
-    // 快照内的记录按「刚发生一次本地修改」写回：bump updatedAt/rev 并留 op，
-    // 否则远端较新的墓碑会在下一次同步时把刚恢复的记录又删掉。
+    // 快照内的记录按「刚发生一次本地修改」写回：bump updatedAt/rev。
+    // 同步只消费 view delete op，行上的时间戳/墓碑已足够，不写无用的 offer op，
+    // 否则重复恢复会按 N 条完整记录线性膨胀。
     for (const offer of parsed.offers) {
       const local = localOffersById.get(offer.id);
       const record: Offer = {
@@ -184,14 +184,11 @@ export async function restoreSnapshot(
         clientId: offer.clientId || local?.clientId || clientId
       };
       await db.offers.put(record);
-      await db.ops.put(
-        makeOp(clientId, now, record.deletedAt ? 'delete' : 'restore', 'offer', record.id, record)
-      );
     }
     for (const view of parsed.views) {
+      // 视图同步按行 updatedAt 合并，同样不需要 create op。
       const record: SavedView = { ...view, updatedAt: now };
       await db.views.put(record);
-      await db.ops.put(makeOp(clientId, now, 'create', 'view', record.id, record));
     }
     // 视图已按快照恢复，清掉它们的删除墓碑；否则下次同步合并会按墓碑把刚恢复的视图再删一遍。
     await db.ops
