@@ -168,6 +168,14 @@ export async function saveOffer(input: Offer): Promise<Offer> {
 
   const op = makeOp(clientId, now, isNew ? 'create' : 'update', 'offer', record.id, record);
   await db.transaction('rw', db.offers, db.ops, async () => {
+    const existing = await db.offers.get(record.id);
+    // 跨标签页/设备并发：草稿基于旧版本时拒绝写入，避免静默覆盖别人刚保存的改动。
+    if (existing && base.updatedAt) {
+      const current = asTimestamp(existing.updatedAt) ?? existing.updatedAt;
+      if (current !== base.updatedAt) {
+        throw new Error('这条记录已被其他标签页或设备修改，请重新加载后再保存');
+      }
+    }
     await db.offers.put(record);
     await db.ops.put(op);
   });

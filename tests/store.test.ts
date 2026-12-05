@@ -185,6 +185,28 @@ describe('平台别名归一', () => {
   });
 });
 
+describe('并发编辑保护', () => {
+  it('基于旧草稿保存时拒绝覆盖其他标签页的新改动', async () => {
+    const base = makeOffer({
+      id: 'cc',
+      title: '原始',
+      updatedAt: '2026-11-01T00:00:00.000Z'
+    });
+    await db.offers.put(base);
+    await db.offers.put({ ...base, title: '其他页新增', updatedAt: '2026-12-01T00:00:00.000Z' });
+
+    await expect(saveOffer({ ...base, title: '我的修改' })).rejects.toThrow('重新加载');
+    expect((await db.offers.get('cc'))?.title).toBe('其他页新增');
+
+    const saved = await saveOffer({
+      ...base,
+      title: '正常修改',
+      updatedAt: '2026-12-01T00:00:00.000Z'
+    });
+    expect(saved.title).toBe('正常修改');
+  });
+});
+
 describe('周期领取', () => {
   it('再次领取重置 claimedAt，过期判定从本次领取日算', async () => {
     const recurring = makeOffer({
