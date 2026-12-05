@@ -63,6 +63,21 @@ describe('去重与导入计划', () => {
     expect(dedupeKey(existing[0])).toBe(dedupeKey(incoming));
   });
 
+  it('非 slug 平台按原文区分，不会被归一成同一个键', () => {
+    const aliyun = makeOffer({
+      provider: '阿里云',
+      title: '免费额度',
+      claimWindow: { end: '2026-12-05' }
+    });
+    const tencent = makeOffer({
+      provider: '腾讯云',
+      title: '免费额度',
+      claimWindow: { end: '2026-12-05' }
+    });
+    expect(dedupeKey(aliyun)).not.toBe(dedupeKey(tencent));
+    expect(dedupeKey(aliyun)).toBe(dedupeKeyFrom(' 阿里云 ', '免费额度', '2026-12-05'));
+  });
+
   it('重复时按模式跳过 / 覆盖 / 新建', () => {
     expect(planImport(existing, [incoming], 'skip').counts).toEqual({ new: 0, update: 0, skip: 1 });
     expect(planImport(existing, [incoming], 'overwrite').entries[0]).toMatchObject({
@@ -179,7 +194,7 @@ describe('JSON 备份', () => {
 });
 
 describe('导入跳过统计', () => {
-  it('JSON 备份里平台为空或非 slug 的记录计入 skipped，不再静默消失', () => {
+  it('JSON 备份里只有平台真正为空的记录计入 skipped，非 slug 原文保留', () => {
     const text = buildBackup(
       [
         makeOffer({ id: 'g', provider: 'openai' }),
@@ -190,12 +205,11 @@ describe('导入跳过统计', () => {
     );
     const parsed = parseBackup(text);
 
-    expect(parsed.offers).toHaveLength(1);
-    expect(parsed.offers[0].provider).toBe('openai');
-    expect(parsed.skipped).toBe(2);
+    expect(parsed.offers.map((offer) => offer.provider)).toEqual(['openai', '阿里云']);
+    expect(parsed.skipped).toBe(1);
   });
 
-  it('CSV 导入报告被跳过的数据行，空行不计入', () => {
+  it('CSV 导入保留非 slug 平台，只跳过空行', () => {
     const csv = offersToCSV([
       makeOffer({ id: 'g', provider: 'openai' }),
       makeOffer({ id: 'b', provider: 'wiro', title: '中文平台' })
@@ -204,9 +218,8 @@ describe('导入跳过统计', () => {
     rows[2] = rows[2].replace(',wiro,', ',阿里云,');
     const report = csvToOffers(`${rows.join('\r\n')}\r\n\r\n`);
 
-    expect(report.offers).toHaveLength(1);
-    expect(report.offers[0].provider).toBe('openai');
-    expect(report.skipped).toBe(1);
+    expect(report.offers.map((offer) => offer.provider)).toEqual(['openai', '阿里云']);
+    expect(report.skipped).toBe(0);
   });
 });
 

@@ -14,6 +14,7 @@ import {
   parseSyncPayload,
   pendingBreakdown,
   resolveConflict,
+  serializePayload,
   syncNow,
   type SyncConfig,
   type SyncPayload
@@ -143,6 +144,16 @@ function payload(
 function config(gistId = ''): SyncConfig {
   return { token: 'token', gistId, deviceId: 'dev-a' };
 }
+
+describe('载荷保留非 slug 平台', () => {
+  it('序列化与解析都不再丢弃中文平台记录', () => {
+    const text = serializePayload(payload([makeOffer({ id: 'cn', provider: '阿里云' })]));
+    const offers = (JSON.parse(text) as { offers: Array<{ provider: string }> }).offers;
+    expect(offers).toHaveLength(1);
+    expect(offers[0].provider).toBe('阿里云');
+    expect(parseSyncPayload(text)?.offers[0]?.provider).toBe('阿里云');
+  });
+});
 
 function seedGist(state: FakeState, content: SyncPayload): FakeGist {
   const gist: FakeGist = {

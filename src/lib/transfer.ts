@@ -144,7 +144,10 @@ export function coerceOffer(raw: unknown, now: string = new Date().toISOString()
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
 
-  const provider = canonicalProvider(typeof r.provider === 'string' ? r.provider : '');
+  // 非 slug 原文（中文平台名）是合法历史数据：归一为空时保留原文，只有真正为空才丢行。
+  // 之前直接以归一结果判空，导致备份/快照/同步静默少一条记录。
+  const providerText = asString(r.provider, 60) ?? '';
+  const provider = canonicalProvider(providerText) || providerText;
   const title = asString(r.title, 120);
   if (!provider || !title) return null;
 
@@ -290,9 +293,9 @@ export function coerceView(raw: unknown, now: string = new Date().toISOString())
 /* 去重与导入计划                                                       */
 /* ------------------------------------------------------------------ */
 
-/** 去重键：平台 + 标题 + 领取/可用窗口截止日。 */
+/** 去重键：平台 + 标题 + 领取/可用窗口截止日。非 slug 平台保留原文，避免中文名互相吞并。 */
 export function dedupeKeyFrom(provider: string, title: string, windowEnd = ''): string {
-  return `${canonicalProvider(provider)}|${title.trim().toLowerCase()}|${windowEnd}`;
+  return `${canonicalProvider(provider) || provider.trim()}|${title.trim().toLowerCase()}|${windowEnd}`;
 }
 
 export function dedupeKey(offer: Offer): string {
