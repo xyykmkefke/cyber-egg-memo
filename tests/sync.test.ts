@@ -460,6 +460,38 @@ describe('Gist 同步', () => {
     expect((await db.offers.get('o1'))?.title).toBe('远端版本');
     expect(await getLastConflicts()).toEqual([]);
   });
+
+  it('冲突检测后记录又被编辑时拒绝写回旧快照', async () => {
+    const snapshot = makeOffer({
+      id: 'o2',
+      title: '冲突时的本地版本',
+      updatedAt: '2026-11-29T00:00:00.000Z'
+    });
+    const remote = makeOffer({
+      id: 'o2',
+      title: '远端版本',
+      updatedAt: '2026-11-30T00:00:00.000Z'
+    });
+    await db.offers.put({ ...snapshot, title: '冲突后的新编辑', updatedAt: '2026-12-01T00:00:00.000Z' });
+    await db.meta.put({
+      key: 'lastConflicts',
+      value: [
+        {
+          id: 'o2',
+          title: snapshot.title,
+          winner: 'remote',
+          localUpdatedAt: snapshot.updatedAt,
+          remoteUpdatedAt: remote.updatedAt,
+          local: snapshot,
+          remote
+        }
+      ]
+    });
+
+    await expect(resolveConflict('o2', 'local')).rejects.toThrow('重新同步');
+    expect((await db.offers.get('o2'))?.title).toBe('冲突后的新编辑');
+    expect((await getLastConflicts()).map((item) => item.id)).toEqual(['o2']);
+  });
 });
 
 describe('同步错误诊断', () => {

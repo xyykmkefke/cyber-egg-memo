@@ -149,6 +149,13 @@ export async function resolveConflict(id: string, choice: 'local' | 'remote'): P
   const conflict = conflicts.find((item) => item.id === id);
   if (!conflict) return;
 
+  // 冲突条目是检测那一刻的快照：用户之后可能又编辑或删除了这条记录。
+  // 直接写回旧快照会覆盖新编辑，甚至复活已删除的记录，因此先比对当前行。
+  const current = await db.offers.get(id);
+  if (current && current.updatedAt !== conflict.local.updatedAt) {
+    throw new Error('这条记录在冲突检测后又发生了变化，请重新同步后再处理');
+  }
+
   const source = choice === 'local' ? conflict.local : conflict.remote;
   const clientId = await getClientId();
   const now = new Date().toISOString();
