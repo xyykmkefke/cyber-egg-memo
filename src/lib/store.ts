@@ -138,11 +138,20 @@ export async function saveOffer(input: Offer): Promise<Offer> {
   // 只有「已领」或「自动到账」才保留领取痕迹；改回未领/失效时清掉，避免统计与有效期按已领算。
   // 自动到账按设计登录即持有，领取日（到账日）是「领取后 N 天」到期推算的唯一依据，不能丢。
   const keepClaimTraces = base.status === 'claimed' || base.acquisition?.mode === 'auto';
+  // 已领但没填领取日（编辑器里直接改状态）时补今天：markClaimed 也这么做，
+  // 否则 validDays 推算的到期日永远不生效。自动到账的到账日不能凭空补。
+  const claimedAt =
+    base.status === 'claimed'
+      ? base.claimedAt ?? todayISO()
+      : keepClaimTraces
+        ? base.claimedAt
+        : undefined;
   const record: Offer = {
     ...base,
     id: base.id || newId(),
-    provider: canonicalProvider(base.provider),
-    claimedAt: keepClaimTraces ? base.claimedAt : undefined,
+    // 非 slug 原文（中文平台名）是历史数据，归一为空串会直接丢字段，回退保留原值。
+    provider: canonicalProvider(base.provider) || base.provider.trim(),
+    claimedAt,
     acquisition: keepClaimTraces
       ? base.acquisition
       : { ...base.acquisition, lastClaimedPeriod: undefined },
@@ -244,16 +253,27 @@ export async function batchClaim(ids: string[]): Promise<void> {
 }
 
 export async function batchSetStatus(ids: string[], status: OfferStatus): Promise<void> {
+  const today = todayISO();
   // 与 saveOffer 口径一致：只有「已领」或「自动到账」保留领取痕迹。
-  await updateMany(ids, (offer) =>
-    status === 'claimed' || offer.acquisition?.mode === 'auto'
-      ? { status }
-      : {
-          status,
-          claimedAt: undefined,
-          acquisition: { ...offer.acquisition, lastClaimedPeriod: undefined }
+  // 批量设为已领时必须补领取日与周期，否则按 validDays 推算的到期/截止日不会生效。
+  await updateMany(ids, (offer) => {
+    if (status === 'claimed') {
+      return {
+        status,
+        claimedAt: offer.claimedAt ?? today,
+        acquisition: {
+          ...offer.acquisition,
+          lastClaimedPeriod: periodKey(today, offer.acquisition.cadence)
         }
-  );
+      };
+    }
+    if (offer.acquisition?.mode === 'auto') return { status };
+    return {
+      status,
+      claimedAt: undefined,
+      acquisition: { ...offer.acquisition, lastClaimedPeriod: undefined }
+    };
+  });
 }
 
 export async function batchAddTags(ids: string[], tags: string[]): Promise<void> {

@@ -13,6 +13,7 @@ import {
   importOffers,
   load,
   loadViews,
+  markClaimed,
   markExported,
   normalizeProviders,
   offers,
@@ -158,6 +159,18 @@ describe('平台别名归一', () => {
     expect((await db.offers.get('c'))?.provider).toBe('openai');
     expect((await db.offers.get('d'))?.provider).toBe('claude');
   });
+
+  it('保存与标记已领不会把非 slug 平台名清空', async () => {
+    const legacy = makeOffer({ id: 'legacy', provider: '阿里云', status: 'available' });
+    await db.offers.put(legacy);
+
+    await markClaimed(legacy);
+    expect((await db.offers.get('legacy'))?.provider).toBe('阿里云');
+
+    const copy = await saveOffer({ ...legacy, id: 'copy', title: '副本' });
+    expect(copy.provider).toBe('阿里云');
+    expect((await db.offers.get('copy'))?.provider).toBe('阿里云');
+  });
 });
 
 describe('视图重命名唯一性', () => {
@@ -207,6 +220,32 @@ describe('领取痕迹与状态一致', () => {
     expect(saved.claimedAt).toBe('2026-11-29');
     expect(saved.acquisition.lastClaimedPeriod).toBe('once');
   });
+
+  it('状态改为已领但未填领取日时补今天，自动到账不凭空补', async () => {
+    const saved = await saveOffer(
+      makeOffer({
+        id: 'c2',
+        status: 'claimed',
+        claimedAt: undefined,
+        claimWindow: {},
+        availability: {},
+        grants: [{ unit: 'usd', amount: 10, scope: 'total', validDays: 7 }]
+      })
+    );
+
+    expect(saved.claimedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(isGrantExpired(saved.grants[0], saved, '2099-01-01')).toBe(true);
+
+    const auto = await saveOffer(
+      makeOffer({
+        id: 'a2',
+        status: 'unclaimed',
+        claimedAt: undefined,
+        acquisition: { mode: 'auto', cadence: 'once' }
+      })
+    );
+    expect(auto.claimedAt).toBeUndefined();
+  });
 });
 
 describe('批量状态与领取痕迹', () => {
@@ -226,6 +265,27 @@ describe('批量状态与领取痕迹', () => {
     expect(row?.status).toBe('invalid');
     expect(row?.claimedAt).toBeUndefined();
     expect(row?.acquisition.lastClaimedPeriod).toBeUndefined();
+  });
+
+  it('批量标记已领补上领取日与周期，与单条 markClaimed 一致', async () => {
+    await db.offers.put(
+      makeOffer({
+        id: 'b2',
+        status: 'unclaimed',
+        claimedAt: undefined,
+        acquisition: { mode: 'manual', cadence: 'monthly' },
+        grants: [{ unit: 'usd', amount: 10, scope: 'total', validDays: 7 }]
+      })
+    );
+
+    await batchSetStatus(['b2'], 'claimed');
+
+    const row = await db.offers.get('b2');
+    expect(row?.status).toBe('claimed');
+    expect(row?.claimedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(row?.acquisition.lastClaimedPeriod).toBe(row?.claimedAt?.slice(0, 7));
+    // 有领取日后「领取后 N 天」才能参与过期判断（无 claimedAt 时恒不过期）。
+    expect(isGrantExpired(row!.grants[0], row!, '2099-01-01')).toBe(true);
   });
 });
 
