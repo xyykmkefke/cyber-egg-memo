@@ -36,6 +36,12 @@ describe('批量粘贴解析', () => {
     expect(row.deadline).toBe('2026-12-05');
   });
 
+  it('链接只允许 http(s)，危险协议整行报错', () => {
+    const [row] = parsePaste('wiro | 标题 | $10 | | javascript:alert(1)', TODAY);
+    expect(row.ok).toBe(false);
+    expect(row.error).toContain('http');
+  });
+
   it('支持 Tab 分隔并从链接推断平台', () => {
     const [row] = parsePaste('capy\t无限 DeepSeek\t无限\t\thttps://capy.ai', TODAY);
     expect(row.ok).toBe(true);

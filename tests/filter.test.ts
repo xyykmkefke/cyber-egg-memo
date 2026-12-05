@@ -107,6 +107,39 @@ describe('applyFilter', () => {
     );
     expect(result.map((offer) => offer.id).sort()).toEqual(['due', 'stale']);
   });
+
+  it('provider/holding/assetType/unit/eligibility/mode 六组各自生效', () => {
+    const general = makeOffer({
+      id: 'g',
+      eligibility: ['general'],
+      assetType: 'balance',
+      grants: [{ unit: 'points', amount: 1, scope: 'total' }]
+    });
+    const pool = [...all, general];
+    const ids = (patch: Partial<ReturnType<typeof defaultFilter>>) =>
+      applyFilter(pool, { ...defaultFilter(), ...patch }, TODAY).map((offer) => offer.id);
+
+    expect(ids({ provider: ['qoder'] })).toEqual(['b']);
+    expect(ids({ holding: ['held'] })).toEqual(['b']);
+    expect(ids({ assetType: ['credits'] })).toEqual(['b']);
+    expect(ids({ unit: ['credits'] })).toEqual(['b']);
+    expect(ids({ eligibility: ['general'] })).toEqual(['g']);
+    expect(ids({ mode: ['none'] })).toEqual(['c']);
+  });
+
+  it('next7/next30 的整点上界包含、越界一天排除', () => {
+    const edge7 = makeOffer({ id: 'e7', claimWindow: { end: '2026-12-06' } });
+    const over7 = makeOffer({ id: 'e8', claimWindow: { end: '2026-12-07' } });
+    expect(
+      applyFilter([edge7, over7], { ...defaultFilter(), deadline: 'next7' }, TODAY).map((o) => o.id)
+    ).toEqual(['e7']);
+
+    const edge30 = makeOffer({ id: 'e30', claimWindow: { end: '2026-12-29' } });
+    const over30 = makeOffer({ id: 'e31', claimWindow: { end: '2026-12-30' } });
+    expect(
+      applyFilter([edge30, over30], { ...defaultFilter(), deadline: 'next30' }, TODAY).map((o) => o.id)
+    ).toEqual(['e30']);
+  });
 });
 
 describe('facetCount', () => {

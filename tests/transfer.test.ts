@@ -48,6 +48,11 @@ describe('coerceOffer', () => {
     expect(offer?.tags).toEqual(['限时']);
     expect(offer?.priority).toBe(0);
   });
+
+  it('保留合法的 1/2 优先级', () => {
+    expect(coerceOffer({ provider: 'wiro', title: 't', priority: 1 })?.priority).toBe(1);
+    expect(coerceOffer({ provider: 'wiro', title: 't', priority: 2 })?.priority).toBe(2);
+  });
 });
 
 describe('去重与导入计划', () => {
@@ -76,6 +81,14 @@ describe('去重与导入计划', () => {
     });
     expect(dedupeKey(aliyun)).not.toBe(dedupeKey(tencent));
     expect(dedupeKey(aliyun)).toBe(dedupeKeyFrom(' 阿里云 ', '免费额度', '2026-12-05'));
+  });
+
+  it('没有领取截止时回退可用截止参与去重', () => {
+    const avail = makeOffer({ claimWindow: {}, availability: { end: '2026-12-31' } });
+    expect(dedupeKey(avail)).toBe(dedupeKeyFrom('wiro', avail.title, '2026-12-31'));
+
+    const other = makeOffer({ claimWindow: {}, availability: { end: '2026-01-01' } });
+    expect(dedupeKey(avail)).not.toBe(dedupeKey(other));
   });
 
   it('重复时按模式跳过 / 覆盖 / 新建', () => {
