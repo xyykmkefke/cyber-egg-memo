@@ -116,6 +116,8 @@ function repairLoadedOffer(offer: Offer): Offer {
       credential: access.credential ?? 'none'
     },
     rev: typeof offer.rev === 'number' && Number.isFinite(offer.rev) ? offer.rev : 0,
+    // 存量行的别名平台（ChatGPT/GLM 等）要与筛选值同一口径，否则视图/URL 归一后筛不到。
+    provider: canonicalProvider(offer.provider ?? '') || (offer.provider ?? '').trim(),
     // 旧版本导入落库的时间戳可能是 2026/01/05 这类写法；排序与同步 LWW 都按字符串比较，
     // 不归一会让旧记录压过新记录。
     createdAt: asTimestamp(offer.createdAt) ?? offer.createdAt,
@@ -191,12 +193,18 @@ export async function removeOffer(id: string): Promise<void> {
   broadcastChange();
 }
 
+/** 周期领取每次领取都重置有效期起点；一次性领取保留首次领取日。 */
+function claimStamp(offer: Offer, today: string): string {
+  const cadence = offer.acquisition?.cadence ?? 'once';
+  return cadence === 'once' ? offer.claimedAt ?? today : today;
+}
+
 export async function markClaimed(offer: Offer): Promise<void> {
   const today = todayISO();
   await saveOffer({
     ...offer,
     status: 'claimed',
-    claimedAt: offer.claimedAt ?? today,
+    claimedAt: claimStamp(offer, today),
     acquisition: {
       ...offer.acquisition,
       lastClaimedPeriod: periodKey(today, offer.acquisition.cadence)
@@ -244,7 +252,7 @@ export async function batchClaim(ids: string[]): Promise<void> {
   const today = todayISO();
   await updateMany(ids, (offer) => ({
     status: 'claimed',
-    claimedAt: offer.claimedAt ?? today,
+    claimedAt: claimStamp(offer, today),
     acquisition: {
       ...offer.acquisition,
       lastClaimedPeriod: periodKey(today, offer.acquisition.cadence)
@@ -260,7 +268,7 @@ export async function batchSetStatus(ids: string[], status: OfferStatus): Promis
     if (status === 'claimed') {
       return {
         status,
-        claimedAt: offer.claimedAt ?? today,
+        claimedAt: claimStamp(offer, today),
         acquisition: {
           ...offer.acquisition,
           lastClaimedPeriod: periodKey(today, offer.acquisition.cadence)

@@ -27,6 +27,7 @@ import {
 import { defaultFilter, applyFilter, type SavedView } from '../src/lib/filter';
 import { parseBackup } from '../src/lib/transfer';
 import { earliestDeadline, holdingState, isGrantExpired } from '../src/lib/status';
+import { todayISO } from '../src/lib/dates';
 import { formatAmount } from '../src/lib/labels';
 import type { Offer } from '../src/lib/types';
 import { makeOffer } from './factory';
@@ -170,6 +171,48 @@ describe('平台别名归一', () => {
     const copy = await saveOffer({ ...legacy, id: 'copy', title: '副本' });
     expect(copy.provider).toBe('阿里云');
     expect((await db.offers.get('copy'))?.provider).toBe('阿里云');
+  });
+
+  it('载入时归一存量别名平台，与视图/URL 筛选同口径', async () => {
+    await db.offers.put(makeOffer({ id: 'alias', provider: 'ChatGPT' }));
+
+    await load();
+
+    const row = get(offers).find((offer) => offer.id === 'alias');
+    expect(row?.provider).toBe('openai');
+    const filter = { ...defaultFilter(), provider: ['openai'] };
+    expect(applyFilter([row!], filter, '2026-12-06')).toHaveLength(1);
+  });
+});
+
+describe('周期领取', () => {
+  it('再次领取重置 claimedAt，过期判定从本次领取日算', async () => {
+    const recurring = makeOffer({
+      id: 'r1',
+      status: 'claimed',
+      claimedAt: '2026-11-01',
+      acquisition: { mode: 'manual', cadence: 'daily', lastClaimedPeriod: '2026-11-28' },
+      claimWindow: {},
+      availability: {},
+      grants: [{ unit: 'usd', amount: 10, scope: 'total', validDays: 1 }]
+    });
+    await db.offers.put(recurring);
+
+    await markClaimed(recurring);
+
+    const row = await db.offers.get('r1');
+    expect(row?.claimedAt).toBe(todayISO());
+    expect(isGrantExpired(row!.grants[0], row!, todayISO())).toBe(false);
+
+    const once = makeOffer({
+      id: 'r2',
+      status: 'claimed',
+      claimedAt: '2026-11-01',
+      acquisition: { mode: 'manual', cadence: 'once' }
+    });
+    await db.offers.put(once);
+    await markClaimed(once);
+    expect((await db.offers.get('r2'))?.claimedAt).toBe('2026-11-01');
   });
 });
 

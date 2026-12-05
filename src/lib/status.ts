@@ -51,8 +51,10 @@ export function claimState(offer: Offer, today: string): ClaimState {
 
 export function isGrantExpired(grant: Grant, offer: Offer, today: string): boolean {
   if (grant.validUntil && today > grant.validUntil) return true;
-  if (isFiniteNumber(grant.validDays) && offer.claimedAt && today > addDays(offer.claimedAt, grant.validDays)) {
-    return true;
+  if (isFiniteNumber(grant.validDays) && offer.claimedAt) {
+    // 超出可表示年份（或非法输入）时 addDays 返回空串：不能参与比较，否则会被当成已过期。
+    const expires = addDays(offer.claimedAt, grant.validDays);
+    if (expires && today > expires) return true;
   }
   return false;
 }
@@ -115,7 +117,8 @@ export function earliestDeadline(offer: Offer): string | null {
   for (const g of offer.grants) {
     if (g.validUntil) consider(g.validUntil);
     if (isFiniteNumber(g.validDays) && offer.claimedAt) {
-      consider(addDays(offer.claimedAt, g.validDays));
+      const derived = addDays(offer.claimedAt, g.validDays);
+      if (derived) consider(derived);
     }
   }
   return earliest;

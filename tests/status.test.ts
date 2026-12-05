@@ -144,6 +144,25 @@ describe('access 与时限', () => {
       isGrantExpired({ ...offer.grants[0], validDays: Number.NaN }, offer, '2026-11-02')
     ).toBe(false);
   });
+
+  it('推算结果超出可表示年份时不误判过期，也不进入最早截止', () => {
+    const grant = { unit: 'usd' as const, amount: 1, validDays: 7 };
+    const offer = makeOffer({
+      status: 'claimed',
+      claimedAt: '9999-12-31',
+      claimWindow: {},
+      availability: {},
+      usageDeadline: undefined,
+      grants: [grant]
+    });
+    // 修复前 addDays 产出 "+010000-01"，字典序小于 2026 → 被当成已过期。
+    expect(isGrantExpired(grant, offer, '2026-12-06')).toBe(false);
+    expect(earliestDeadline(offer)).toBeNull();
+
+    const huge = { ...grant, validDays: 1e8 };
+    expect(isGrantExpired(huge, offer, '2026-12-06')).toBe(false);
+    expect(earliestDeadline({ ...offer, grants: [huge] })).toBeNull();
+  });
 });
 
 describe('持有状态：自动到账', () => {

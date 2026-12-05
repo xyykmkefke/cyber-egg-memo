@@ -20,6 +20,12 @@ describe('dates', () => {
     expect(addDays('2028-02-28', 1)).toBe('2028-02-29');
   });
 
+  it('addDays 拒绝非法输入与超出可表示年份的结果', () => {
+    expect(addDays('not-a-date', 1)).toBe('');
+    expect(addDays('2026-01-01', 1e8)).toBe('');
+    expect(addDays('9999-12-31', 7)).toBe('');
+  });
+
   it('diffDays 按日粒度', () => {
     expect(diffDays('2026-11-29', '2026-12-05')).toBe(6);
     expect(diffDays('2026-12-05', '2026-11-29')).toBe(-6);
