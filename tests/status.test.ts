@@ -22,6 +22,13 @@ describe('claimState', () => {
     expect(claimState(makeOffer({ status: 'claimed' }), TODAY)).toBe('claimed');
   });
 
+  it('窗口未开始时为 not_started，开始当天视为可领', () => {
+    expect(claimState(makeOffer({ claimWindow: { start: '2026-11-30' } }), TODAY)).toBe(
+      'not_started'
+    );
+    expect(claimState(makeOffer({ claimWindow: { start: TODAY } }), TODAY)).toBe('open');
+  });
+
   it('每月领取按周期复位', () => {
     const offer = makeOffer({
       acquisition: { mode: 'manual', cadence: 'monthly', lastClaimedPeriod: '2026-11' }
@@ -61,6 +68,16 @@ describe('holdingState', () => {
       )
     ).toBe('held');
   });
+
+  it('余量归零按用完，空 grants 不误判过期', () => {
+    expect(
+      holdingState(
+        makeOffer({ status: 'claimed', grants: [{ unit: 'usd', amount: 1, remaining: 0 }] }),
+        TODAY
+      )
+    ).toBe('used_up');
+    expect(holdingState(makeOffer({ status: 'claimed', grants: [] }), TODAY)).toBe('held');
+  });
 });
 
 describe('access 与时限', () => {
@@ -78,6 +95,29 @@ describe('access 与时限', () => {
       grants: [{ unit: 'usd', amount: 10, validUntil: '2026-12-20' }]
     });
     expect(earliestDeadline(offer)).toBe('2026-11-30');
+  });
+
+  it('availability.end 与 grant.validUntil 也参与最早值', () => {
+    expect(
+      earliestDeadline(
+        makeOffer({
+          claimWindow: {},
+          availability: { end: '2026-11-24' },
+          usageDeadline: undefined,
+          grants: [{ unit: 'usd', amount: 1, validUntil: '2026-11-25' }]
+        })
+      )
+    ).toBe('2026-11-24');
+    expect(
+      earliestDeadline(
+        makeOffer({
+          claimWindow: {},
+          availability: {},
+          usageDeadline: undefined,
+          grants: [{ unit: 'usd', amount: 1, validUntil: '2026-11-25' }]
+        })
+      )
+    ).toBe('2026-11-25');
   });
 
   it('领取后有效天数按 claimedAt 计算', () => {

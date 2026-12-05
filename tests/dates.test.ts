@@ -29,7 +29,9 @@ describe('dates', () => {
     expect(periodKey('2026-11-29', 'once')).toBe('once');
     expect(periodKey('2026-11-29', 'daily')).toBe('2026-11-29');
     expect(periodKey('2026-11-29', 'monthly')).toBe('2026-11');
-    expect(periodKey('2026-11-29', 'weekly')).toMatch(/^2026-W\d{2}$/);
+    expect(periodKey('2026-11-29', 'weekly')).toBe('2026-W48');
+    // ISO 周跨年：2027-01-01 属于 2026 年第 53 周。
+    expect(periodKey('2027-01-01', 'weekly')).toBe('2026-W53');
   });
 });
 
