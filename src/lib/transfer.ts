@@ -59,6 +59,13 @@ function asDate(value: unknown): string | undefined {
   return date.toISOString().slice(0, 10) === text ? text : undefined;
 }
 
+/** 墓碑时间：只接受 YYYY-MM-DD 开头的可解析时间，任意垃圾串按「非墓碑」处理。 */
+function tombstoneAt(value: unknown): string | undefined {
+  const text = asString(value, 40);
+  if (!text || !/^\d{4}-\d{2}-\d{2}/.test(text)) return undefined;
+  return asTimestamp(text);
+}
+
 /** 毫秒/秒级 epoch → ISO；越界返回 undefined（new Date 越界会抛 RangeError）。 */
 function epochToIso(value: number): string | undefined {
   if (!Number.isFinite(value)) return undefined;
@@ -269,7 +276,7 @@ export function coerceOffer(raw: unknown, now: string = new Date().toISOString()
     priority,
     createdAt,
     updatedAt,
-    deletedAt: asString(r.deletedAt, 40),
+    deletedAt: tombstoneAt(r.deletedAt),
     rev,
     clientId
   };
@@ -335,6 +342,12 @@ export function planImport(existing: Offer[], incoming: Offer[], mode: ConflictM
     }
     seen.add(key);
 
+    // 墓碑只用于同步删除；导入/恢复不能拿它覆盖本地存活记录，也不该作为新记录落库。
+    if (offer.deletedAt) {
+      entries.push({ offer, action: 'skip', reason: '删除墓碑不参与导入' });
+      continue;
+    }
+
     const found = byKey.get(key);
     if (!found) {
       entries.push({ offer, action: 'new' });
@@ -380,6 +393,8 @@ export interface BackupReport extends ParseReport {
   views: SavedView[];
   /** 解析失败被丢弃的视图数（缺名字等）；restore 需要据此拒绝覆盖。 */
   skippedViews: number;
+  /** 异源或更高 schema 的备份：调用方必须整体拒绝，不能降级入库。 */
+  unsupported?: 'app' | 'version';
 }
 
 export interface ParseSummary {
@@ -477,6 +492,19 @@ export function parseBackup(
       ? (container.offers as unknown[])
       : [];
   const rawViews = Array.isArray(container?.views) ? (container.views as unknown[]) : [];
+
+  // 与同步载荷同一口径：异源或更高版本的备份不能降级入库，否则会把未知字段静默丢掉。
+  if (container) {
+    if (container.app !== undefined && container.app !== 'cyber-egg-memo') {
+      return { offers: [], views: [], skipped: 0, skippedViews: 0, unsupported: 'app' };
+    }
+    if (
+      container.schemaVersion !== undefined &&
+      (typeof container.schemaVersion !== 'number' || container.schemaVersion > SCHEMA_VERSION)
+    ) {
+      return { offers: [], views: [], skipped: 0, skippedViews: 0, unsupported: 'version' };
+    }
+  }
 
   const offers = rawOffers.map((item) => coerceOffer(item, now)).filter((o): o is Offer => o !== null);
   const views = rawViews.map((item) => coerceView(item, now)).filter((v): v is SavedView => v !== null);

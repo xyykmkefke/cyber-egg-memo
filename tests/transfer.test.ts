@@ -53,6 +53,16 @@ describe('coerceOffer', () => {
     expect(coerceOffer({ provider: 'wiro', title: 't', priority: 1 })?.priority).toBe(1);
     expect(coerceOffer({ provider: 'wiro', title: 't', priority: 2 })?.priority).toBe(2);
   });
+
+  it('垃圾 deletedAt 不算墓碑，合法墓碑保留', () => {
+    expect(
+      coerceOffer({ provider: 'wiro', title: 't', deletedAt: 'not-a-date' })?.deletedAt
+    ).toBeUndefined();
+    expect(
+      coerceOffer({ provider: 'wiro', title: 't', deletedAt: '2026-11-29T00:00:00.000Z' })
+        ?.deletedAt
+    ).toBe('2026-11-29T00:00:00.000Z');
+  });
 });
 
 describe('去重与导入计划', () => {
@@ -98,6 +108,18 @@ describe('去重与导入计划', () => {
       existingId: 'a'
     });
     expect(planImport(existing, [incoming], 'new').counts.new).toBe(1);
+  });
+
+  it('导入计划跳过删除墓碑，不用它覆盖存活记录', () => {
+    const tombstone = makeOffer({
+      id: 'tomb',
+      provider: 'wiro',
+      title: '学生 $200 额度',
+      deletedAt: '2026-11-29T00:00:00.000Z'
+    });
+    const plan = planImport(existing, [tombstone], 'overwrite');
+    expect(plan.counts).toEqual({ new: 0, update: 0, skip: 1 });
+    expect(plan.entries[0].reason).toContain('墓碑');
   });
 
   it('本次导入内重复只保留一条', () => {
@@ -213,8 +235,25 @@ describe('JSON 备份', () => {
   });
 });
 
-describe('导入跳过统计', () => {
-  it('JSON 备份里只有平台真正为空的记录计入 skipped，非 slug 原文保留', () => {
+describe('备份来源校验', () => {
+  it('异源或更高版本整体拒绝，裸数组旧格式仍接受', () => {
+    expect(
+      parseBackup(JSON.stringify({ app: 'other-app', offers: [makeOffer()] })).unsupported
+    ).toBe('app');
+    expect(
+      parseBackup(JSON.stringify({ schemaVersion: 99, offers: [makeOffer()] })).unsupported
+    ).toBe('version');
+    expect(
+      parseBackup(JSON.stringify({ schemaVersion: '99', offers: [makeOffer()] })).unsupported
+    ).toBe('version');
+
+    const legacy = parseBackup(JSON.stringify([makeOffer()]));
+    expect(legacy.unsupported).toBeUndefined();
+    expect(legacy.offers).toHaveLength(1);
+  });
+});
+
+describe('导入跳过统计', () => {  it('JSON 备份里只有平台真正为空的记录计入 skipped，非 slug 原文保留', () => {
     const text = buildBackup(
       [
         makeOffer({ id: 'g', provider: 'openai' }),

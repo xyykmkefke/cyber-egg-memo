@@ -346,6 +346,28 @@ describe('导入口径', () => {
     expect(result.added).toBe(2);
     expect(new Set(rows.map((row) => row.id)).size).toBe(2);
   });
+
+  it('导入墓碑不会落库或覆盖存活记录', async () => {
+    await db.offers.put(makeOffer({ id: 'live', provider: 'wiro', title: '额度' }));
+
+    const result = await importOffers(
+      [
+        makeOffer({
+          id: 'tomb',
+          provider: 'wiro',
+          title: '额度',
+          deletedAt: '2026-11-29T00:00:00.000Z'
+        })
+      ],
+      'overwrite'
+    );
+
+    expect(result.added).toBe(0);
+    expect(result.updated).toBe(0);
+    expect(result.skipped).toBe(1);
+    expect((await db.offers.get('live'))?.deletedAt).toBeUndefined();
+    expect(await db.offers.get('tomb')).toBeUndefined();
+  });
   it('导入的未领记录不保留领取痕迹（与 saveOffer 一致）', async () => {
     const parsed = parseBackup(
       JSON.stringify({

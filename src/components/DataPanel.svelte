@@ -98,6 +98,7 @@
     try {
       const result = await compactOps(30);
       await refreshStats();
+      await refreshBackup();
       onDone(
         result.removed > 0
           ? `已清理 ${result.removed} 条 30 天前的操作日志，保留 ${result.kept} 条`
@@ -165,6 +166,7 @@
       onDone(`已恢复 ${result.offers} 条记录、${result.views} 个视图`);
       await refreshSnapshots();
       await refreshStats();
+      await refreshBackup();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -184,6 +186,7 @@
       const result = await clearAllData();
       await refreshSnapshots();
       await refreshStats();
+      await refreshBackup();
       onCleared();
       onDone(`已清空 ${result.offers} 条记录、${result.views} 个视图；清空前快照已保留`);
     } catch (e) {
@@ -235,14 +238,10 @@
 
   async function exportCSV(): Promise<void> {
     download(`cyber-egg-${today}.csv`, offersToCSV(items), 'text/csv;charset=utf-8');
-    await markExported();
-    await refreshBackup();
   }
 
   async function exportMarkdown(): Promise<void> {
     download(`cyber-egg-${today}.md`, offersToMarkdown(items), 'text/markdown;charset=utf-8');
-    await markExported();
-    await refreshBackup();
   }
 
   async function onFile(event: Event): Promise<void> {
@@ -262,6 +261,17 @@
         skippedViews = 0;
       } else {
         const parsed = parseBackup(text);
+        if (parsed.unsupported) {
+          pending = [];
+          pendingViews = [];
+          skipped = 0;
+          skippedViews = 0;
+          error =
+            parsed.unsupported === 'version'
+              ? '备份来自更高版本的应用，请先升级后再导入'
+              : '这不是本应用的备份文件';
+          return;
+        }
         const summary = summarizeParse(parsed);
         pending = parsed.offers;
         pendingViews = parsed.views;
@@ -291,6 +301,7 @@
       const snapshot = await createSnapshot('manual');
       const result = await importOffers(pending, mode, pendingViews);
       await refreshStats();
+      await refreshBackup();
       const parts: string[] = [];
       if (result.added + result.updated + result.skipped > 0) {
         parts.push(`新增 ${result.added}，覆盖 ${result.updated}，跳过 ${result.skipped}`);

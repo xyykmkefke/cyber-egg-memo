@@ -93,6 +93,9 @@ export async function restoreSnapshot(
   if (!(await verifySnapshot(snapshot))) throw new Error('快照校验失败：内容已被修改，已拒绝恢复');
 
   const parsed = parseBackup(snapshot.payload);
+  if (parsed.unsupported) {
+    throw new Error('快照来自不兼容的应用或更高的数据版本，已拒绝恢复');
+  }
   // parseBackup 会丢弃结构非法的记录/视图；此时继续恢复等于用残缺数据覆盖当前库，必须整体拒绝。
   const skippedTotal = parsed.skipped + parsed.skippedViews;
   if (skippedTotal > 0) {
