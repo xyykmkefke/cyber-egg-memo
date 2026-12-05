@@ -154,6 +154,13 @@ describe('CSV 导出与解析', () => {
     expect(md).toContain('学生 \\| 额度');
     expect(md).toContain('| 限时 |');
   });
+
+  it('Markdown 导出把导入的原始 HTML 转义，不留下可执行标签', () => {
+    const offer = makeOffer({ title: '<img src=x onerror=alert(1)>', notes: '<b>&</b>' });
+    const md = offersToMarkdown([offer]);
+    expect(md).not.toContain('<img');
+    expect(md).toContain('&lt;img');
+  });
 });
 
 describe('JSON 备份', () => {

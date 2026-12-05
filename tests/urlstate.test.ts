@@ -36,6 +36,13 @@ describe('URL 筛选状态', () => {
     expect(decodeFilterHash('')).toBeNull();
   });
 
+  it('超长查询编码时与解码同口径截断', () => {
+    const filter = { ...defaultFilter(), q: 'x'.repeat(130) };
+    const hash = encodeFilterHash(filter);
+    expect(decodeFilterHash(`#${hash}`)?.q).toHaveLength(120);
+    expect(hash).toBe(encodeFilterHash({ ...filter, q: 'x'.repeat(120) }));
+  });
+
   it('丢弃非法枚举值', () => {
     const payload = encodeFilterHash({
       ...defaultFilter(),

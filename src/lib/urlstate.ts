@@ -38,7 +38,7 @@ function fromBase64Url(text: string): string {
 /** 返回不带 `#` 的 `f=...`；条件全部为默认值时返回空串。 */
 export function encodeFilterHash(filter: FilterState): string {
   const compact: CompactFilter = {};
-  const q = filter.q.trim();
+  const q = filter.q.trim().slice(0, 120);
   if (q) compact.q = q;
   if (filter.claim.length) compact.c = filter.claim;
   if (filter.holding.length) compact.h = filter.holding;

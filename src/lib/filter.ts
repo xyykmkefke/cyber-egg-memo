@@ -111,24 +111,34 @@ export function normalizeFilter(input: unknown): FilterState {
         .filter((n): n is number => typeof n === 'number' && (n === 0 || n === 1 || n === 2))
         .filter((n, i, arr) => arr.indexOf(n) === i)
     : [];
-  const tags = Array.isArray(raw.tags)
-    ? raw.tags
-        .filter((t): t is string => typeof t === 'string' && t.trim().length > 0 && t.length <= 40)
-        .map((t) => t.trim())
-        .filter((t, i, arr) => arr.indexOf(t) === i)
-        .slice(0, 20)
-    : [];
-  const provider = Array.isArray(raw.provider)
-    ? raw.provider
-        .filter(
-          (p): p is string =>
-            typeof p === 'string' && p.trim().length > 0 && p.trim().length <= 40
-        )
-        // 别名归一为规范 slug；中文等非 slug 原文要保留（归一为空不能当结果），
-        // 否则 URL 往返会把这类平台筛选整条丢掉、刷新后筛选被悄悄放宽。
-        .map((p) => canonicalProvider(p) || p.trim())
-        .filter((p, i, arr) => arr.indexOf(p) === i)
-    : [];
+  const tags: string[] = [];
+  if (Array.isArray(raw.tags)) {
+    const seen = new Set<string>();
+    for (const t of raw.tags) {
+      if (typeof t !== 'string') continue;
+      const clean = t.trim();
+      if (!clean || clean.length > 40 || seen.has(clean)) continue;
+      seen.add(clean);
+      tags.push(clean);
+      if (tags.length >= 20) break;
+    }
+  }
+  const provider: string[] = [];
+  if (Array.isArray(raw.provider)) {
+    const seen = new Set<string>();
+    for (const p of raw.provider) {
+      if (typeof p !== 'string') continue;
+      const text = p.trim();
+      if (!text || text.length > 40) continue;
+      // 别名归一为规范 slug；中文等非 slug 原文要保留（归一为空不能当结果），
+      // 否则 URL 往返会把这类平台筛选整条丢掉、刷新后筛选被悄悄放宽。
+      const value = canonicalProvider(text) || text;
+      if (seen.has(value)) continue;
+      seen.add(value);
+      provider.push(value);
+      if (provider.length >= 20) break;
+    }
+  }
 
   return {
     q,

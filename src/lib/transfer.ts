@@ -584,7 +584,14 @@ export function offersToCSV(offers: Offer[]): string {
 
 /** Markdown 表格导出，便于贴进笔记。 */
 export function offersToMarkdown(offers: Offer[]): string {
-  const cell = (value: string): string => value.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  // 表格里的原始 HTML 会在允许内联 HTML 的 Markdown 渲染器里执行，导出前按实体转义。
+  const cell = (value: string): string =>
+    value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/\|/g, '\\|')
+      .replace(/\r?\n/g, ' ');
   const lines = [
     '| 平台 | 标题 | 类型 | 资格 | 额度 | 状态 | 截止 | 标签 | 链接 |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- |'

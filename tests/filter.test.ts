@@ -5,6 +5,7 @@ import {
   defaultFilter,
   facetCount,
   facetCounts,
+  normalizeFilter,
   type FacetGroup,
   type SortMode
 } from '../src/lib/filter';
@@ -139,6 +140,18 @@ describe('applyFilter', () => {
     expect(
       applyFilter([edge30, over30], { ...defaultFilter(), deadline: 'next30' }, TODAY).map((o) => o.id)
     ).toEqual(['e30']);
+  });
+});
+
+describe('normalizeFilter 上限', () => {
+  it('provider/tags 截到 20 且归一后去重', () => {
+    const many = (prefix: string): string[] =>
+      Array.from({ length: 50 }, (_, index) => `${prefix}${index}`);
+    const filter = normalizeFilter({ provider: many('p'), tags: many('t') });
+    expect(filter.provider).toHaveLength(20);
+    expect(filter.tags).toHaveLength(20);
+    expect(normalizeFilter({ provider: ['ChatGPT', 'openai'] }).provider).toEqual(['openai']);
+    expect(normalizeFilter({ provider: ['阿里云'] }).provider).toEqual(['阿里云']);
   });
 });
 
