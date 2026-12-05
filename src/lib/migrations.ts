@@ -44,6 +44,10 @@ export async function runMigrations(): Promise<number> {
   }
 
   const steps = pendingMigrations(current);
+  // 链断档（漏加迁移或版本号损坏）时不能静默把旧版本号写回并继续运行在旧 schema 上。
+  if (steps.length === 0 || steps[steps.length - 1].to !== SCHEMA_VERSION) {
+    throw new Error(`缺少从数据版本 ${current} 到 ${SCHEMA_VERSION} 的迁移步骤，请升级应用`);
+  }
   for (const step of steps) await step.run();
   const version = steps.length > 0 ? steps[steps.length - 1].to : current;
   await db.meta.put({ key: 'schemaVersion', value: version });

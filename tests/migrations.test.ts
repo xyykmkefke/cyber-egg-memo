@@ -30,6 +30,14 @@ describe('迁移框架', () => {
     await expect(runMigrations()).rejects.toThrow('高于');
   });
 
+  it('版本号低于迁移链起点时报错而不是静默写回', async () => {
+    await db.meta.put({ key: 'schemaVersion', value: 0 });
+
+    await expect(runMigrations()).rejects.toThrow('迁移');
+
+    expect((await db.meta.get('schemaVersion'))?.value).toBe(0);
+  });
+
   it('迁移链连续且覆盖到当前版本', () => {
     for (let i = 1; i < MIGRATIONS.length; i++) {
       expect(MIGRATIONS[i].from).toBe(MIGRATIONS[i - 1].to);
