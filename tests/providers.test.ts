@@ -28,6 +28,12 @@ describe('平台归一', () => {
     expect(canonicalProvider('Kimi')).toBe('moonshot');
   });
 
+  it('原型链上的键按普通平台名处理，不返回函数', () => {
+    expect(canonicalProvider('constructor')).toBe('constructor');
+    expect(typeof canonicalProvider('constructor')).toBe('string');
+    expect(providerAliasTarget('constructor')).toBeNull();
+  });
+
   it('别名表的目标值本身已是规范 slug，归一幂等', () => {
     for (const target of Object.values(PROVIDER_ALIASES)) {
       expect(normalizeProvider(target)).toBe(target);

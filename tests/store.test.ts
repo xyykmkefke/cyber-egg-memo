@@ -290,6 +290,19 @@ describe('批量状态与领取痕迹', () => {
 });
 
 describe('导入口径', () => {
+  it('同一份导入里 id 相同但去重键不同时分配不同 id', async () => {
+    const incoming = [
+      makeOffer({ id: 'dup', provider: 'wiro', title: '第一条', claimWindow: { end: '2026-12-01' } }),
+      makeOffer({ id: 'dup', provider: 'wiro', title: '第二条', claimWindow: { end: '2026-12-02' } })
+    ];
+
+    const result = await importOffers(incoming, 'skip');
+
+    const rows = await db.offers.toArray();
+    expect(rows).toHaveLength(2);
+    expect(result.added).toBe(2);
+    expect(new Set(rows.map((row) => row.id)).size).toBe(2);
+  });
   it('导入的未领记录不保留领取痕迹（与 saveOffer 一致）', async () => {
     const parsed = parseBackup(
       JSON.stringify({

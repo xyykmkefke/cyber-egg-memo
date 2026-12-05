@@ -115,7 +115,7 @@ export const LABELS: Record<string, string> = {
   enterprise: '企业',
   invite: '邀请制',
 
-  none: '无需领取',
+  none: '无',
   auto: '自动到账',
   manual: '手动领取',
   code: '兑换码',

@@ -37,7 +37,8 @@ export const PROVIDER_ALIASES: Record<string, string> = {
 
 export function canonicalProvider(input: string): string {
   const slug = normalizeProvider(input);
-  return PROVIDER_ALIASES[slug] ?? slug;
+  // 普通对象查找会命中原型链：slug=constructor 时返回 Object 函数，写库会 DataCloneError。
+  return Object.hasOwn(PROVIDER_ALIASES, slug) ? PROVIDER_ALIASES[slug] : slug;
 }
 
 /**

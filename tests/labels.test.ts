@@ -68,6 +68,11 @@ describe('标签完整性', () => {
     );
     expect(blank).toEqual([]);
   });
+
+  it('none 在通用表里显示「无」，领取方式单独保留「无需领取」', () => {
+    expect(label('none')).toBe('无');
+    expect(ACQUISITION_LABELS.none).toBe('无需领取');
+  });
 });
 
 describe('label / formatAmount', () => {

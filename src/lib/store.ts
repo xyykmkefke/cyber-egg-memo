@@ -503,6 +503,9 @@ export async function importOffers(
   const live = current.filter((offer) => !offer.deletedAt);
   const plan = planImport(live, incoming, mode);
   const existingById = new Map(current.map((offer) => [offer.id, offer]));
+  // 同批导入里可能出现 id 相同、去重键不同的两条；只查导入前的表会让第二条沿用同一 id，
+  // 事务内 put 按主键覆盖前一条，而预览仍报新增两条。
+  const usedIds = new Set(existingById.keys());
 
   const records: Offer[] = [];
   const types: OpType[] = [];
@@ -511,7 +514,8 @@ export async function importOffers(
 
     if (entry.action === 'new') {
       const id =
-        entry.offer.id && !existingById.has(entry.offer.id) ? entry.offer.id : newId();
+        entry.offer.id && !usedIds.has(entry.offer.id) ? entry.offer.id : newId();
+      usedIds.add(id);
       records.push({
         ...entry.offer,
         id,
