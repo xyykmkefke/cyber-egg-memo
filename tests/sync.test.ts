@@ -955,6 +955,46 @@ it('本地非法 updatedAt 不计入待同步', async () => {
     expect(first).toContain('1970-01-01T00:00:00.000Z');
   });
 
+describe('视图墓碑归一判别', () => {
+  it('collectViewDeletes 对混合 ISO/非 ISO 墓碑取真实最大值', async () => {
+    // 视图更新于 01-15：真实最大墓碑是 02-01（删），若按字符串比较会误取 2026/01/05（留）。
+    await db.views.put(makeView('v9', '2026-01-15T00:00:00.000Z'));
+    await db.ops.put({
+      opId: 'op-slash',
+      clientId: 'c1',
+      ts: '2026/01/05',
+      type: 'delete',
+      entity: 'view',
+      recordId: 'v9'
+    });
+    await db.ops.put({
+      opId: 'op-iso',
+      clientId: 'c1',
+      ts: '2026-02-01T00:00:00.000Z',
+      type: 'delete',
+      entity: 'view',
+      recordId: 'v9'
+    });
+    const state: FakeState = { gists: new Map(), nextId: 0 };
+    seedGist(state, payload([]));
+
+    await syncNow(config('g1'), { fetch: makeFetch(state), retries: 0 });
+
+    expect(await db.views.get('v9')).toBeUndefined();
+  });
+
+  it('canonicalPayload 把 viewDeletes 的非 ISO 字符串归一为 ISO', () => {
+    const text = canonicalPayload(payload([], [], { v1: '2026/01/05' }));
+    expect(text).toContain(new Date('2026/01/05').toISOString());
+    expect(text).not.toContain('2026/01/05');
+  });
+
+  it('parseSyncPayload 解析时归一非 ISO 的 viewDeletes 字符串', () => {
+    const parsed = parseSyncPayload(JSON.stringify({ viewDeletes: { v1: '2026/01/05' } }));
+    expect(parsed?.viewDeletes.v1).toBe(new Date('2026/01/05').toISOString());
+  });
+});
+
 describe('同步边界', () => {
   it('Gist 在第 6 页也能找到，不会新建副本', async () => {
     const filler = (page: number, index: number) => ({
