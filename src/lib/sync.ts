@@ -97,6 +97,8 @@ const CONFIG_KEY = 'gistSyncConfig';
 const LAST_KEY = 'lastSyncAt';
 /** 非法时间戳归一成最旧值：payload 稳定、不会赢得 LWW，也不会被当成「本地缺失」删掉。 */
 const OLDEST_STAMP = '1970-01-01T00:00:00.000Z';
+/** 写前新鲜读发现远端已变化时，最多重合并几次；仍变化则放弃写入，避免覆盖并发修改。 */
+const MAX_WRITE_REMERGE = 2;
 
 let serverNow = '';
 
@@ -444,12 +446,14 @@ async function createGist(
 async function readGist(
   fetchImpl: typeof fetch,
   token: string,
-  gistId: string
+  gistId: string,
+  options: { noStore?: boolean } = {}
 ): Promise<{ payload: SyncPayload | null; id: string }> {
   const response = await gistRequest(
     fetchImpl,
     token,
-    `${API}/gists/${encodeURIComponent(gistId)}`
+    `${API}/gists/${encodeURIComponent(gistId)}`,
+    options.noStore ? { cache: 'no-store' } : undefined
   );
   const body = (await response.json()) as GistBody;
   const file = body.files?.[FILE_NAME];
@@ -462,6 +466,7 @@ async function readGist(
   }
   const payload = parseSyncPayload(file.content ?? '');
   if (!payload) throw new Error('远端数据无法解析，已保留本地数据');
+
   return { payload, id: body.id ?? gistId };
 }
 
@@ -626,6 +631,12 @@ export function canonicalPayload(payload: SyncPayload): string {
     Object.entries(normalized.viewDeletes).sort(([a], [b]) => a.localeCompare(b))
   );
   return JSON.stringify({ offers, views, viewDeletes });
+}
+
+/** 两个远端快照在稳定序列化下是否一致；都为空视为一致。 */
+function sameRemotePayload(a: SyncPayload | null, b: SyncPayload | null): boolean {
+  if (!a || !b) return a === b;
+  return canonicalPayload(a) === canonicalPayload(b);
 }
 
 async function collectViewDeletes(): Promise<Record<string, string>> {
@@ -906,18 +917,42 @@ async function runSync(
 
   const remote = await readGist(fetchImpl, config.token, gistId);
   const lastSyncAt = await getLastSyncAt();
-  const { merged, pulled, conflicts } = mergePayload(local, remote.payload, lastSyncAt);
-  const applied = await applyMerged(merged);
+  let { merged, pulled, conflicts } = mergePayload(local, remote.payload, lastSyncAt);
+  let applied = await applyMerged(merged);
 
   let pushed = 0;
   if (!remote.payload || canonicalPayload(merged) !== canonicalPayload(remote.payload)) {
-    const content = serializePayload(merged);
-    await writeGist(fetchImpl, config.token, gistId, content);
-    const check = await readGist(fetchImpl, config.token, gistId);
-    if (!check.payload || canonicalPayload(check.payload) !== canonicalPayload(merged)) {
-      throw new Error('回读校验失败：远端内容与写入不一致');
+    // GitHub Gist 的 ETag 是弱验证器，If-Match 会被 400 拒绝；写前只能重读远端兜住并发窗口。
+    let basedOn = remote.payload;
+    let skipWrite = false;
+    for (let attempt = 0; ; attempt++) {
+      const latest = await readGist(fetchImpl, config.token, gistId, { noStore: true });
+      if (sameRemotePayload(latest.payload, basedOn)) break;
+      if (attempt >= MAX_WRITE_REMERGE) {
+        throw new Error('远端在写入前持续变化，已放弃本次写入（本地数据未改动），请稍后重试');
+      }
+      // 远端已被另一设备改动：基于最新远端重新合并，而不是用旧快照覆盖它。
+      const next = mergePayload(await buildLocalPayload(), latest.payload, lastSyncAt);
+      merged = next.merged;
+      pulled += next.pulled;
+      conflicts = next.conflicts;
+      applied += await applyMerged(merged);
+      basedOn = latest.payload;
+      if (sameRemotePayload(merged, latest.payload)) {
+        skipWrite = true;
+        break;
+      }
     }
-    pushed = merged.offers.length + merged.views.length;
+
+    if (!skipWrite) {
+      const content = serializePayload(merged);
+      await writeGist(fetchImpl, config.token, gistId, content);
+      const check = await readGist(fetchImpl, config.token, gistId);
+      if (!check.payload || canonicalPayload(check.payload) !== canonicalPayload(merged)) {
+        throw new Error('回读校验失败：远端内容与写入不一致');
+      }
+      pushed = merged.offers.length + merged.views.length;
+    }
   }
 
   return { pulled, applied, pushed, gistId, created: false, conflicts };
