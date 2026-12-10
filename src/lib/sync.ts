@@ -796,16 +796,17 @@ export function mergePayload(
   };
 }
 
-async function applyMerged(merged: SyncPayload): Promise<number> {
+export async function applyMerged(merged: SyncPayload): Promise<number> {
   let changed = 0;
-  // 本地行的时间戳先归一，否则与远端 ISO 字符串比较时 '2026/01/05' 会压过 '2026-02-01'。
-  const [rawOffers, rawViews] = await Promise.all([db.offers.toArray(), db.views.toArray()]);
-  const localOffers = new Map(rawOffers.map((offer) => [offer.id, withIsoStamps(offer)]));
-  const localViews = new Map(rawViews.map((view) => [view.id, withIsoStamps(view)]));
   const mergedViewIds = new Set(merged.views.map((view) => view.id));
   const clientId = await getClientId();
 
   await db.transaction('rw', db.offers, db.views, db.ops, async () => {
+    // 事务内读取当前值作为比较基准：事务外的快照会漏掉其他标签页在快照之后写入的记录。
+    // 本地行的时间戳先归一，否则与远端 ISO 字符串比较时 '2026/01/05' 会压过 '2026-02-01'。
+    const [rawOffers, rawViews] = await Promise.all([db.offers.toArray(), db.views.toArray()]);
+    const localOffers = new Map(rawOffers.map((offer) => [offer.id, withIsoStamps(offer)]));
+    const localViews = new Map(rawViews.map((view) => [view.id, withIsoStamps(view)]));
     // 先把本地非法时间戳写回归一值，避免每轮同步都重新归一（也让 DB 自愈）。
     for (const offer of rawOffers) {
       const fixed = withIsoStamps(offer);
