@@ -1,10 +1,8 @@
 <script lang="ts">
-  import { focusTrap } from '../lib/modal';
   import type { SavedView } from '../lib/filter';
 
   export let views: SavedView[];
   export let defaultViewId = '';
-  export let onClose: () => void;
   export let onRename: (id: string, name: string) => Promise<void>;
   export let onSetDefault: (id: string | null) => Promise<void>;
   export let onDelete: (id: string) => Promise<void>;
@@ -15,19 +13,6 @@
     await onRename(view.id, name.trim());
   }
 </script>
-
-<div class="modal-backdrop" role="presentation" on:click|self={onClose}>
-  <div
-    class="modal"
-    role="dialog"
-    aria-modal="true"
-    tabindex="-1"
-    use:focusTrap={{ onEscape: onClose }}
-  >
-    <div class="modal-header">
-      <h2>管理视图</h2>
-      <button class="btn ghost" on:click={onClose}>关闭</button>
-    </div>
 
     <p class="hint">默认视图会在没有 URL 筛选时自动套用；删除视图可以在提示里撤销。</p>
 
@@ -53,5 +38,3 @@
         {/each}
       </ul>
     {/if}
-  </div>
-</div>

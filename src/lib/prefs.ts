@@ -1,14 +1,12 @@
-export type ThemePref = 'system' | 'light' | 'dark';
 export type FontPref = 'small' | 'standard' | 'large';
 
 export interface Prefs {
-  theme: ThemePref;
   font: FontPref;
 }
 
 const KEY = 'cyber-egg-prefs';
 
-const DEFAULTS: Prefs = { theme: 'system', font: 'standard' };
+const DEFAULTS: Prefs = { font: 'standard' };
 
 export function loadPrefs(): Prefs {
   try {
@@ -16,10 +14,6 @@ export function loadPrefs(): Prefs {
     if (!raw) return { ...DEFAULTS };
     const data = JSON.parse(raw) as Partial<Prefs>;
     return {
-      theme:
-        data.theme === 'light' || data.theme === 'dark' || data.theme === 'system'
-          ? data.theme
-          : DEFAULTS.theme,
       font:
         data.font === 'small' || data.font === 'large' || data.font === 'standard'
           ? data.font
@@ -32,8 +26,6 @@ export function loadPrefs(): Prefs {
 
 export function applyPrefs(prefs: Prefs): void {
   const root = document.documentElement;
-  if (prefs.theme === 'system') root.removeAttribute('data-theme');
-  else root.dataset.theme = prefs.theme;
   root.dataset.font = prefs.font;
 }
 

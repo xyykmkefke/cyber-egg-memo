@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { applyPrefs, loadPrefs, savePrefs, type Prefs } from '../src/lib/prefs';
 
 /**
- * prefs 依赖 localStorage 与 document.documentElement（`dataset.theme` 会写成 `data-theme` 属性），
+ * prefs 依赖 localStorage 与 document.documentElement（`dataset.font` 会写成 `data-font` 属性），
  * 测试环境是 node，这里用最小桩替代：attrs 存真实属性名，dataset 用 Proxy 做 camelCase 映射。
  */
 const storage = new Map<string, string>();
@@ -52,34 +52,39 @@ afterEach(() => {
 
 describe('偏好读取', () => {
   it('没有存储或损坏时回退默认值', () => {
-    expect(loadPrefs()).toEqual({ theme: 'system', font: 'standard' });
+    expect(loadPrefs()).toEqual({ font: 'standard' });
 
     storage.set('cyber-egg-prefs', '{not json');
-    expect(loadPrefs()).toEqual({ theme: 'system', font: 'standard' });
+    expect(loadPrefs()).toEqual({ font: 'standard' });
   });
 
   it('丢弃非法枚举值，保留合法项', () => {
     storage.set('cyber-egg-prefs', JSON.stringify({ theme: 'neon', font: 'large' }));
-    expect(loadPrefs()).toEqual({ theme: 'system', font: 'large' });
+    expect(loadPrefs()).toEqual({ font: 'large' });
+  });
+
+  it('旧版本的 theme 字段被忽略（账簿主题不再有暗色）', () => {
+    storage.set('cyber-egg-prefs', JSON.stringify({ theme: 'dark', font: 'small' }));
+    const prefs = loadPrefs();
+    expect(prefs).not.toHaveProperty('theme');
+    expect(prefs.font).toBe('small');
   });
 });
 
 describe('偏好应用与保存', () => {
-  it('指定主题写入 data-theme 属性，system 时移除该属性', () => {
-    applyPrefs({ theme: 'dark', font: 'small' });
-    expect(attrs['data-theme']).toBe('dark');
+  it('应用字号写 data-font 属性', () => {
+    applyPrefs({ font: 'small' });
     expect(attrs['data-font']).toBe('small');
 
-    applyPrefs({ theme: 'system', font: 'standard' });
-    expect(attrs['data-theme']).toBeUndefined();
+    applyPrefs({ font: 'standard' });
     expect(attrs['data-font']).toBe('standard');
   });
 
   it('保存后能读回同一份偏好', () => {
-    const prefs: Prefs = { theme: 'light', font: 'large' };
+    const prefs: Prefs = { font: 'large' };
     savePrefs(prefs);
     expect(JSON.parse(storage.get('cyber-egg-prefs') ?? '{}')).toEqual(prefs);
     expect(loadPrefs()).toEqual(prefs);
-    expect(attrs['data-theme']).toBe('light');
+    expect(attrs['data-font']).toBe('large');
   });
 });

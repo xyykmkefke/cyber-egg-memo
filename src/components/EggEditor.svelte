@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PasteImport from './PasteImport.svelte';
   import { saveOffer } from '../lib/store';
   import { focusTrap } from '../lib/modal';
   import { canonicalProvider } from '../lib/providers';
@@ -30,6 +31,16 @@ import { windowIssue } from '../lib/dates';
   export let offer: Offer;
   export let onClose: () => void;
   export let onSaved: () => void;
+  /** 批量粘贴并入记账表单（宪章 §8）：同一弹层两个标签。 */
+  export let initialTab: 'single' | 'paste' = 'single';
+  export let pasteItems: Offer[] = [];
+  export let today = '';
+  export let onNotify: (
+    message: string,
+    undo?: { label: string; run: () => Promise<void> }
+  ) => void = () => {};
+
+  let tab: 'single' | 'paste' = initialTab;
 
   function normalize(input: Offer): Offer {
     const draft = structuredClone(input);
@@ -167,10 +178,20 @@ import { windowIssue } from '../lib/dates';
     use:focusTrap={{ onEscape: onClose }}
   >
     <div class="modal-header">
-      <h2>{isNew ? '新增记录' : '编辑记录'}</h2>
+      <h2>记账</h2>
       <button class="btn ghost" on:click={onClose}>关闭</button>
     </div>
 
+    <div class="editor-tabs">
+      <button class:on={tab === 'single'} on:click={() => (tab = 'single')}>
+        {isNew ? '新增一笔' : '编辑这笔'}
+      </button>
+      <button class:on={tab === 'paste'} on:click={() => (tab = 'paste')}>批量粘贴</button>
+    </div>
+
+    {#if tab === 'paste'}
+      <PasteImport items={pasteItems} {today} onClose={onClose} onDone={onNotify} />
+    {:else}
     <details class="section" open>
       <summary>基本信息</summary>
       <div class="grid-2">
@@ -466,5 +487,6 @@ import { windowIssue } from '../lib/dates';
       <button class="btn" on:click={onClose}>取消</button>
       <button class="btn primary" on:click={submit} disabled={saving}>{saving ? '保存中…' : '保存'}</button>
     </div>
+    {/if}
   </div>
 </div>

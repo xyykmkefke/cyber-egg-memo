@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { focusTrap } from '../lib/modal';
   import { formatAmount } from '../lib/labels';
   import { debounce, parsePaste, rowToOffer, type PasteRow } from '../lib/paste';
   import { dedupeKey, dedupeKeyFrom, planImport, type ConflictMode } from '../lib/transfer';
@@ -88,19 +87,6 @@
   }
 </script>
 
-<div class="modal-backdrop" role="presentation" on:click|self={onClose}>
-  <div
-    class="modal"
-    role="dialog"
-    aria-modal="true"
-    tabindex="-1"
-    use:focusTrap={{ onEscape: onClose }}
-  >
-    <div class="modal-header">
-      <h2>批量粘贴</h2>
-      <button class="btn ghost" on:click={onClose}>关闭</button>
-    </div>
-
     <p class="hint">
       每行一条，默认列序：平台 | 标题 | 额度 | 截止日 | 链接 | 标签 | 备注。Tab、竖线或逗号分隔均可；首行写「平台,标题,…」时按表头识别。
     </p>
@@ -175,5 +161,3 @@
         {busy ? '导入中…' : `导入选中 ${candidates.length} 条`}
       </button>
     </div>
-  </div>
-</div>

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { focusTrap } from '../lib/modal';
   import {
     clearSyncConfig,
     diagnoseSyncError,
@@ -16,8 +15,6 @@
     type SyncDiagnosis
   } from '../lib/sync';
   import { getClientId } from '../lib/store';
-
-  export let onClose: () => void;
 
   let token = '';
   let gistId = '';
@@ -136,19 +133,6 @@
   }
 </script>
 
-<div class="modal-backdrop" role="presentation" on:click|self={onClose}>
-  <div
-    class="modal"
-    role="dialog"
-    aria-modal="true"
-    tabindex="-1"
-    use:focusTrap={{ onEscape: onClose }}
-  >
-    <div class="modal-header">
-      <h2>同步（GitHub Gist）</h2>
-      <button class="btn ghost" on:click={onClose}>关闭</button>
-    </div>
-
     <details class="section" open>
       <summary>连接</summary>
       <p class="hint">
@@ -256,5 +240,3 @@
         {/if}
       </div>
     {/if}
-  </div>
-</div>

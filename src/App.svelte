@@ -4,12 +4,9 @@
   import EggRow from './components/EggRow.svelte';
   import EggEditor from './components/EggEditor.svelte';
   import ViewBar from './components/ViewBar.svelte';
-  import DataPanel from './components/DataPanel.svelte';
-  import PasteImport from './components/PasteImport.svelte';
-  import SyncPanel from './components/SyncPanel.svelte';
-  import SettingsPanel from './components/SettingsPanel.svelte';
-  import CommandPalette from './components/CommandPalette.svelte';
-  import ViewManager from './components/ViewManager.svelte';
+  import ToolDrawer from './components/ToolDrawer.svelte';
+  import Receipt from './components/Receipt.svelte';
+  import { focusTrap } from './lib/modal';
   import {
     batchAddTags,
     batchClaim,
@@ -62,15 +59,15 @@
   /** 首屏与筛选后分批渲染，避免上千条记录一次性重建 DOM。 */
   const PAGE_SIZE = 60;
 
+  type DrawerTab = 'settings' | 'sync' | 'data' | 'views';
+
   let filter: FilterState = defaultFilter();
   let editing: Offer | null = null;
+  let editingTab: 'single' | 'paste' = 'single';
   let showEditor = false;
-  let showData = false;
-  let showPaste = false;
-  let showSync = false;
-  let showSettings = false;
-  let showCommand = false;
-  let showViewManager = false;
+  let showDrawer = false;
+  let drawerTab: DrawerTab = 'settings';
+  let receiptOffer: Offer | null = null;
   let defaultViewId = '';
   let modalOpen = false;
   let updateReady = false;
@@ -91,13 +88,13 @@
     'serviceWorker' in navigator &&
     !!navigator.serviceWorker.controller;
 
-  /** 除命令面板外的浮层开关；`inert` 隔离与快捷键拦截共用这一份清单。
+  /** 浮层开关：记账表单 / 工具抽屉 / 凭证小票。`inert` 隔离与快捷键拦截共用这一份清单。
    *  注意用响应式数组而不是函数调用，否则 Svelte 追不到 showEditor 等依赖。 */
   let panels: boolean[] = [];
-  $: panels = [showEditor, showData, showPaste, showSync, showSettings, showViewManager];
+  $: panels = [showEditor, showDrawer, receiptOffer !== null];
   const anyPanelOpen = (): boolean => panels.some(Boolean);
 
-  $: modalOpen = showCommand || panels.some(Boolean);
+  $: modalOpen = panels.some(Boolean);
 
   $: if (typeof document !== 'undefined') {
     document.body.classList.toggle('modal-open', modalOpen);
@@ -205,22 +202,13 @@
     };
 
     const onKeydown = (event: KeyboardEvent) => {
-      const commandKey = event.metaKey || event.ctrlKey;
-      if (commandKey && event.key.toLowerCase() === 'k') {
-        if (!showCommand && anyPanelOpen()) return;
-        event.preventDefault();
-        showCommand = !showCommand;
-        return;
-      }
       if (event.key === 'Escape') {
-        if (showCommand) {
-          showCommand = false;
-          return;
-        }
+        // 弹层内的 Esc 交给焦点陷阱关闭弹层；这里只清空批量选择。
+        if (modalOpen) return;
         if (selected.size > 0) selected = new Set();
         return;
       }
-      if (commandKey || event.altKey) return;
+      if (commandKeyOf(event) || event.altKey) return;
       if (modalOpen) return;
       if (isTyping(event.target)) return;
 
@@ -232,6 +220,10 @@
         searchInput?.focus();
       }
     };
+
+    function commandKeyOf(event: KeyboardEvent): boolean {
+      return event.metaKey || event.ctrlKey;
+    }
 
     window.addEventListener('keydown', onKeydown);
 
@@ -286,6 +278,11 @@
     filter.priority.length +
     Number(filter.deadline !== 'any') +
     Number(filter.review === 'due');
+
+  /** 账页顶部的三个印章开关：未领 / 将过期 / 已过期。 */
+  $: stampUnclaimed = filter.claim.length === 2 && filter.claim.includes('open') && filter.claim.includes('not_started');
+  $: stampNext7 = filter.deadline === 'next7';
+  $: stampOverdue = filter.deadline === 'overdue';
 
   $: if (ready) {
     const hash = encodeFilterHash(filter);
@@ -345,6 +342,14 @@
     filter = { ...filter, [key]: next } as FilterState;
   }
 
+  function toggleStampUnclaimed(): void {
+    filter = { ...filter, claim: stampUnclaimed ? [] : ['open', 'not_started'] };
+  }
+
+  function toggleStampDeadline(value: DeadlineFilter): void {
+    filter = { ...filter, deadline: filter.deadline === value ? 'any' : value };
+  }
+
   function toggleSelect(offer: Offer): void {
     const next = new Set(selected);
     if (next.has(offer.id)) next.delete(offer.id);
@@ -369,14 +374,29 @@
     return { destroy: () => observer.disconnect() };
   }
 
-  function openNew(): void {
+  function openNew(tab: 'single' | 'paste' = 'single'): void {
     editing = makeEmpty();
+    editingTab = tab;
     showEditor = true;
   }
 
   function openEdit(offer: Offer): void {
     editing = offer;
+    editingTab = 'single';
     showEditor = true;
+  }
+
+  function openReceipt(offer: Offer): void {
+    receiptOffer = offer;
+  }
+
+  function closeReceipt(): void {
+    receiptOffer = null;
+  }
+
+  function openDrawer(tab: DrawerTab): void {
+    drawerTab = tab;
+    showDrawer = true;
   }
 
   function filterProvider(provider: string): void {
@@ -403,6 +423,7 @@
     if (!window.confirm(`删除「${offer.title}」？`)) return;
     const snapshot = structuredClone(offer);
     await removeOffer(offer.id);
+    if (receiptOffer?.id === offer.id) closeReceipt();
     notify('已删除', {
       label: '撤销',
       run: async () => {
@@ -549,16 +570,6 @@
     }
     autoSync(true);
   }
-
-  function runCommand(id: string): void {
-    if (id === 'new') openNew();
-    else if (id === 'search') searchInput?.focus();
-    else if (id === 'paste') showPaste = true;
-    else if (id === 'data') showData = true;
-    else if (id === 'sync') showSync = true;
-    else if (id === 'settings') showSettings = true;
-    else if (id === 'clear') filter = defaultFilter();
-  }
 </script>
 
 <div class="app" inert={modalOpen} aria-hidden={modalOpen ? 'true' : undefined}>
@@ -572,15 +583,14 @@
   <header class="app-header">
     <div class="app-title">
       <h1>赛博鸡蛋备忘录</h1>
-      <span class="count">{$offers.length} 条 · 当前 {filtered.length} 条</span>
+      <span class="count">{$offers.length} 笔 · 当前 {filtered.length} 笔</span>
     </div>
     <div class="header-actions">
       {#if activeFilters > 0}
         <button class="btn ghost" on:click={() => (filter = defaultFilter())}>清空筛选</button>
       {/if}
-      <button class="btn" on:click={() => (showSettings = true)}>设置</button>
       {#if SYNC_ENABLED}
-        <button class="btn" on:click={() => (showSync = true)}>
+        <button class="btn" on:click={() => openDrawer('sync')}>
           同步
           {#if $syncStatus.phase === 'syncing'}
             <span class="sync-dot syncing" aria-hidden="true"></span>
@@ -594,9 +604,9 @@
           {/if}
         </button>
       {/if}
-      <button class="btn" on:click={() => (showPaste = true)}>批量粘贴</button>
-      <button class="btn" on:click={() => (showData = true)}>导入/导出</button>
-      <button class="btn primary" on:click={openNew}>新增</button>
+      <button class="btn" on:click={() => openDrawer('settings')}>工具</button>
+      <button class="btn" on:click={() => openDrawer('data')}>导入/导出</button>
+      <button class="btn primary" on:click={() => openNew('single')}>记一笔</button>
     </div>
   </header>
 
@@ -606,14 +616,14 @@
     onApply={(next) => (filter = next)}
     onSave={() => void handleSaveView()}
     onDelete={(id) => void handleDeleteView(id)}
-    onManage={() => (showViewManager = true)}
+    onManage={() => openDrawer('views')}
   />
 
   <div class="toolbar">
     <input
       bind:this={searchInput}
       type="search"
-      placeholder="本地搜索：平台 / 标题 / 标签 / 备注 / 链接 / 要求"
+      placeholder="检索：平台 / 项目 / 标签 / 备注 / 链接 / 要求"
       value={filter.q}
       on:input={(e) => (filter = { ...filter, q: (e.currentTarget as HTMLInputElement).value })}
     />
@@ -650,9 +660,28 @@
         <option value={option.value}>{option.text}</option>
       {/each}
     </select>
+    <button
+      class="stamp-toggle"
+      class:on={stampUnclaimed}
+      aria-pressed={stampUnclaimed}
+      on:click={toggleStampUnclaimed}
+    >未领</button>
+    <button
+      class="stamp-toggle"
+      class:on={stampNext7}
+      aria-pressed={stampNext7}
+      on:click={() => toggleStampDeadline('next7')}
+    >将过期</button>
+    <button
+      class="stamp-toggle"
+      class:on={stampOverdue}
+      aria-pressed={stampOverdue}
+      on:click={() => toggleStampDeadline('overdue')}
+    >已过期</button>
   </div>
 
-  <div class="filter-block">
+  <details class="filter-block">
+    <summary>更多筛选（领取 / 持有 / 类型 / 接入）</summary>
     <div class="filter-row">
       <span class="row-label">领取</span>
       {#each CLAIM_STATES as value}
@@ -689,19 +718,26 @@
         </button>
       {/each}
     </div>
-  </div>
+  </details>
 
   {#if filtered.length === 0}
     <div class="empty">
       {#if $offers.length === 0}
-        <p>还没有记录。点「新增」记下第一颗鸡蛋，或先「批量粘贴」。</p>
+        <p>账页还是空的。点「记一笔」记下第一颗鸡蛋，或先「批量粘贴」。</p>
       {:else}
         <p>当前条件没有匹配。</p>
         <button class="btn" on:click={() => (filter = defaultFilter())}>清空筛选</button>
       {/if}
     </div>
   {:else}
-    <div class="list">
+    <div class="ledger-head" aria-hidden="true">
+      <span>平台</span>
+      <span>项目</span>
+      <span style="text-align: right">额度</span>
+      <span style="text-align: right">截止</span>
+      <span style="text-align: right">状态</span>
+    </div>
+    <div class="ledger">
       {#each visibleOffers as offer (offer.id)}
         <EggRow
           {offer}
@@ -710,29 +746,28 @@
           selectable
           selected={selected.has(offer.id)}
           onSelect={toggleSelect}
-          onEdit={openEdit}
-          onDelete={(o) => void remove(o)}
+          onOpen={openReceipt}
           onClaim={(o) => void claim(o)}
-          onDuplicate={(o) => void duplicate(o)}
+          onDelete={(o) => void remove(o)}
         />
       {/each}
       {#if renderCount < filtered.length}
         <div class="list-more" use:autoLoadMore>
           <button class="btn" on:click={loadMore}>
-            继续加载（已显示 {Math.min(renderCount, filtered.length)} / {filtered.length} 条）
+            继续加载（已显示 {Math.min(renderCount, filtered.length)} / {filtered.length} 笔）
           </button>
         </div>
       {/if}
     </div>
   {/if}
 
-  <button class="fab" aria-label="新增" on:click={openNew}>+</button>
+  <button class="fab" aria-label="记一笔" on:click={() => openNew('single')}>+</button>
 </div>
 
 {#if selected.size > 0}
   <div class="batchbar">
-    <span class="batch-count">已选 {selected.size} 条</span>
-    <button class="btn" on:click={() => void batchClaimSelected()}>标记已领</button>
+    <span class="batch-count">已选 {selected.size} 笔</span>
+    <button class="btn" on:click={() => void batchClaimSelected()}>批量标记已领</button>
     <button class="btn" on:click={() => void batchVerify()}>标记核实</button>
     <button class="btn" on:click={() => void batchInvalid()}>标记失效</button>
     <button class="btn" on:click={() => void batchTag()}>加标签</button>
@@ -751,55 +786,53 @@
 {/if}
 
 {#if showEditor && editing}
-  <EggEditor offer={editing} onClose={closeEditor} onSaved={() => { closeEditor(); notify('已保存'); }} />
+  <EggEditor
+    offer={editing}
+    initialTab={editingTab}
+    pasteItems={$offers}
+    {today}
+    onClose={closeEditor}
+    onSaved={() => { closeEditor(); notify('已保存'); }}
+    onNotify={notify}
+  />
 {/if}
 
-{#if showData}
-  <DataPanel
+{#if showDrawer}
+  <ToolDrawer
+    syncEnabled={SYNC_ENABLED}
+    initialTab={drawerTab}
     items={$offers}
     filteredItems={filtered}
     views={$savedViews}
     {today}
-    onClose={() => (showData = false)}
-    onDone={notify}
-    onCleared={handleCleared}
-  />
-{/if}
-
-{#if showPaste}
-  <PasteImport
-    items={$offers}
-    {today}
-    onClose={() => (showPaste = false)}
-    onDone={notify}
-  />
-{/if}
-
-{#if SYNC_ENABLED && showSync}
-  <SyncPanel onClose={() => (showSync = false)} />
-{/if}
-
-{#if showSettings}
-  <SettingsPanel onClose={() => (showSettings = false)} />
-{/if}
-
-{#if showCommand}
-  <CommandPalette
-    syncEnabled={SYNC_ENABLED}
-    onClose={() => (showCommand = false)}
-    onAction={runCommand}
-  />
-{/if}
-
-{#if showViewManager}
-  <ViewManager
-    views={$savedViews}
     {defaultViewId}
-    onClose={() => (showViewManager = false)}
-    onRename={handleRenameView}
-    onSetDefault={handleSetDefaultView}
-    onDelete={handleDeleteView}
+    onClose={() => (showDrawer = false)}
+    onNotify={notify}
+    onCleared={handleCleared}
+    onRenameView={handleRenameView}
+    onSetDefaultView={handleSetDefaultView}
+    onDeleteView={handleDeleteView}
   />
+{/if}
+
+{#if receiptOffer}
+  <div class="receipt-backdrop" role="presentation" on:click={closeReceipt}></div>
+  <aside
+    class="receipt"
+    aria-label="凭证"
+    tabindex="-1"
+    use:focusTrap={{ onEscape: closeReceipt }}
+  >
+    <Receipt
+      offer={receiptOffer}
+      {today}
+      onClose={closeReceipt}
+      onEdit={(o) => { closeReceipt(); openEdit(o); }}
+      onClaim={(o) => void claim(o)}
+      onDelete={(o) => void remove(o)}
+      onDuplicate={(o) => void duplicate(o)}
+    />
+  </aside>
 {/if}
 
 {#if updateReady}

@@ -2,9 +2,9 @@
 
 - 状态：已完成
 - 创建日期：2026-11-29
-- 最后更新：2026-12-10
+- 最后更新：2026-12-11
 - 一句话说明：个人用的免费 AI 额度台账，本地优先 PWA，按结构化字段筛选。
-- 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.8.7，支持 Gist 同步）
+- 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.9.0，支持 Gist 同步）
 - 归档原因（仅已归档时填）：
 
 ## 当前进度

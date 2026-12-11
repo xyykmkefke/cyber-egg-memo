@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { makeOffer } from './factory';
 import { applyFilter, defaultFilter, facetCount, facetCounts } from '../src/lib/filter';
 import { ACCESS_CHANNELS, ASSET_TYPES } from '../src/lib/labels';
@@ -127,23 +127,109 @@ function readVars(block: string): Record<string, string> {
   return vars;
 }
 
-describe('对比度门禁', () => {
-  const lightStart = appCss.indexOf('@media (prefers-color-scheme: light)');
-  const themes: Array<[string, Record<string, string>]> = [
-    ['dark', readVars(appCss.slice(0, lightStart))],
-    ['light', readVars(appCss.slice(lightStart))]
-  ];
+describe('对比度门禁（WCAG AA 正文 4.5:1，全前景 × 全底矩阵）', () => {
+  // 账簿主题只有一套纸白 token；取 :root 第一块。
+  const rootEnd = appCss.indexOf('}');
+  const rootBlock = appCss.slice(0, rootEnd);
+  const vars = readVars(rootBlock);
 
-  for (const [name, theme] of themes) {
-    it(`${name} 主题正文与弱化文字达到 4.5:1`, () => {
-      expect(theme.text).toBeTruthy();
-      expect(theme.muted).toBeTruthy();
-      expect(contrast(theme.text, theme.bg)).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(theme.muted, theme.bg)).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(theme.text, theme.surface)).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(theme.muted, theme.surface)).toBeGreaterThanOrEqual(4.5);
-    });
+  // 前景 = 正文/弱化文字/墨水/印章/状态文字；底 = 纯白账页 + 冷灰小票
+  const foregrounds = ['pencil', 'pencil-2', 'ink-blue', 'stamp', 'ok', 'warn', 'bad'];
+  const backgrounds = ['paper', 'paper-2'];
+
+  it('token 齐全且唯一主题（不再有暗色块）', () => {
+    for (const name of [...foregrounds, ...backgrounds]) {
+      expect(vars[name], `缺少 --${name}`).toBeTruthy();
+    }
+    expect(appCss).not.toContain('prefers-color-scheme');
+    expect(appCss).not.toContain('data-theme');
+    expect(appCss).not.toContain('--radius');
+  });
+
+  for (const fg of foregrounds) {
+    for (const bg of backgrounds) {
+      it(`${fg} on ${bg} ≥ 4.5:1`, () => {
+        expect(contrast(vars[fg], vars[bg])).toBeGreaterThanOrEqual(4.5);
+      });
+    }
   }
+
+  it('主题色不在组件里硬编码十六进制（走 token）', () => {
+    // app.css 允许 :root 定义与按钮 hover 的少量派生色；其余文件不允许出现 6 位 hex
+    for (const file of ['src/components/SettingsPanel.svelte', 'src/components/EggRow.svelte']) {
+      const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+      expect(source, file).not.toMatch(/#[0-9a-fA-F]{6}/);
+    }
+  });
+});
+
+describe('账簿形态门禁', () => {
+  it('焦点可见性：app.css 提供 :focus-visible 统一描边', () => {
+    expect(appCss).toMatch(/:focus-visible[^{]*\{[^}]*outline:\s*2px solid/);
+  });
+
+  it('减少动态效果：prefers-reduced-motion 全量关闭', () => {
+    expect(appCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*animation-duration:\s*0\.01ms/);
+    expect(appCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*transition-duration:\s*0\.01ms/);
+  });
+
+  it('不再有 transition: all 泛化', () => {
+    expect(appCss).not.toMatch(/transition:\s*all/);
+  });
+
+  it('零圆角：不再出现 px 圆角（圆形印章/圆点用 % 除外）', () => {
+    expect(appCss).not.toMatch(/border-radius:\s*\d+px/);
+  });
+
+  it('命令面板已删除，工具抽屉与凭证小票就位', () => {
+    expect(existsSync(new URL('../src/components/CommandPalette.svelte', import.meta.url))).toBe(false);
+    expect(existsSync(new URL('../src/components/ToolDrawer.svelte', import.meta.url))).toBe(true);
+    expect(existsSync(new URL('../src/components/Receipt.svelte', import.meta.url))).toBe(true);
+  });
+
+  it('账页行不再用 role="button" 嵌套交互控件（P3-14）', () => {
+    const eggRow = readFileSync(new URL('../src/components/EggRow.svelte', import.meta.url), 'utf8');
+    expect(eggRow).not.toContain('role="button"');
+    expect(eggRow).toContain('class="row-link"');
+  });
+
+  it('印章只表达主状态，行内小字补其余维度（宪章定案）', () => {
+    const eggRow = readFileSync(new URL('../src/components/EggRow.svelte', import.meta.url), 'utf8');
+    for (const stamp of ['已领', '可领', '逾期', '失效']) {
+      expect(eggRow).toContain(stamp);
+    }
+  });
+});
+
+describe('触控目标门禁', () => {
+  // 提取移动端媒体块：最后一个 @media (max-width: 640px) 到文件尾。
+  // 先剥掉注释再解析规则，否则跨行注释会被并进选择器、body 提取错位。
+  const mobileStart = appCss.lastIndexOf('@media (max-width: 640px)');
+  const rawBlock = appCss
+    .slice(mobileStart)
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  // 剥掉 @media 外层包裹再解析规则，否则外层 { 会让选择器/规则体错位
+  const mobileBlock = rawBlock
+    .slice(rawBlock.indexOf('{') + 1, rawBlock.lastIndexOf('}'))
+    .replace(/\s+/g, ' ');
+
+  it('移动端媒体块里每条含 .btn 的规则都覆盖回 44px（P3-12：遍历而不是点名）', () => {
+    // 匹配移动端块内每条选择器带 .btn 的规则
+    const rules = [...mobileBlock.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(
+      ([, selector]) => selector.includes('.btn')
+    );
+    expect(rules.length).toBeGreaterThan(0);
+    for (const [, selector, body] of rules) {
+      const match = /min-height:\s*(\d+(?:\.\d+)?)px/.exec(body);
+      expect(match, `移动端规则「${selector.trim()}」缺少 min-height`).toBeTruthy();
+      expect(Number(match![1]), `移动端规则「${selector.trim()}」低于 44px`).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  it('移动端检索行与下拉同样达到 44px', () => {
+    expect(mobileBlock).toMatch(/\.toolbar input\[type='search'][^}]*\{[^}]*min-height:\s*44px/);
+    expect(mobileBlock).toMatch(/\.toolbar select\s*\{[^}]*min-height:\s*44px/);
+  });
 });
 
 describe('搜索性能门禁', () => {
@@ -184,15 +270,9 @@ describe('搜索性能门禁', () => {
   });
 });
 
-describe('触控目标门禁', () => {
-  it('移动端行内操作按钮覆盖回 44px 触控高度', () => {
-    // 密度规则 `.row-actions .btn` 选择器比 `.btn` 更具体，只写移动端 `.btn` 覆盖不住，
-    // 结果手机上「标记已领/复制/删除」仍是 26px 高。
-    expect(appCss).toMatch(/@media \(max-width: 640px\)[\s\S]*?\.row-actions \.btn[^{]*\{[^}]*min-height:\s*44px/);
-  });
-
-  it('桌面仍保留 26px 密度规则', () => {
-    expect(appCss).toMatch(/\.row-actions \.btn\s*\{[^}]*min-height:\s*26px/);
+describe('触控目标门禁（桌面密度已并入凭证小票，移动端遍历见上）', () => {
+  it('凭证小票操作按钮保持 40px 触控高度', () => {
+    expect(appCss).toMatch(/\.receipt-actions \.btn|\.btn\s*\{[^}]*min-height:\s*40px/);
   });
 });
 
