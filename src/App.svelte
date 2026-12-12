@@ -584,6 +584,7 @@
     <div class="app-title">
       <h1>赛博鸡蛋备忘录</h1>
       <span class="count">{$offers.length} 笔 · 当前 {filtered.length} 笔</span>
+      <span class="day-stamp" title="今天（上海时区）">{today}</span>
     </div>
     <div class="header-actions">
       {#if activeFilters > 0}
@@ -731,17 +732,19 @@
     </div>
   {:else}
     <div class="ledger-head" aria-hidden="true">
+      <span class="num">#</span>
       <span>平台</span>
       <span>项目</span>
-      <span style="text-align: right">额度</span>
-      <span style="text-align: right">截止</span>
-      <span style="text-align: right">状态</span>
+      <span class="num amount-col">额度</span>
+      <span class="num">截止</span>
+      <span class="num">状态</span>
     </div>
     <div class="ledger">
-      {#each visibleOffers as offer (offer.id)}
+      {#each visibleOffers as offer, index (offer.id)}
         <EggRow
           {offer}
           {today}
+          line={index + 1}
           query={filter.q}
           selectable
           selected={selected.has(offer.id)}
@@ -759,6 +762,8 @@
         </div>
       {/if}
     </div>
+    <!-- 账页末尾的小票撕口 -->
+    <div class="ledger-tear" aria-hidden="true"></div>
   {/if}
 
   <button class="fab" aria-label="记一笔" on:click={() => openNew('single')}>+</button>

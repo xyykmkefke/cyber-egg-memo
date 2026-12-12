@@ -1,5 +1,6 @@
 <script lang="ts">
   import PasteImport from './PasteImport.svelte';
+  import DateStamp from './DateStamp.svelte';
   import { saveOffer } from '../lib/store';
   import { focusTrap } from '../lib/modal';
   import { canonicalProvider } from '../lib/providers';
@@ -171,322 +172,371 @@ import { windowIssue } from '../lib/dates';
 
 <div class="modal-backdrop" role="presentation" on:click|self={onClose}>
   <div
-    class="modal"
+    class="modal editor"
     role="dialog"
     aria-modal="true"
+    aria-label="记账"
     tabindex="-1"
     use:focusTrap={{ onEscape: onClose }}
   >
-    <div class="modal-header">
-      <h2>记账</h2>
-      <button class="btn ghost" on:click={onClose}>关闭</button>
-    </div>
-
-    <div class="editor-tabs">
-      <button class:on={tab === 'single'} on:click={() => (tab = 'single')}>
-        {isNew ? '新增一笔' : '编辑这笔'}
-      </button>
-      <button class:on={tab === 'paste'} on:click={() => (tab = 'paste')}>批量粘贴</button>
-    </div>
-
-    {#if tab === 'paste'}
-      <PasteImport items={pasteItems} {today} onClose={onClose} onDone={onNotify} />
-    {:else}
-    <details class="section" open>
-      <summary>基本信息</summary>
-      <div class="grid-2">
-        <label class="field">
-          <span>平台（slug）*</span>
-          <input bind:value={draft.provider} placeholder="wiro" />
-        </label>
-        <label class="field">
-          <span>平台展示名</span>
-          <input bind:value={draft.providerLabel} placeholder="Wiro" />
-        </label>
-      </div>
-      <label class="field">
-        <span>标题 *</span>
-        <input bind:value={draft.title} placeholder="学生 $200 额度" />
-      </label>
-      <div class="grid-2">
-        <label class="field">
-          <span>类型</span>
-          <select bind:value={draft.assetType}>
-            {#each ASSET_TYPES as value}
-              <option value={value}>{label(value)}</option>
-            {/each}
-          </select>
-        </label>
-        <label class="field">
-          <span>状态</span>
-          <select bind:value={draft.status}>
-            {#each OFFER_STATUSES as value}
-              <option value={value}>{label(value)}</option>
-            {/each}
-          </select>
-        </label>
-      </div>
-      <label class="field">
-        <span>优先级</span>
-        <select bind:value={draft.priority}>
-          <option value={0}>普通</option>
-          <option value={1}>关注</option>
-          <option value={2}>重要</option>
-        </select>
-      </label>
-    </details>
-
-    <details class="section">
-      <summary>资格</summary>
-      <div class="checks">
-        {#each ELIGIBILITIES as value}
-          <label>
-            <input
-              type="checkbox"
-              checked={draft.eligibility.includes(value)}
-              on:change={() => toggleEligibility(value)}
-            />
-            {label(value)}
-          </label>
-        {/each}
-      </div>
-    </details>
-
-    <details class="section" open>
-      <summary>获取方式与时限</summary>
-      <label class="field">
-        <span>怎么拿</span>
-        <select
-          value={draft.acquisition.mode}
-          on:change={(e) => onModeChange((e.currentTarget as HTMLSelectElement).value as AcquisitionMode)}
-        >
-          {#each modes as mode}
-            <option value={mode}>{ACQUISITION_LABELS[mode]}</option>
-          {/each}
-        </select>
-      </label>
-
-      {#if draft.acquisition.mode === 'manual'}
-        <label class="field">
-          <span>领取节奏</span>
-          <select bind:value={draft.acquisition.cadence}>
-            {#each CADENCES as c}
-              <option value={c}>{label(c)}</option>
-            {/each}
-          </select>
-        </label>
-      {/if}
-
-      {#if draft.acquisition.mode === 'code'}
-        <label class="field">
-          <span>券码 / 兑换码</span>
-          <input bind:value={draft.acquisition.code} placeholder="默认打码，导出 CSV 不包含" />
-        </label>
-      {/if}
-
-      {#if draft.acquisition.mode === 'recharge'}
-        <div class="grid-2">
-          <label class="field">
-            <span>获取成本</span>
-            <input type="number" min="0" step="0.01" bind:value={cost.amount} />
-          </label>
-          <label class="field">
-            <span>成本币种</span>
-            <select bind:value={cost.unit}>
-              <option value="cny">CNY</option>
-              <option value="usd">USD</option>
-            </select>
-          </label>
+    <div class="sheet">
+      <div class="modal-header">
+        <div class="editor-title">
+          <h2>记账</h2>
+          <span class="editor-stamp">{isNew ? '新增一笔' : '编辑这笔'} · 记录日 {today}</span>
         </div>
-      {/if}
-
-      <div class="grid-2">
-        <label class="field">
-          <span>领取开始</span>
-          <input type="date" bind:value={claimWindow.start} />
-        </label>
-        <label class="field">
-          <span>领取截止</span>
-          <input type="date" bind:value={claimWindow.end} />
-        </label>
+        <button class="btn ghost" on:click={onClose}>关闭</button>
       </div>
 
-      {#if draft.acquisition.mode === 'none'}
-        <div class="grid-2">
-          <label class="field">
-            <span>免费开始</span>
-            <input type="date" bind:value={availability.start} />
-          </label>
-          <label class="field">
-            <span>免费结束</span>
-            <input type="date" bind:value={availability.end} />
-          </label>
-        </div>
-      {/if}
-
-      <div class="grid-2">
-        <label class="field">
-          <span>使用截止</span>
-          <input type="date" bind:value={draft.usageDeadline} />
-        </label>
-        <label class="field">
-          <span>领取日期</span>
-          <input type="date" bind:value={draft.claimedAt} />
-        </label>
+      <div class="editor-tabs">
+        <button class:on={tab === 'single'} on:click={() => (tab = 'single')}>
+          {isNew ? '新增一笔' : '编辑这笔'}
+        </button>
+        <button class:on={tab === 'paste'} on:click={() => (tab = 'paste')}>批量粘贴</button>
       </div>
-      <label class="field">
-        <span>核实时点</span>
-        <input type="date" bind:value={draft.verifiedAt} />
-      </label>
-    </details>
 
-    <details class="section" open>
-      <summary>额度（可多条）</summary>
-      {#each draft.grants as grant, index}
-        <div class="grant">
-          <div class="grid-2">
-            <label class="field">
-              <span>单位</span>
-              <select bind:value={grant.unit}>
-                {#each UNITS as u}
-                  <option value={u}>{label(u)}</option>
+      {#if tab === 'paste'}
+        <PasteImport items={pasteItems} {today} onClose={onClose} onDone={onNotify} />
+      {:else}
+        <details class="section" open>
+          <summary>
+            <span class="no">01</span>
+            <span class="t">基本信息</span>
+            <span class="dots"></span>
+            <span class="fold" aria-hidden="true"></span>
+          </summary>
+          <label class="entry">
+            <span class="k">平台（slug）*</span>
+            <span class="v"><input bind:value={draft.provider} placeholder="wiro" /></span>
+          </label>
+          <label class="entry">
+            <span class="k">平台展示名</span>
+            <span class="v"><input bind:value={draft.providerLabel} placeholder="Wiro" /></span>
+          </label>
+          <label class="entry">
+            <span class="k">标题 *</span>
+            <span class="v"><input bind:value={draft.title} placeholder="学生 $200 额度" /></span>
+          </label>
+          <label class="entry">
+            <span class="k">类型</span>
+            <span class="v">
+              <select bind:value={draft.assetType}>
+                {#each ASSET_TYPES as value}
+                  <option value={value}>{label(value)}</option>
                 {/each}
               </select>
-            </label>
-            <label class="field">
-              <span>数量</span>
-              <input type="number" step="any" bind:value={grant.amount} disabled={grant.unlimited} />
-            </label>
-          </div>
-          <div class="checks">
-            <label>
-              <input type="checkbox" bind:checked={grant.unlimited} />
-              无限（限速）
-            </label>
-            <label>
-              作用域
-              <select bind:value={grant.scope}>
-                <option value="total">总额</option>
-                <option value="per_cycle">每周期</option>
+            </span>
+          </label>
+          <label class="entry">
+            <span class="k">状态</span>
+            <span class="v">
+              <select bind:value={draft.status}>
+                {#each OFFER_STATUSES as value}
+                  <option value={value}>{label(value)}</option>
+                {/each}
               </select>
-            </label>
-            <label>
-              重置
+            </span>
+          </label>
+          <label class="entry">
+            <span class="k">优先级</span>
+            <span class="v">
+              <select bind:value={draft.priority}>
+                <option value={0}>普通</option>
+                <option value={1}>关注</option>
+                <option value={2}>重要</option>
+              </select>
+            </span>
+          </label>
+        </details>
+
+        <details class="section">
+          <summary>
+            <span class="no">02</span>
+            <span class="t">资格</span>
+            <span class="dots"></span>
+            <span class="fold" aria-hidden="true"></span>
+          </summary>
+          <div class="entry">
+            <span class="k">资格</span>
+            <span class="v checks">
+              {#each ELIGIBILITIES as value}
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={draft.eligibility.includes(value)}
+                    on:change={() => toggleEligibility(value)}
+                  />
+                  {label(value)}
+                </label>
+              {/each}
+            </span>
+          </div>
+        </details>
+
+        <details class="section" open>
+          <summary>
+            <span class="no">03</span>
+            <span class="t">获取方式与时限</span>
+            <span class="dots"></span>
+            <span class="fold" aria-hidden="true"></span>
+          </summary>
+          <label class="entry">
+            <span class="k">怎么拿</span>
+            <span class="v">
               <select
-                value={grant.reset?.cycle ?? 'none'}
-                on:change={(e) => setReset(index, (e.currentTarget as HTMLSelectElement).value as ResetCycle)}
+                value={draft.acquisition.mode}
+                on:change={(e) => onModeChange((e.currentTarget as HTMLSelectElement).value as AcquisitionMode)}
               >
-                {#each RESET_CYCLES as c}
-                  <option value={c}>{label(c)}</option>
+                {#each modes as mode}
+                  <option value={mode}>{ACQUISITION_LABELS[mode]}</option>
                 {/each}
               </select>
-            </label>
-          </div>
-          <div class="grid-2">
-            <label class="field">
-              <span>到期日</span>
-              <input type="date" bind:value={grant.validUntil} />
-            </label>
-            <label class="field">
-              <span>领取后有效天数</span>
-              <input type="number" min="0" bind:value={grant.validDays} />
-            </label>
-          </div>
-          <div class="grid-2">
-            <label class="field">
-              <span>剩余量（手动）</span>
-              <input type="number" step="any" bind:value={grant.remaining} />
-            </label>
-            <label class="field">
-              <span>生效日</span>
-              <input type="date" bind:value={grant.validFrom} />
-            </label>
-          </div>
-          {#if draft.grants.length > 1}
-            <button class="btn danger" on:click={() => removeGrant(index)}>移除这条额度</button>
-          {/if}
-        </div>
-      {/each}
-      <button class="btn" on:click={addGrant}>+ 添加额度</button>
-
-      <div class="grid-2">
-        <label class="field">
-          <span>张数 / 次数</span>
-          <input type="number" min="0" bind:value={quantity.total} />
-        </label>
-        <label class="field">
-          <span>已用</span>
-          <input type="number" min="0" bind:value={quantity.used} />
-        </label>
-      </div>
-    </details>
-
-    <details class="section">
-      <summary>接入方式</summary>
-      <div class="checks">
-        {#each ACCESS_CHANNELS as channel}
-          <label>
-            <input
-              type="checkbox"
-              checked={draft.access.channels.includes(channel)}
-              on:change={() => toggleChannel(channel)}
-            />
-            {label(channel)}
+            </span>
           </label>
-        {/each}
-      </div>
-      <div class="grid-2">
-        <label class="field">
-          <span>API 兼容</span>
-          <select bind:value={draft.access.apiCompat}>
-            {#each API_COMPATS as compat}
-              <option value={compat}>{label(compat)}</option>
-            {/each}
-          </select>
-        </label>
-        <label class="field">
-          <span>凭证类型</span>
-          <select bind:value={draft.access.credential}>
-            {#each CREDENTIALS as credential}
-              <option value={credential}>{label(credential)}</option>
-            {/each}
-          </select>
-        </label>
-      </div>
-      <label class="field">
-        <span>Base URL（不存密钥）</span>
-        <input bind:value={draft.access.baseUrl} placeholder="https://api.example.com/v1" />
-      </label>
-    </details>
 
-    <details class="section">
-      <summary>备注与链接</summary>
-      <label class="field">
-        <span>标签（逗号分隔）</span>
-        <input bind:value={tagText} placeholder="限时, 学生, 官方" />
-      </label>
-      <label class="field">
-        <span>备注</span>
-        <textarea bind:value={draft.notes}></textarea>
-      </label>
-      <label class="field">
-        <span>领取链接</span>
-        <input bind:value={draft.claimUrl} placeholder="https://" />
-      </label>
-      <label class="field">
-        <span>来源链接</span>
-        <input bind:value={draft.sourceUrl} placeholder="https://" />
-      </label>
-    </details>
+          {#if draft.acquisition.mode === 'manual'}
+            <label class="entry">
+              <span class="k">领取节奏</span>
+              <span class="v">
+                <select bind:value={draft.acquisition.cadence}>
+                  {#each CADENCES as c}
+                    <option value={c}>{label(c)}</option>
+                  {/each}
+                </select>
+              </span>
+            </label>
+          {/if}
 
-    {#if error}
-      <p class="error">{error}</p>
-    {/if}
+          {#if draft.acquisition.mode === 'code'}
+            <label class="entry">
+              <span class="k">券码 / 兑换码</span>
+              <span class="v"><input bind:value={draft.acquisition.code} placeholder="默认打码，导出 CSV 不包含" /></span>
+            </label>
+          {/if}
 
-    <div class="modal-footer">
-      <button class="btn" on:click={onClose}>取消</button>
-      <button class="btn primary" on:click={submit} disabled={saving}>{saving ? '保存中…' : '保存'}</button>
+          {#if draft.acquisition.mode === 'recharge'}
+            <label class="entry">
+              <span class="k">获取成本</span>
+              <span class="v"><input type="number" min="0" step="0.01" bind:value={cost.amount} /></span>
+            </label>
+            <label class="entry">
+              <span class="k">成本币种</span>
+              <span class="v">
+                <select bind:value={cost.unit}>
+                  <option value="cny">CNY</option>
+                  <option value="usd">USD</option>
+                </select>
+              </span>
+            </label>
+          {/if}
+
+          <label class="entry">
+            <span class="k">领取开始</span>
+            <span class="v"><DateStamp bind:value={claimWindow.start} {today} /></span>
+          </label>
+          <label class="entry">
+            <span class="k">领取截止</span>
+            <span class="v"><DateStamp bind:value={claimWindow.end} {today} /></span>
+          </label>
+
+          {#if draft.acquisition.mode === 'none'}
+            <label class="entry">
+              <span class="k">免费开始</span>
+              <span class="v"><DateStamp bind:value={availability.start} {today} /></span>
+            </label>
+            <label class="entry">
+              <span class="k">免费结束</span>
+              <span class="v"><DateStamp bind:value={availability.end} {today} /></span>
+            </label>
+          {/if}
+
+          <label class="entry">
+            <span class="k">使用截止</span>
+            <span class="v"><DateStamp bind:value={draft.usageDeadline} {today} /></span>
+          </label>
+          <label class="entry">
+            <span class="k">领取日期</span>
+            <span class="v"><DateStamp bind:value={draft.claimedAt} {today} /></span>
+          </label>
+          <label class="entry">
+            <span class="k">核实时点</span>
+            <span class="v"><DateStamp bind:value={draft.verifiedAt} {today} /></span>
+          </label>
+        </details>
+
+        <details class="section" open>
+          <summary>
+            <span class="no">04</span>
+            <span class="t">额度（可多条）</span>
+            <span class="dots"></span>
+            <span class="fold" aria-hidden="true"></span>
+          </summary>
+          {#each draft.grants as grant, index}
+            <div class="grant">
+              <div class="grant-head">
+                <span class="grant-no">第 {index + 1} 笔</span>
+                <span class="dots"></span>
+                {#if draft.grants.length > 1}
+                  <button class="link danger" on:click={() => removeGrant(index)}>移除这条额度</button>
+                {/if}
+              </div>
+              <label class="entry">
+                <span class="k">单位</span>
+                <span class="v">
+                  <select bind:value={grant.unit}>
+                    {#each UNITS as u}
+                      <option value={u}>{label(u)}</option>
+                    {/each}
+                  </select>
+                </span>
+              </label>
+              <label class="entry">
+                <span class="k">数量</span>
+                <span class="v"><input type="number" step="any" bind:value={grant.amount} disabled={grant.unlimited} /></span>
+              </label>
+              <div class="entry">
+                <span class="k">无限（限速）</span>
+                <span class="v">
+                  <label class="check">
+                    <input type="checkbox" bind:checked={grant.unlimited} />
+                    无限
+                  </label>
+                </span>
+              </div>
+              <label class="entry">
+                <span class="k">作用域</span>
+                <span class="v">
+                  <select bind:value={grant.scope}>
+                    <option value="total">总额</option>
+                    <option value="per_cycle">每周期</option>
+                  </select>
+                </span>
+              </label>
+              <label class="entry">
+                <span class="k">重置</span>
+                <span class="v">
+                  <select
+                    value={grant.reset?.cycle ?? 'none'}
+                    on:change={(e) => setReset(index, (e.currentTarget as HTMLSelectElement).value as ResetCycle)}
+                  >
+                    {#each RESET_CYCLES as c}
+                      <option value={c}>{label(c)}</option>
+                    {/each}
+                  </select>
+                </span>
+              </label>
+              <label class="entry">
+                <span class="k">到期日</span>
+                <span class="v"><DateStamp bind:value={grant.validUntil} {today} /></span>
+              </label>
+              <label class="entry">
+                <span class="k">领取后有效天数</span>
+                <span class="v"><input type="number" min="0" bind:value={grant.validDays} /></span>
+              </label>
+              <label class="entry">
+                <span class="k">剩余量（手动）</span>
+                <span class="v"><input type="number" step="any" bind:value={grant.remaining} /></span>
+              </label>
+              <label class="entry">
+                <span class="k">生效日</span>
+                <span class="v"><DateStamp bind:value={grant.validFrom} {today} /></span>
+              </label>
+            </div>
+          {/each}
+          <button class="btn" on:click={addGrant}>+ 添加额度</button>
+
+          <label class="entry">
+            <span class="k">张数 / 次数</span>
+            <span class="v"><input type="number" min="0" bind:value={quantity.total} /></span>
+          </label>
+          <label class="entry">
+            <span class="k">已用</span>
+            <span class="v"><input type="number" min="0" bind:value={quantity.used} /></span>
+          </label>
+        </details>
+
+        <details class="section">
+          <summary>
+            <span class="no">05</span>
+            <span class="t">接入方式</span>
+            <span class="dots"></span>
+            <span class="fold" aria-hidden="true"></span>
+          </summary>
+          <div class="entry">
+            <span class="k">渠道</span>
+            <span class="v checks">
+              {#each ACCESS_CHANNELS as channel}
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={draft.access.channels.includes(channel)}
+                    on:change={() => toggleChannel(channel)}
+                  />
+                  {label(channel)}
+                </label>
+              {/each}
+            </span>
+          </div>
+          <label class="entry">
+            <span class="k">API 兼容</span>
+            <span class="v">
+              <select bind:value={draft.access.apiCompat}>
+                {#each API_COMPATS as compat}
+                  <option value={compat}>{label(compat)}</option>
+                {/each}
+              </select>
+            </span>
+          </label>
+          <label class="entry">
+            <span class="k">凭证类型</span>
+            <span class="v">
+              <select bind:value={draft.access.credential}>
+                {#each CREDENTIALS as credential}
+                  <option value={credential}>{label(credential)}</option>
+                {/each}
+              </select>
+            </span>
+          </label>
+          <label class="entry">
+            <span class="k">Base URL（不存密钥）</span>
+            <span class="v"><input bind:value={draft.access.baseUrl} placeholder="https://api.example.com/v1" /></span>
+          </label>
+        </details>
+
+        <details class="section">
+          <summary>
+            <span class="no">06</span>
+            <span class="t">备注与链接</span>
+            <span class="dots"></span>
+            <span class="fold" aria-hidden="true"></span>
+          </summary>
+          <label class="entry">
+            <span class="k">标签（逗号分隔）</span>
+            <span class="v"><input bind:value={tagText} placeholder="限时, 学生, 官方" /></span>
+          </label>
+          <label class="entry block">
+            <span class="k">备注</span>
+            <span class="v"><textarea bind:value={draft.notes}></textarea></span>
+          </label>
+          <label class="entry">
+            <span class="k">领取链接</span>
+            <span class="v"><input bind:value={draft.claimUrl} placeholder="https://" /></span>
+          </label>
+          <label class="entry">
+            <span class="k">来源链接</span>
+            <span class="v"><input bind:value={draft.sourceUrl} placeholder="https://" /></span>
+          </label>
+        </details>
+
+        {#if error}
+          <p class="error">{error}</p>
+        {/if}
+
+        <div class="modal-footer">
+          <button class="btn ghost" on:click={onClose}>取消</button>
+          <button class="btn stamp-btn" on:click={submit} disabled={saving}>{saving ? '保存中…' : '保存'}</button>
+        </div>
+      {/if}
     </div>
-    {/if}
   </div>
 </div>

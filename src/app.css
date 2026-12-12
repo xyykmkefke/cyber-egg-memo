@@ -103,6 +103,16 @@ header.app-header {
   font-size: calc(13px * var(--fs));
 }
 
+/* 页眉日期戳：账簿当天日期 */
+.day-stamp {
+  border: 1px solid var(--rule-dash);
+  padding: 1px 6px;
+  color: var(--muted);
+  font-size: calc(12px * var(--fs));
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+}
+
 .header-actions {
   display: flex;
   flex-wrap: wrap;
@@ -319,18 +329,39 @@ header.app-header {
 /* 账页 */
 .ledger-head {
   display: grid;
-  grid-template-columns: 120px minmax(0, 1fr) 120px 120px 110px;
+  grid-template-columns: 46px 120px minmax(0, 1fr) 150px 120px 110px;
   gap: 0 12px;
   padding: 6px 10px;
   color: var(--muted);
   font-size: calc(12px * var(--fs));
-  border-bottom: 2px solid var(--pencil);
+  /* 账簿的合计双线：表头下沿用双线，不用单粗线 */
+  border-bottom: 3px double var(--pencil);
   letter-spacing: 0.08em;
+}
+
+.ledger-head .num {
+  text-align: right;
+}
+
+/* 金额栏线：账簿里把「金额」一栏单独划开的竖向点线 */
+.ledger-head .amount-col,
+.cell.amount {
+  border-left: 1px dotted var(--rule-dash);
+  padding-left: 10px;
 }
 
 .ledger {
   display: flex;
   flex-direction: column;
+}
+
+/* 账页末尾的小票撕口：纸带在这里被撕下 */
+.ledger-tear {
+  height: 8px;
+  margin: 0 10px;
+  background: var(--rule);
+  -webkit-mask: conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) 0 0 / 16px 8px repeat-x;
+  mask: conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) 0 0 / 16px 8px repeat-x;
 }
 
 .list-more {
@@ -342,7 +373,7 @@ header.app-header {
 /* 账页一行：一条 offer。行高 40px 基线，列宽固定，金额/日期右对齐 */
 .row {
   display: grid;
-  grid-template-columns: 120px minmax(0, 1fr) 120px 120px 110px;
+  grid-template-columns: 46px 120px minmax(0, 1fr) 150px 120px 110px;
   gap: 0 12px;
   align-items: center;
   min-height: 40px;
@@ -352,6 +383,15 @@ header.app-header {
   touch-action: pan-y;
   transition: background-color 160ms ease;
   animation: row-print 200ms ease both;
+}
+
+/* 账页行号：等宽右对齐的铅笔小字，像账簿左侧的编号栏 */
+.cell.no {
+  text-align: right;
+  color: var(--muted);
+  font-size: calc(11.5px * var(--fs));
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
 }
 
 @keyframes row-print {
@@ -1379,6 +1419,293 @@ mark {
   color: var(--pencil);
 }
 
+/* ── 记账抽屉（EggEditor）：账目行 + 锯齿纸带 + 印章按钮 ─────────────── */
+
+/* 抽屉本身是一张纸：上下沿用 mask 切出锯齿撕口，缝里透出压暗的页面 */
+.modal.editor {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  -webkit-mask:
+    conic-gradient(from 135deg at 50% 0, #000 90deg, transparent 0) 0 0 / 16px 8px repeat-x,
+    linear-gradient(#000 0 0) 0 8px / 100% calc(100% - 16px) no-repeat,
+    conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) 0 100% / 16px 8px repeat-x;
+  mask:
+    conic-gradient(from 135deg at 50% 0, #000 90deg, transparent 0) 0 0 / 16px 8px repeat-x,
+    linear-gradient(#000 0 0) 0 8px / 100% calc(100% - 16px) no-repeat,
+    conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) 0 100% / 16px 8px repeat-x;
+}
+
+.modal.editor .sheet {
+  flex: 1 0 auto;
+  padding: 14px 16px calc(24px + env(safe-area-inset-bottom));
+}
+
+.editor-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+/* 抽屉页眉的日期戳：与账页/小票同一套日期写法 */
+.editor-stamp {
+  border: 1px solid var(--rule-dash);
+  padding: 1px 6px;
+  color: var(--muted);
+  font-size: calc(11.5px * var(--fs));
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 分节改成账簿的章节行：编号 + 标题 + 点线 + 折叠记号，不再是通用表单的方框 */
+.modal.editor .section {
+  border: none;
+  border-top: 1px solid var(--pencil);
+  background: transparent;
+  padding: 0 0 6px;
+  margin: 16px 0 0;
+}
+
+.modal.editor .section > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  list-style: none;
+  padding: 8px 0 4px;
+  font-size: calc(13px * var(--fs));
+  letter-spacing: 0.08em;
+}
+
+.modal.editor .section > summary::-webkit-details-marker {
+  display: none;
+}
+
+.modal.editor .section > summary .no {
+  color: var(--muted);
+  font-size: calc(11.5px * var(--fs));
+  font-variant-numeric: tabular-nums;
+}
+
+.modal.editor .section > summary .dots,
+.grant-head .dots {
+  flex: 1 1 auto;
+  min-width: 12px;
+  border-bottom: 1px dotted var(--rule-dash);
+  transform: translateY(-4px);
+}
+
+.modal.editor .section > summary .fold::before {
+  content: '+';
+  color: var(--muted);
+}
+
+.modal.editor .section[open] > summary .fold::before {
+  content: '-';
+}
+
+/* 账目行：标签左、值右、行底一条点线 */
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 1px 0;
+  border-bottom: 1px dotted var(--rule-dash);
+}
+
+.entry:focus-within {
+  border-bottom-color: var(--ink-blue);
+}
+
+.entry > .k {
+  flex: 0 0 9em;
+  color: var(--muted);
+  font-size: calc(12px * var(--fs));
+  letter-spacing: 0.02em;
+}
+
+.entry > .v {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.entry .v > input,
+.entry .v > select,
+.entry .v > textarea {
+  width: 100%;
+  max-width: 280px;
+  min-height: 40px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 8px 2px;
+  font-size: calc(15px * var(--fs));
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.entry .v > input::placeholder {
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.entry .v > input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.entry .v > input[type='number']::-webkit-inner-spin-button,
+.entry .v > input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.entry.block {
+  align-items: flex-start;
+}
+
+.entry.block > .k {
+  padding-top: 10px;
+}
+
+.entry.block .v > textarea {
+  min-height: 72px;
+  text-align: left;
+  resize: vertical;
+}
+
+.entry .v.checks {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  padding: 6px 0;
+}
+
+.entry .check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: calc(13px * var(--fs));
+}
+
+/* 日期戳：等宽文本写在账目行上，不出现原生日期控件的默认观感 */
+.date-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  width: 100%;
+  max-width: 280px;
+}
+
+.date-stamp input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 40px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 8px 2px;
+  font-size: calc(15px * var(--fs));
+  text-align: right;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.date-stamp input::placeholder {
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.date-stamp.invalid input {
+  color: var(--bad);
+}
+
+.date-today {
+  flex: 0 0 auto;
+  min-height: 28px;
+  border: 1px solid var(--rule-dash);
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 2px 6px;
+  font-size: calc(11.5px * var(--fs));
+}
+
+.date-today:hover {
+  border-color: var(--ink-blue);
+  color: var(--pencil);
+}
+
+/* 额度分笔：虚线撕开的小票块，带「第 n 笔」编号 */
+.modal.editor .grant {
+  border-top: 1px dashed var(--rule-dash);
+  margin-top: 10px;
+  padding-top: 4px;
+}
+
+.modal.editor .grant:first-of-type {
+  border-top: none;
+  margin-top: 0;
+}
+
+.grant-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 0 2px;
+}
+
+.grant-no {
+  color: var(--ink-blue);
+  font-size: calc(12px * var(--fs));
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.modal.editor .link.danger {
+  color: var(--bad);
+}
+
+.modal.editor .modal-footer {
+  border-top: none;
+  padding-top: 16px;
+}
+
+/* 主操作做成印章：朱红双边、轻微歪斜、盖下去（hover/按下）才吃满印泥 */
+.btn.stamp-btn {
+  border: 2px solid var(--stamp);
+  background: transparent;
+  color: var(--stamp);
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
+  padding: 8px 20px;
+  min-height: 40px;
+  transform: rotate(-2.5deg);
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.btn.stamp-btn:hover {
+  background: var(--stamp);
+  color: var(--paper);
+}
+
+.btn.stamp-btn:active {
+  transform: rotate(-2.5deg) scale(0.97);
+}
+
+.btn.stamp-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+  background: transparent;
+  color: var(--stamp);
+}
+
 /* 减少动态效果：所有动画与过渡归零（原全仓 0 处，必须补） */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -1405,6 +1732,13 @@ mark {
   .cell.amount,
   .cell.deadline {
     text-align: left;
+  }
+  .cell.amount {
+    border-left: none;
+    padding-left: 0;
+  }
+  .cell.no {
+    display: none;
   }
   .cell.status {
     justify-content: flex-start;
@@ -1457,5 +1791,18 @@ mark {
   .toolbar select {
     flex: 1 1 100px;
     min-width: 0;
+  }
+  /* 记账抽屉：纸带顶部避开刘海，账目行的输入同样给到 44px */
+  .modal.editor .sheet {
+    padding-top: calc(24px + env(safe-area-inset-top));
+  }
+  .entry > .k {
+    flex-basis: 7.5em;
+  }
+  .entry .v > input,
+  .entry .v > select,
+  .entry .v > textarea,
+  .date-stamp input {
+    min-height: 44px;
   }
 }

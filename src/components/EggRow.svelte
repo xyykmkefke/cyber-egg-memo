@@ -15,6 +15,8 @@
   export let selected = false;
   export let onSelect: (offer: Offer) => void = () => {};
   export let query = '';
+  /** 账页行号（从 1 开始）；0 表示不编号。 */
+  export let line = 0;
 
   $: claim = claimState(offer, today);
   $: holding = holdingState(offer, today);
@@ -91,6 +93,8 @@
   on:touchstart={onTouchStart}
   on:touchend={onTouchEnd}
 >
+  <span class="cell no" aria-hidden="true">{line > 0 ? String(line).padStart(3, '0') : ''}</span>
+
   <div class="cell platform">
     {#if selectable}
       <span class="pick">
