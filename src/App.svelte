@@ -59,6 +59,9 @@
   /** 首屏与筛选后分批渲染，避免上千条记录一次性重建 DOM。 */
   const PAGE_SIZE = 60;
 
+  /** 空账页铺几条空行：只画行号与横线，没有数据时也读成一张账页。 */
+  const blankLines = [1, 2, 3, 4, 5, 6, 7, 8];
+
   type DrawerTab = 'settings' | 'sync' | 'data' | 'views';
 
   let filter: FilterState = defaultFilter();
@@ -722,7 +725,8 @@
   </details>
 
   {#if filtered.length === 0}
-    <div class="empty">
+    <!-- 空账页的批注：排在账页骨架之上，像批注而不是替代品 -->
+    <div class="ledger-note">
       {#if $offers.length === 0}
         <p>账页还是空的。点「记一笔」记下第一颗鸡蛋，或先「批量粘贴」。</p>
       {:else}
@@ -730,15 +734,42 @@
         <button class="btn" on:click={() => (filter = defaultFilter())}>清空筛选</button>
       {/if}
     </div>
-  {:else}
-    <div class="ledger-head" aria-hidden="true">
-      <span class="num">#</span>
-      <span>平台</span>
-      <span>项目</span>
-      <span class="num amount-col">额度</span>
-      <span class="num">截止</span>
-      <span class="num">状态</span>
+  {/if}
+
+  <!-- 账页表头：空态同样保留，空白账页也要有列头 -->
+  <div class="ledger-head" aria-hidden="true">
+    <span class="num">#</span>
+    <span>平台</span>
+    <span>项目</span>
+    <span class="num amount-col">额度</span>
+    <span class="num">截止</span>
+    <span class="num">状态</span>
+  </div>
+
+  {#if filtered.length === 0}
+    <!-- 空白账页：只有行号与横线，列宽与数据行同一套 -->
+    <div class="ledger" aria-hidden="true">
+      {#each blankLines as line (line)}
+        <div class="ledger-blank-row">
+          <span class="cell no">{String(line).padStart(3, '0')}</span>
+          <span class="cell"></span>
+          <span class="cell"></span>
+          <span class="cell amount"></span>
+          <span class="cell"></span>
+          <span class="cell"></span>
+        </div>
+      {/each}
     </div>
+    <!-- 合计行：账页末尾的合计双线 -->
+    <div class="ledger-total" aria-hidden="true">
+      <span class="cell no"></span>
+      <span class="cell"></span>
+      <span class="cell total-label">合计</span>
+      <span class="cell amount">—</span>
+      <span class="cell"></span>
+      <span class="cell"></span>
+    </div>
+  {:else}
     <div class="ledger">
       {#each visibleOffers as offer, index (offer.id)}
         <EggRow
@@ -762,9 +793,10 @@
         </div>
       {/if}
     </div>
-    <!-- 账页末尾的小票撕口 -->
-    <div class="ledger-tear" aria-hidden="true"></div>
   {/if}
+
+  <!-- 账页末尾的小票撕口 -->
+  <div class="ledger-tear" aria-hidden="true"></div>
 
   <button class="fab" aria-label="记一笔" on:click={() => openNew('single')}>+</button>
 </div>

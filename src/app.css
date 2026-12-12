@@ -327,10 +327,17 @@ header.app-header {
 }
 
 /* 账页 */
-.ledger-head {
+/* 列骨架：表头 / 数据行 / 空行 / 合计行共用同一套列宽，空态与有数据时不会错位 */
+.ledger-head,
+.row,
+.ledger-blank-row,
+.ledger-total {
   display: grid;
   grid-template-columns: 46px 120px minmax(0, 1fr) 150px 120px 110px;
   gap: 0 12px;
+}
+
+.ledger-head {
   padding: 6px 10px;
   color: var(--muted);
   font-size: calc(12px * var(--fs));
@@ -355,6 +362,53 @@ header.app-header {
   flex-direction: column;
 }
 
+/* 空白账页的空行：只有行号与横线，行高、列宽、点线都与数据行同一套 */
+.ledger-blank-row {
+  align-items: center;
+  min-height: 40px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+/* 空行与合计行的金额栏拉满行高，让点线贯穿整张账页 */
+.ledger-blank-row .cell.amount,
+.ledger-total .cell.amount {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* 合计行：账页末尾的合计双线，与表头下沿的双线呼应 */
+.ledger-total {
+  align-items: center;
+  min-height: 40px;
+  padding: 0 10px;
+  border-bottom: 3px double var(--pencil);
+}
+
+.ledger-total .total-label {
+  color: var(--muted);
+  font-size: calc(12px * var(--fs));
+  letter-spacing: 0.08em;
+}
+
+/* 空账页的批注：铅笔小字，排在账页骨架之上，像批注而不是替代品 */
+.ledger-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 2px 10px 10px;
+  color: var(--muted);
+  font-size: calc(13px * var(--fs));
+  line-height: 1.6;
+}
+
+.ledger-note p {
+  margin: 0;
+}
+
 /* 账页末尾的小票撕口：纸带在这里被撕下 */
 .ledger-tear {
   height: 8px;
@@ -372,9 +426,6 @@ header.app-header {
 
 /* 账页一行：一条 offer。行高 40px 基线，列宽固定，金额/日期右对齐 */
 .row {
-  display: grid;
-  grid-template-columns: 46px 120px minmax(0, 1fr) 150px 120px 110px;
-  gap: 0 12px;
   align-items: center;
   min-height: 40px;
   padding: 6px 10px;
@@ -593,13 +644,6 @@ mark {
   width: 18px;
   height: 18px;
   accent-color: var(--ink-blue);
-}
-
-.empty {  text-align: center;
-  color: var(--muted);
-  padding: 64px 16px;
-  border: 1px dashed var(--rule-dash);
-  border-radius: 0;
 }
 
 .fab {
@@ -1742,6 +1786,21 @@ mark {
   }
   .cell.status {
     justify-content: flex-start;
+  }
+  /* 空白账页在窄屏：列头本就隐藏，空行只留横线，合计行只留「合计」与金额 */
+  .ledger-blank-row {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .ledger-blank-row .cell {
+    display: none;
+  }
+  .ledger-total {
+    grid-template-columns: 1fr auto;
+    gap: 0 12px;
+  }
+  .ledger-total .cell:not(.total-label):not(.amount) {
+    display: none;
   }
 }
 
