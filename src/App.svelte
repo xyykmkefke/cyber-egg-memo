@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { get } from 'svelte/store';
   import EggRow from './components/EggRow.svelte';
   import EggEditor from './components/EggEditor.svelte';
@@ -51,7 +51,7 @@
     HOLDING_LABELS,
     label
   } from './lib/labels';
-  import { CLAIM_STATES, HOLDING_STATES } from './lib/status';
+  import { CLAIM_STATES, HOLDING_STATES, claimState } from './lib/status';
   import { decodeFilterHash, encodeFilterHash } from './lib/urlstate';
   import { freshOfferFrom } from './lib/transfer';
   import type { Offer } from './lib/types';
@@ -61,6 +61,9 @@
 
   /** 空账页铺几条空行：只画行号与横线，没有数据时也读成一张账页。 */
   const blankLines = [1, 2, 3, 4, 5, 6, 7, 8];
+
+  /** 续行上限：账页写不满视口时最多补多少条空行，防止超长列表后拖出无意义的空白页。 */
+  const FILL_MAX = 24;
 
   type DrawerTab = 'settings' | 'sync' | 'data' | 'views';
 
@@ -83,6 +86,12 @@
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let undoAction: { label: string; run: () => Promise<void> } | null = null;
   let renderCount = PAGE_SIZE;
+
+  /** 续行：账页写不满视口时，用编号空行把纸铺到视口底边（消除账页下方的大片空白）。 */
+  let fillRows = 0;
+  let viewportH = 0;
+  let ledgerEl: HTMLElement | null = null;
+  let footEl: HTMLElement | null = null;
 
   /** Pages 本地版构建通过 VITE_SYNC=off 关闭跨设备同步入口。 */
   const SYNC_ENABLED = import.meta.env.VITE_SYNC !== 'off';
@@ -239,6 +248,11 @@
     };
     document.addEventListener('visibilitychange', onVisibility);
 
+    // 视口高度变化会改变账页能铺多少条续行，重排时重量一次。
+    viewportH = window.innerHeight;
+    const onResize = () => (viewportH = window.innerHeight);
+    window.addEventListener('resize', onResize);
+
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
     }
@@ -247,6 +261,7 @@
 
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('resize', onResize);
       window.removeEventListener('unhandledrejection', onRejection);
       window.removeEventListener('error', onError);
       window.removeEventListener('keydown', onKeydown);
@@ -286,6 +301,42 @@
   $: stampUnclaimed = filter.claim.length === 2 && filter.claim.includes('open') && filter.claim.includes('not_started');
   $: stampNext7 = filter.deadline === 'next7';
   $: stampOverdue = filter.deadline === 'overdue';
+
+  /** 页脚合计统计条：只数当前筛选结果。 */
+  $: claimableCount = filtered.filter((offer) => claimState(offer, today) === 'open').length;
+  $: claimedCount = filtered.filter((offer) => {
+    const state = claimState(offer, today);
+    return state === 'claimed' || state === 'auto';
+  }).length;
+  $: pageTotal = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  $: pageNo = Math.max(1, Math.ceil(renderCount / PAGE_SIZE));
+
+  /** 续行编号：接在真实行之后；空账页接在 8 条空行之后。 */
+  $: fillNos = Array.from(
+    { length: fillRows },
+    (_, index) => (filtered.length === 0 ? blankLines.length : visibleOffers.length) + index + 1
+  );
+
+  /** 量一次账页底边到视口底边还剩多少，按行高折算成要补的空行数。
+   *  续行渲染在 .ledger 之外，量的是 .ledger 自己的底边，所以不会自激。 */
+  function measureFill(): void {
+    if (!ledgerEl || typeof window === 'undefined') return;
+    const lines = ledgerEl.querySelectorAll<HTMLElement>('.row, .ledger-blank-row');
+    const lastLine = lines[lines.length - 1];
+    const pitch = lastLine ? Math.max(24, Math.round(lastLine.getBoundingClientRect().height)) : 40;
+    const appEl = document.querySelector<HTMLElement>('.app');
+    const padBottom = appEl ? parseFloat(getComputedStyle(appEl).paddingBottom) || 0 : 64;
+    const totalH = document.querySelector<HTMLElement>('.ledger-total')?.offsetHeight ?? 40;
+    const footH = footEl?.offsetHeight ?? 30;
+    const avail =
+      window.innerHeight - ledgerEl.getBoundingClientRect().bottom - totalH - footH - padBottom - 8;
+    const next = Math.max(0, Math.min(FILL_MAX, Math.floor(avail / pitch)));
+    if (next !== fillRows) fillRows = next;
+  }
+
+  /** 记录数 / 已渲染数 / 视口高度任一变化，就在 DOM 更新后重量一次。 */
+  $: fillKey = `${ready}:${visibleOffers.length}:${filtered.length}:${renderCount}:${viewportH}`;
+  $: if (fillKey) void tick().then(measureFill);
 
   $: if (ready) {
     const hash = encodeFilterHash(filter);
@@ -748,7 +799,7 @@
 
   {#if filtered.length === 0}
     <!-- 空白账页：只有行号与横线，列宽与数据行同一套 -->
-    <div class="ledger" aria-hidden="true">
+    <div class="ledger" bind:this={ledgerEl} aria-hidden="true">
       {#each blankLines as line (line)}
         <div class="ledger-blank-row">
           <span class="cell no">{String(line).padStart(3, '0')}</span>
@@ -760,17 +811,8 @@
         </div>
       {/each}
     </div>
-    <!-- 合计行：账页末尾的合计双线 -->
-    <div class="ledger-total" aria-hidden="true">
-      <span class="cell no"></span>
-      <span class="cell"></span>
-      <span class="cell total-label">合计</span>
-      <span class="cell amount">—</span>
-      <span class="cell"></span>
-      <span class="cell"></span>
-    </div>
   {:else}
-    <div class="ledger">
+    <div class="ledger" bind:this={ledgerEl}>
       {#each visibleOffers as offer, index (offer.id)}
         <EggRow
           {offer}
@@ -794,6 +836,44 @@
       {/if}
     </div>
   {/if}
+
+  <!-- 续行：账页写不满视口时把纸铺到视口底边，行号接在真实行之后 -->
+  {#if fillRows > 0}
+    <div class="ledger-fill" aria-hidden="true">
+      {#each fillNos as line (line)}
+        <div class="ledger-blank-row">
+          <span class="cell no">{String(line).padStart(3, '0')}</span>
+          <span class="cell"></span>
+          <span class="cell"></span>
+          <span class="cell amount"></span>
+          <span class="cell"></span>
+          <span class="cell"></span>
+        </div>
+      {/each}
+    </div>
+  {/if}
+
+  <!-- 合计行：账页末尾的合计双线；合计 + 横向点线引到右对齐的值 -->
+  <div class="ledger-total" aria-hidden="true">
+    <span class="cell no"></span>
+    <span class="cell"></span>
+    <div class="cell total-line">
+      <span class="total-label">合计</span>
+      <span class="leader"></span>
+      <span class="total-value">{filtered.length === 0 ? '—' : `共 ${visibleOffers.length} 笔`}</span>
+    </div>
+    <span class="cell"></span>
+    <span class="cell"></span>
+  </div>
+
+  <!-- 页脚：页码 + 合计统计条，小票收尾 -->
+  <footer class="ledger-foot" bind:this={footEl}>
+    <span class="foot-cell">第 {pageNo} 页 / 共 {pageTotal} 页</span>
+    <span class="foot-cell">本页 {visibleOffers.length} 笔</span>
+    <span class="foot-cell">可领 {claimableCount}</span>
+    <span class="foot-cell">已领 {claimedCount}</span>
+    <span class="foot-cell foot-right">打印于 {today}</span>
+  </footer>
 
   <!-- 账页末尾的小票撕口 -->
   <div class="ledger-tear" aria-hidden="true"></div>

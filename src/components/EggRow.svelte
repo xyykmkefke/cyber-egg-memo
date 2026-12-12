@@ -111,45 +111,48 @@
   </div>
 
   <div class="cell project">
-    <button
-      class="row-link"
-      title="打开凭证"
-      on:click|stopPropagation={() => onOpen(offer)}
-    >{@html highlight(offer.title, query)}</button>
-    <div class="meta">
-      {#if holding !== 'none'}
-        <span>{HOLDING_LABELS[holding]}</span>
-        <span>·</span>
-      {/if}
-      <span>{label(offer.assetType)}</span>
-      {#if offer.priority === 1 || offer.priority === 2}
-        <span class="badge" class:warn={offer.priority === 1} class:bad={offer.priority === 2}>
-          {offer.priority === 2 ? '重要' : '关注'}
-        </span>
-      {/if}
-      {#if reviewDueFlag}
-        <span class="badge warn" title="超过 30 天未核实">待复核</span>
-      {/if}
-      {#if api}
-        <span class="badge api">API</span>
-      {:else if onlyClient}
-        <span class="badge">客户端</span>
-      {/if}
-      {#each offer.tags.slice(0, 3) as tag}
-        <span class="badge">{tag}</span>
-      {/each}
+    <div class="project-main">
+      <button
+        class="row-link"
+        title="打开凭证"
+        on:click|stopPropagation={() => onOpen(offer)}
+      >{@html highlight(offer.title, query)}</button>
+      <div class="meta">
+        {#if holding !== 'none'}
+          <span>{HOLDING_LABELS[holding]}</span>
+          <span>·</span>
+        {/if}
+        <span>{label(offer.assetType)}</span>
+        {#if offer.priority === 1 || offer.priority === 2}
+          <span class="badge" class:warn={offer.priority === 1} class:bad={offer.priority === 2}>
+            {offer.priority === 2 ? '重要' : '关注'}
+          </span>
+        {/if}
+        {#if reviewDueFlag}
+          <span class="badge warn" title="超过 30 天未核实">待复核</span>
+        {/if}
+        {#if api}
+          <span class="badge api">API</span>
+        {:else if onlyClient}
+          <span class="badge">客户端</span>
+        {/if}
+        {#each offer.tags.slice(0, 3) as tag}
+          <span class="badge">{tag}</span>
+        {/each}
+      </div>
     </div>
-  </div>
-
-  <div class="cell amount">
-    {#if firstGrant}
-      {formatAmount(firstGrant)}{extraGrants}
-      {#if remaining !== null}
-        <span class="amount-remaining">余 {remaining}</span>
+    <!-- 横向引导点线：把项目引到额度，账簿语汇，行内不留大片空白 -->
+    <span class="leader" aria-hidden="true"></span>
+    <div class="amount">
+      {#if firstGrant}
+        {formatAmount(firstGrant)}{extraGrants}
+        {#if remaining !== null}
+          <span class="amount-remaining">余 {remaining}</span>
+        {/if}
+      {:else}
+        —
       {/if}
-    {:else}
-      —
-    {/if}
+    </div>
   </div>
 
   <div class="cell deadline" class:due-soon={remainingDays !== null && remainingDays >= 0 && remainingDays <= 7} class:overdue={remainingDays !== null && remainingDays < 0}>

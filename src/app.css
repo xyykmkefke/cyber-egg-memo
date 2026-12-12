@@ -3,6 +3,8 @@
 :root {
   --paper: #ffffff;
   --paper-2: #f2f5f8;
+  /* 米色纸：折叠区这类「另一张纸」的填充，避免全页出现冷灰蓝色块 */
+  --paper-3: #f9f6ef;
   --pencil: #2f3640;
   --pencil-2: #5f6b78;
   --rule: #c3cad3;
@@ -72,7 +74,8 @@ button {
 .app {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 20px 16px calc(96px + env(safe-area-inset-bottom));
+  /* 底部留白只给记账笔（56px）让位，账页可以铺到视口底边 */
+  padding: 20px 16px calc(64px + env(safe-area-inset-bottom));
 }
 
 header.app-header {
@@ -253,9 +256,10 @@ header.app-header {
   border-color: var(--bad);
 }
 
-/* 更多筛选（原 filter-block）：折叠区，账页顶部的次级筛选 */
+/* 更多筛选（原 filter-block）：折叠区，账页顶部的次级筛选。
+   填充改成米色纸 + 细线，不再是全页唯一的冷灰蓝色块 */
 .filter-block {
-  background: var(--paper-2);
+  background: var(--paper-3);
   border: 1px solid var(--rule);
   border-radius: 0;
   padding: 10px 12px;
@@ -327,7 +331,9 @@ header.app-header {
 }
 
 /* 账页 */
-/* 列骨架：表头 / 数据行 / 空行 / 合计行共用同一套列宽，空态与有数据时不会错位 */
+/* 列骨架：表头 / 数据行 / 空行 / 合计行共用同一套列宽，空态与有数据时不会错位。
+   数据行的「项目 + 额度」合并成一格（grid-column: 3 / span 2），横向点线才能从项目
+   一路引到金额；表头仍是六列，「额度」右对齐在同一个右边界上。 */
 .ledger-head,
 .row,
 .ledger-blank-row,
@@ -350,12 +356,8 @@ header.app-header {
   text-align: right;
 }
 
-/* 金额栏线：账簿里把「金额」一栏单独划开的竖向点线 */
-.ledger-head .amount-col,
-.cell.amount {
-  border-left: 1px dotted var(--rule-dash);
-  padding-left: 10px;
-}
+/* 金额栏不再用竖向点线单独划开：孤零零一条竖线在空账页里像画错的线。
+   项目到金额改由行内横向点线（.leader）引导，表头与数据行的右边界仍然对齐。 */
 
 .ledger {
   display: flex;
@@ -370,13 +372,15 @@ header.app-header {
   border-bottom: 1px solid var(--rule);
 }
 
-/* 空行与合计行的金额栏拉满行高，让点线贯穿整张账页 */
-.ledger-blank-row .cell.amount,
-.ledger-total .cell.amount {
+/* 空行的金额栏拉满行高，与数据行的行高保持同一套骨架 */
+.ledger-blank-row .cell.amount {
   align-self: stretch;
+}
+
+/* 续行：账页写不满视口时，用编号空行把纸铺到视口底边 */
+.ledger-fill {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
+  flex-direction: column;
 }
 
 /* 合计行：账页末尾的合计双线，与表头下沿的双线呼应 */
@@ -387,10 +391,37 @@ header.app-header {
   border-bottom: 3px double var(--pencil);
 }
 
+/* 合计行与数据行同构：合计 + 横向点线 + 右对齐的值，占「项目 + 额度」两列 */
+.ledger-total .total-line {
+  grid-column: 3 / span 2;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
 .ledger-total .total-label {
+  flex: 0 0 auto;
   color: var(--muted);
   font-size: calc(12px * var(--fs));
   letter-spacing: 0.08em;
+}
+
+.ledger-total .total-value {
+  flex: 0 0 auto;
+  color: var(--ink-blue);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 横向引导点线：账簿里把项目引到金额的那条线（1px dotted，与编辑器分节同一套语汇）。
+   项目文字短时它把空白填满，项目文字长时它退到 24px 再让标题省略。 */
+.leader {
+  flex: 1 1 24px;
+  min-width: 24px;
+  border-bottom: 1px dotted var(--rule-dash);
+  transform: translateY(-4px);
 }
 
 /* 空账页的批注：铅笔小字，排在账页骨架之上，像批注而不是替代品 */
@@ -416,6 +447,29 @@ header.app-header {
   background: var(--rule);
   -webkit-mask: conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) 0 0 / 16px 8px repeat-x;
   mask: conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) 0 0 / 16px 8px repeat-x;
+}
+
+/* 账页页脚：撕口之上一行铅笔小字，页码 + 合计统计条；小票收尾不再是一片白 */
+.ledger-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 8px 10px 6px;
+  color: var(--muted);
+  font-size: calc(12px * var(--fs));
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-foot .foot-cell + .foot-cell::before {
+  content: '·';
+  margin-right: 10px;
+  color: var(--rule-dash);
+}
+
+.ledger-foot .foot-right {
+  margin-left: auto;
+  color: var(--pencil-2);
 }
 
 .list-more {
@@ -499,7 +553,7 @@ header.app-header {
   white-space: nowrap;
 }
 
-/* 账页单元：平台 / 项目 / 额度 / 截止 / 状态 */
+/* 账页单元：平台 / 项目+额度 / 截止 / 状态 */
 .cell {
   min-width: 0;
   font-size: calc(14px * var(--fs));
@@ -534,21 +588,66 @@ header.app-header {
   justify-content: flex-end;
 }
 
-/* 账页行内印章缩小到行高内 */
-.row .stamp.square {
-  width: 56px;
-  height: 32px;
-  font-size: calc(12px * var(--fs));
+/* 项目列并掉额度列：项目文字 + 横向点线 + 右对齐的额度，三者共用一条基线，
+   行内不再出现项目到金额之间的大片空白 */
+.cell.project {
+  grid-column: 3 / span 2;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
 }
 
-.row .stamp.round {
-  width: 32px;
-  height: 32px;
-  font-size: calc(11px * var(--fs));
+.project-main {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
+/* 额度：行内最强的墨色（蓝黑 + 半粗），强调色从状态章让给它 */
+.amount {
+  flex: 0 0 auto;
+  text-align: right;
+  color: var(--ink-blue);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 行内状态章降调：细线、小字、不歪斜、不做盖章动画，低饱和；
+   强调色让给额度与截止日期（凭证小票里的大印章不受影响） */
 .row .stamp {
-  border-width: 1.5px;
+  width: auto;
+  height: auto;
+  padding: 1px 5px 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 0;
+  font-size: calc(11px * var(--fs));
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-indent: 0;
+  transform: none;
+  animation: none;
+  white-space: nowrap;
+}
+
+/* 可领：与已领同为中性铅笔色，靠圆 / 方的形状区分而不是靠颜色。
+   行内的色彩预算留给「截止」的紧急度（橙 / 红）与金额的重量（蓝黑半粗），
+   印章语言留给凭证小票——一行六个红章会抢走整页的视线。 */
+.row .stamp.round {
+  color: var(--pencil-2);
+}
+
+/* 已领：中性铅笔色，章还在但不再发声 */
+.row .stamp.square {
+  color: var(--pencil-2);
+}
+
+/* 逾期 / 失效：虚线 + 铅笔色，与可领区分靠线型而不是靠红 */
+.row .stamp.grey {
+  border-style: dashed;
+  color: var(--pencil-2);
 }
 
 .status-text {
@@ -996,9 +1095,10 @@ mark {
 
 .toast {
   position: fixed;
-  top: calc(14px + env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
+  /* 落在报头之下、页签行右侧的空白处：不压报头的日期戳与「同步」按钮，
+     也不压账页末尾的合计行与页脚（这两处都承载数据）。窄屏回落到记账笔上方。 */
+  top: calc(76px + env(safe-area-inset-top));
+  right: 24px;
   background: var(--paper);
   border: 1px solid var(--pencil);
   color: var(--pencil);
@@ -1009,7 +1109,17 @@ mark {
   display: flex;
   align-items: center;
   gap: 10px;
-  max-width: calc(100vw - 32px);
+  max-width: calc(100vw - 48px);
+}
+
+@media (max-width: 900px) {
+  .toast {
+    top: auto;
+    right: 16px;
+    left: 16px;
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    max-width: none;
+  }
 }
 
 .toast-action {
@@ -1218,7 +1328,8 @@ mark {
 .update-banner {
   position: fixed;
   left: 50%;
-  bottom: calc(88px + env(safe-area-inset-bottom));
+  /* 让位给同样落在下方的 toast，两者不会叠在一起 */
+  bottom: calc(128px + env(safe-area-inset-bottom));
   z-index: 30;
   display: flex;
   align-items: center;
@@ -1773,13 +1884,22 @@ mark {
     gap: 4px;
     padding: 10px;
   }
-  .cell.amount,
+  /* 窄屏：项目列不再跨两列；点线没有可引的目标就收起来，额度单独落到第二行右端 */
+  .cell.project {
+    grid-column: auto;
+    flex-wrap: wrap;
+  }
+  .cell.project .project-main {
+    flex: 1 1 100%;
+  }
+  .cell.project .leader {
+    display: none;
+  }
+  .amount {
+    margin-left: auto;
+  }
   .cell.deadline {
     text-align: left;
-  }
-  .cell.amount {
-    border-left: none;
-    padding-left: 0;
   }
   .cell.no {
     display: none;
@@ -1796,18 +1916,23 @@ mark {
     display: none;
   }
   .ledger-total {
-    grid-template-columns: 1fr auto;
-    gap: 0 12px;
+    grid-template-columns: 1fr;
+    gap: 0;
   }
-  .ledger-total .cell:not(.total-label):not(.amount) {
+  .ledger-total > .cell:not(.total-line) {
     display: none;
+  }
+  .ledger-total .total-line {
+    grid-column: auto;
   }
 }
 
 @media (max-width: 640px) {
   .app {
-    /* 手机端整体下移：避开刘海/状态栏，并留出一点呼吸空间 */
+    /* 手机端整体下移：避开刘海/状态栏，并留出一点呼吸空间；
+       加号在这里落在内容宽度之内，底部留白要更大 */
     padding-top: calc(32px + env(safe-area-inset-top));
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
   }
   header.app-header {
     flex-direction: column;
