@@ -120,16 +120,16 @@
       <div class="meta">
         {#if holding !== 'none'}
           <span>{HOLDING_LABELS[holding]}</span>
-          <span>·</span>
+          <span class="sep">·</span>
         {/if}
-        <span>{label(offer.assetType)}</span>
+        <span class="asset">{label(offer.assetType)}</span>
         {#if offer.priority === 1 || offer.priority === 2}
           <span class="badge" class:warn={offer.priority === 1} class:bad={offer.priority === 2}>
             {offer.priority === 2 ? '重要' : '关注'}
           </span>
         {/if}
         {#if reviewDueFlag}
-          <span class="badge warn" title="超过 30 天未核实">待复核</span>
+          <span class="badge warn review" title="超过 30 天未核实">待复核</span>
         {/if}
         {#if api}
           <span class="badge api">API</span>

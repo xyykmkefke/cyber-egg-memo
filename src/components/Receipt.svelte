@@ -97,6 +97,9 @@
   <dt>截止</dt>
   <dd>{deadlineText()}{deadline ? `（${deadline}）` : ''}</dd>
 
+  <dt>类型</dt>
+  <dd>{label(offer.assetType)}</dd>
+
   {#if offer.claimWindow?.start || offer.claimWindow?.end}
     <dt>领取窗口</dt>
     <dd>{offer.claimWindow?.start ?? '—'} ～ {offer.claimWindow?.end ?? '—'}</dd>

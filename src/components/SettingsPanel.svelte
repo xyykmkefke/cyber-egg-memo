@@ -37,3 +37,8 @@
 <div class="button-row">
   <button class="btn" on:click={reset}>恢复默认</button>
 </div>
+
+<details class="section">
+  <summary>手势</summary>
+  <p class="hint">账页行上左滑标记已领（仅可领 / 未开始），右滑删除；点标题打开凭证。批量操作先勾选行首方框。</p>
+</details>

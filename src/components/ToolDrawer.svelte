@@ -38,7 +38,7 @@
 
 <div class="modal-backdrop" role="presentation" on:click|self={onClose}>
   <div
-    class="modal"
+    class="modal tools"
     role="dialog"
     aria-modal="true"
     aria-label="工具抽屉"
