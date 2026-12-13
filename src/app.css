@@ -2072,6 +2072,15 @@ mark {
     justify-content: flex-end;
   }
 
+  /* 行内印章在窄屏回到内容宽高：基线 .stamp 的 56px 圆章会把第三行顶到 56px、
+     整行到 111px（8 行要多滚约 170px）。命中区由上面的 44px 规则覆盖，不受影响。 */
+  .row .cell.status .stamp {
+    width: auto;
+    height: auto;
+    min-width: 0;
+    min-height: 0;
+  }
+
   /* 标题是打开凭证的唯一入口：命中区撑到 44px，负外边距把占位收回，行高不变 */
   .row-link {
     flex: 0 1 auto;
