@@ -528,12 +528,20 @@ function rawId(value: unknown): string {
   return typeof id === 'string' ? id.trim() : '';
 }
 
-/** updatedAt 存在但不是可解析的字符串时，coerce 会回填 now 让它凭空变最新，必须跳过。 */
-function hasInvalidUpdatedAt(item: unknown): boolean {
-  if (!item || typeof item !== 'object') return false;
-  const value = (item as Record<string, unknown>).updatedAt;
-  if (value === undefined) return false;
-  return asTimestamp(value) === undefined;
+/**
+ * 远端记录的时间戳缺失或无法解析时，coerce 会用 now 回填（createdAt 缺失、updatedAt 缺失都如此），
+ * 使同一份远端内容每次解析出的 canonical 都不同：写前的 no-store 新鲜读会不断判定「远端已变化」，
+ * 最终误报「远端在写入前持续变化，已放弃本次写入」。这里统一归一成稳定值：
+ * createdAt 缺失/非法用最旧戳；updatedAt 优先取可解析值，否则退回 createdAt，再退回最旧戳。
+ */
+function stableStamps(item: unknown): { createdAt: string; updatedAt: string } {
+  const r = (item ?? {}) as Record<string, unknown>;
+  const created = asTimestamp(r.createdAt);
+  const updated = asTimestamp(r.updatedAt);
+  return {
+    createdAt: created ?? OLDEST_STAMP,
+    updatedAt: updated ?? created ?? OLDEST_STAMP
+  };
 }
 
 export function parseSyncPayload(text: string): SyncPayload | null {
@@ -556,8 +564,11 @@ export function parseSyncPayload(text: string): SyncPayload | null {
       if (!rawId(item)) continue;
       const offer = coerceOffer(item);
       if (!offer) continue;
-      // 时间戳无法解析时保留数据、按最旧值参与 LWW（而不是丢弃后让 PATCH 删掉远端）。
-      if (hasInvalidUpdatedAt(item)) offer.updatedAt = OLDEST_STAMP;
+      // 时间戳缺失/无法解析时归一为稳定值：既保留数据按最旧值参与 LWW（不丢弃后让 PATCH 删掉远端），
+      // 又避免 coerce 回填 now 导致每次新鲜读 canonical 漂移（写前误判「远端持续变化」）。
+      const stamps = stableStamps(item);
+      offer.createdAt = stamps.createdAt;
+      offer.updatedAt = stamps.updatedAt;
       offers.push(offer);
     }
 
@@ -566,7 +577,9 @@ export function parseSyncPayload(text: string): SyncPayload | null {
       if (!rawId(item)) continue;
       const view = coerceView(item);
       if (!view) continue;
-      if (hasInvalidUpdatedAt(item)) view.updatedAt = OLDEST_STAMP;
+      const stamps = stableStamps(item);
+      view.createdAt = stamps.createdAt;
+      view.updatedAt = stamps.updatedAt;
       views.push(view);
     }
 
