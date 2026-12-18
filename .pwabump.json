@@ -1,0 +1,7 @@
+{
+  "rules": [
+    { "file": "package.json", "find": "\"version\": \"{old}\"", "replace": "\"version\": \"{new}\"" },
+    { "file": "README.md", "find": "v{old}", "replace": "v{new}" },
+    { "file": "STATUS.md", "find": "v{old}", "replace": "v{new}" }
+  ]
+}
