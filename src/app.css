@@ -103,7 +103,8 @@ header.app-header {
 
 .app-title .count {
   color: var(--muted);
-  font-size: calc(13px * var(--fs));
+  font-size: max(12px, calc(13px * var(--fs)));
+  font-variant-numeric: tabular-nums;
 }
 
 /* 页眉日期戳：账簿当天日期 */
@@ -111,7 +112,7 @@ header.app-header {
   border: 1px solid var(--rule-dash);
   padding: 1px 6px;
   color: var(--muted);
-  font-size: calc(12px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
   letter-spacing: 0.06em;
   font-variant-numeric: tabular-nums;
 }
@@ -277,7 +278,7 @@ header.app-header {
 .filter-row .row-label {
   width: 72px;
   color: var(--muted);
-  font-size: calc(12px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
   flex: 0 0 auto;
 }
 
@@ -288,7 +289,7 @@ header.app-header {
   background: transparent;
   color: var(--muted);
   padding: 4px 10px;
-  font-size: calc(12.5px * var(--fs));
+  font-size: max(12px, calc(12.5px * var(--fs)));
   font-weight: 700;
   letter-spacing: 0.15em;
   transform: rotate(-1.2deg);
@@ -313,7 +314,7 @@ header.app-header {
   background: transparent;
   border-radius: 0;
   padding: 5px 10px;
-  font-size: calc(12.5px * var(--fs));
+  font-size: max(12px, calc(12.5px * var(--fs)));
   color: var(--muted);
   transition: border-color 160ms ease, color 160ms ease;
 }
@@ -346,7 +347,7 @@ header.app-header {
 .ledger-head {
   padding: 6px 10px;
   color: var(--muted);
-  font-size: calc(12px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
   /* 账簿的合计双线：表头下沿用双线，不用单粗线 */
   border-bottom: 3px double var(--pencil);
   letter-spacing: 0.08em;
@@ -403,7 +404,7 @@ header.app-header {
 .ledger-total .total-label {
   flex: 0 0 auto;
   color: var(--muted);
-  font-size: calc(12px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
   letter-spacing: 0.08em;
 }
 
@@ -432,7 +433,7 @@ header.app-header {
   gap: 8px 12px;
   padding: 2px 10px 10px;
   color: var(--muted);
-  font-size: calc(13px * var(--fs));
+  font-size: max(12px, calc(13px * var(--fs)));
   line-height: 1.6;
 }
 
@@ -457,7 +458,7 @@ header.app-header {
   gap: 2px 10px;
   padding: 8px 10px 6px;
   color: var(--muted);
-  font-size: calc(12px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
   font-variant-numeric: tabular-nums;
 }
 
@@ -494,7 +495,7 @@ header.app-header {
 .cell.no {
   text-align: right;
   color: var(--muted);
-  font-size: calc(11.5px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
 }
@@ -540,13 +541,13 @@ header.app-header {
 
 .provider {
   color: var(--muted);
-  font-size: calc(12px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
   text-transform: lowercase;
 }
 
 .row h3 {
   margin: 1px 0 3px;
-  font-size: calc(14px * var(--fs));
+  font-size: max(14px, calc(14px * var(--fs)));
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -556,7 +557,7 @@ header.app-header {
 /* 账页单元：平台 / 项目+额度 / 截止 / 状态 */
 .cell {
   min-width: 0;
-  font-size: calc(14px * var(--fs));
+  font-size: max(14px, calc(14px * var(--fs)));
 }
 
 .cell.amount,
@@ -571,7 +572,7 @@ header.app-header {
 }
 
 .cell.deadline {
-  font-size: calc(13px * var(--fs));
+  font-size: max(12px, calc(13px * var(--fs)));
   color: var(--muted);
 }
 
@@ -623,7 +624,7 @@ header.app-header {
   padding: 1px 5px 1px 6px;
   border: 1px solid currentColor;
   border-radius: 0;
-  font-size: calc(11px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
   font-weight: 600;
   letter-spacing: 0.08em;
   text-indent: 0;
@@ -652,7 +653,7 @@ header.app-header {
 
 .status-text {
   color: var(--muted);
-  font-size: calc(12px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
 }
 
 /* 项目列：标题是真实按钮（打开凭证），不再是 role="button" 嵌套交互控件 */
@@ -680,7 +681,8 @@ header.app-header {
 .amount-remaining {
   display: block;
   color: var(--muted);
-  font-size: calc(11.5px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
+  font-variant-numeric: tabular-nums;
 }
 
 .cell.platform {
@@ -695,7 +697,7 @@ header.app-header {
   flex-wrap: wrap;
   gap: 4px;
   align-items: center;
-  font-size: calc(12px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
   color: var(--muted);
 }
 
@@ -704,7 +706,7 @@ header.app-header {
   border: 1px solid var(--rule);
   border-radius: 0;
   padding: 0 5px;
-  font-size: calc(11.5px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
 }
 
 .badge.ok {
@@ -806,7 +808,7 @@ mark {
 }
 
 .field > span {
-  font-size: calc(12px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
   color: var(--muted);
 }
 
@@ -818,7 +820,7 @@ mark {
   border-radius: 0;
   padding: 9px 10px;
   min-height: 40px;
-  font-size: calc(16px * var(--fs));
+  font-size: max(14px, calc(16px * var(--fs)));
 }
 
 .field textarea {
@@ -843,7 +845,7 @@ mark {
 .section summary {
   cursor: pointer;
   font-weight: 600;
-  font-size: calc(13.5px * var(--fs));
+  font-size: max(12px, calc(13.5px * var(--fs)));
 }
 
 .checks {
@@ -857,7 +859,7 @@ mark {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: calc(13px * var(--fs));
+  font-size: max(12px, calc(13px * var(--fs)));
 }
 
 .grant {
@@ -874,7 +876,7 @@ mark {
 
 .error {
   color: var(--bad);
-  font-size: calc(13px * var(--fs));
+  font-size: max(12px, calc(13px * var(--fs)));
   margin: 6px 0;
 }
 
@@ -905,7 +907,7 @@ mark {
   color: var(--muted);
   padding: 8px 12px 6px;
   margin-bottom: -1px;
-  font-size: calc(13.5px * var(--fs));
+  font-size: max(12px, calc(13.5px * var(--fs)));
 }
 
 .drawer-tabs button.on {
@@ -955,26 +957,26 @@ mark {
 
 .receipt-head h2 {
   margin: 2px 0 6px;
-  font-size: calc(16px * var(--fs));
+  font-size: max(14px, calc(16px * var(--fs)));
   line-height: 1.4;
 }
 
 .receipt-provider {
   color: var(--muted);
-  font-size: calc(12.5px * var(--fs));
+  font-size: max(12px, calc(12.5px * var(--fs)));
   text-transform: lowercase;
 }
 
 .receipt-block {
   border-top: 1px dashed var(--rule-dash);
   padding: 10px 0;
-  font-size: calc(13px * var(--fs));
+  font-size: max(12px, calc(13px * var(--fs)));
   line-height: 1.6;
 }
 
 .receipt-block dt {
   color: var(--muted);
-  font-size: calc(12px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
 }
 
 .receipt-block dd {
@@ -988,6 +990,7 @@ mark {
 .receipt-amount {
   color: var(--ink-blue);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .receipt-actions {
@@ -1016,14 +1019,14 @@ mark {
 .stamp.square {
   width: 64px;
   height: 40px;
-  font-size: calc(14px * var(--fs));
+  font-size: max(14px, calc(14px * var(--fs)));
 }
 
 .stamp.round {
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  font-size: calc(13px * var(--fs));
+  font-size: max(12px, calc(13px * var(--fs)));
   text-indent: 0;
   letter-spacing: 0.1em;
 }
@@ -1071,7 +1074,7 @@ mark {
 }
 
 .batch-count {
-  font-size: calc(13px * var(--fs));
+  font-size: max(12px, calc(13px * var(--fs)));
   color: var(--muted);
   margin-right: 2px;
 }
@@ -1079,7 +1082,7 @@ mark {
 .batchbar .btn {
   min-height: 36px;
   padding: 5px 12px;
-  font-size: calc(13px * var(--fs));
+  font-size: max(12px, calc(13px * var(--fs)));
   border-color: transparent;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -1104,7 +1107,7 @@ mark {
   color: var(--pencil);
   padding: 8px 16px;
   border-radius: 0;
-  font-size: calc(13px * var(--fs));
+  font-size: max(12px, calc(13px * var(--fs)));
   z-index: 30;
   display: flex;
   align-items: center;
@@ -1144,19 +1147,19 @@ mark {
   border-radius: 0;
   background: color-mix(in srgb, var(--bad) 8%, var(--paper));
   color: var(--pencil);
-  font-size: calc(13px * var(--fs));
+  font-size: max(12px, calc(13px * var(--fs)));
 }
 
 .error-banner .btn {
   margin-left: auto;
   min-height: 32px;
   padding: 4px 10px;
-  font-size: calc(12px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
 }
 
 .hint {
   color: var(--muted);
-  font-size: calc(12.5px * var(--fs));
+  font-size: max(12px, calc(12.5px * var(--fs)));
   margin: 6px 0;
   line-height: 1.5;
 }
@@ -1170,7 +1173,8 @@ mark {
 
 .plan-summary {
   margin: 10px 0 6px;
-  font-size: calc(13px * var(--fs));
+  font-size: max(12px, calc(13px * var(--fs)));
+  font-variant-numeric: tabular-nums;
 }
 
 .plan-list {
@@ -1186,7 +1190,7 @@ mark {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: calc(12.5px * var(--fs));
+  font-size: max(12px, calc(12.5px * var(--fs)));
   flex-wrap: wrap;
 }
 
@@ -1226,7 +1230,7 @@ mark {
   gap: 8px;
   padding: 6px 8px;
   border-radius: 0;
-  font-size: calc(13px * var(--fs));
+  font-size: max(12px, calc(13px * var(--fs)));
   cursor: pointer;
 }
 
@@ -1254,7 +1258,7 @@ mark {
 
 .paste-main strong {
   font-weight: 600;
-  font-size: calc(12px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
   color: var(--muted);
   text-transform: lowercase;
 }
@@ -1270,8 +1274,9 @@ mark {
   align-items: center;
   gap: 5px;
   color: var(--muted);
-  font-size: calc(12px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
   flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .paste-meta.raw {
@@ -1290,10 +1295,11 @@ mark {
   border: 1px solid var(--stamp);
   background: transparent;
   color: var(--stamp);
-  font-size: calc(11px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
   font-weight: 700;
   line-height: 16px;
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .sync-dot {
@@ -1313,6 +1319,7 @@ mark {
 
 .sync-dot.error {
   background: var(--bad);
+  border-radius: 0;
 }
 
 .sync-dot.ok {
@@ -1346,12 +1353,13 @@ mark {
   border-radius: 0;
   background: var(--paper);
   padding: 10px 12px;
-  font-size: calc(12.5px * var(--fs));
+  font-size: max(12px, calc(12.5px * var(--fs)));
   color: var(--muted);
   display: flex;
   flex-direction: column;
   gap: 6px;
   margin-top: 10px;
+  font-variant-numeric: tabular-nums;
 }
 
 .sync-status strong {
@@ -1383,7 +1391,8 @@ mark {
   gap: 8px;
   padding-top: 6px;
   border-top: 1px dashed var(--rule-dash);
-  font-size: calc(12.5px * var(--fs));
+  font-size: max(12px, calc(12.5px * var(--fs)));
+  font-variant-numeric: tabular-nums;
 }
 
 .snapshot-list li:first-child {
@@ -1405,7 +1414,7 @@ mark {
 .snapshot-list .btn {
   min-height: 30px;
   padding: 4px 10px;
-  font-size: calc(12px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
 }
 
 .stat-row {
@@ -1438,7 +1447,7 @@ mark {
 .stat-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: calc(12.5px * var(--fs));
+  font-size: max(12px, calc(12.5px * var(--fs)));
 }
 
 .stat-table th,
@@ -1480,7 +1489,7 @@ mark {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  font-size: calc(13px * var(--fs));
+  font-size: max(12px, calc(13px * var(--fs)));
   border-top: 1px dashed var(--rule-dash);
   padding-top: 6px;
 }
@@ -1542,7 +1551,7 @@ mark {
 
 .sug-title {
   font-weight: 600;
-  font-size: calc(13px * var(--fs));
+  font-size: max(12px, calc(13px * var(--fs)));
 }
 
 .sug-chips {
@@ -1566,7 +1575,7 @@ mark {
   color: var(--muted);
   padding: 8px 12px 6px;
   margin-bottom: -1px;
-  font-size: calc(13.5px * var(--fs));
+  font-size: max(12px, calc(13.5px * var(--fs)));
 }
 
 .editor-tabs button.on {
@@ -1608,7 +1617,7 @@ mark {
   border: 1px solid var(--rule-dash);
   padding: 1px 6px;
   color: var(--muted);
-  font-size: calc(11.5px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
   letter-spacing: 0.06em;
   font-variant-numeric: tabular-nums;
 }
@@ -1628,7 +1637,7 @@ mark {
   gap: 8px;
   list-style: none;
   padding: 8px 0 4px;
-  font-size: calc(13px * var(--fs));
+  font-size: max(12px, calc(13px * var(--fs)));
   letter-spacing: 0.08em;
 }
 
@@ -1638,7 +1647,7 @@ mark {
 
 .modal.editor .section > summary .no {
   color: var(--muted);
-  font-size: calc(11.5px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
   font-variant-numeric: tabular-nums;
 }
 
@@ -1676,7 +1685,7 @@ mark {
 .entry > .k {
   flex: 0 0 9em;
   color: var(--muted);
-  font-size: calc(12px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
   letter-spacing: 0.02em;
 }
 
@@ -1699,7 +1708,7 @@ mark {
   border-radius: 0;
   background: transparent;
   padding: 8px 2px;
-  font-size: calc(15px * var(--fs));
+  font-size: max(14px, calc(15px * var(--fs)));
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -1744,7 +1753,7 @@ mark {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: calc(13px * var(--fs));
+  font-size: max(12px, calc(13px * var(--fs)));
 }
 
 /* 日期戳：等宽文本写在账目行上，不出现原生日期控件的默认观感 */
@@ -1765,7 +1774,7 @@ mark {
   border-radius: 0;
   background: transparent;
   padding: 8px 2px;
-  font-size: calc(15px * var(--fs));
+  font-size: max(14px, calc(15px * var(--fs)));
   text-align: right;
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
@@ -1788,7 +1797,7 @@ mark {
   background: transparent;
   color: var(--muted);
   padding: 2px 6px;
-  font-size: calc(11.5px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
 }
 
 .date-today:hover {
@@ -1817,9 +1826,10 @@ mark {
 
 .grant-no {
   color: var(--ink-blue);
-  font-size: calc(12px * var(--fs));
+  font-size: max(12px, calc(12px * var(--fs)));
   font-weight: 600;
   letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
 }
 
 .modal.editor .link.danger {
@@ -1971,6 +1981,12 @@ mark {
   }
   .chip {
     padding: 7px 12px;
+  }
+  .viewbar .chip-text,
+  .viewbar .chip-x {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
   }
   .toolbar select {
     flex: 1 1 100px;
@@ -2252,6 +2268,12 @@ mark {
     justify-content: center;
   }
 
+  .viewbar .chip-text,
+  .viewbar .chip-x {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
   .row-link {
     padding: 14px 0;
     margin: -14px 0;
