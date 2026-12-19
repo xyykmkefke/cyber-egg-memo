@@ -3,6 +3,8 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '0 7 * * 1'
 
 jobs:
   check:
@@ -19,3 +21,6 @@ jobs:
       - run: npm run check
       - run: npm run test
       - run: npm run build
+      - name: dist 体积预算
+        run: |
+          node -e "const fs=require('fs'),p=require('path');let t=0;(function w(d){for(const f of fs.readdirSync(d)){const fp=p.join(d,f);const s=fs.statSync(fp);s.isDirectory()?w(fp):(t+=s.size);}})('dist');const limit=424503;console.log('dist bytes:',t,'limit:',limit);if(t>limit){console.error('dist '+t+' 超过体积预算 '+limit);process.exit(1);}"
