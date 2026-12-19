@@ -21,10 +21,7 @@ import { windowIssue } from '../lib/dates';
   import type {
     AccessChannel,
     AcquisitionMode,
-    ApiCompat,
-    Cadence,
     Eligibility,
-    Grant,
     Offer,
     ResetCycle
   } from '../lib/types';

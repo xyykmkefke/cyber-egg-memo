@@ -104,7 +104,7 @@
    *  注意用响应式数组而不是函数调用，否则 Svelte 追不到 showEditor 等依赖。 */
   let panels: boolean[] = [];
   $: panels = [showEditor, showDrawer, receiptOffer !== null];
-  const anyPanelOpen = (): boolean => panels.some(Boolean);
+
 
   $: modalOpen = panels.some(Boolean);
 
@@ -453,9 +453,6 @@
     showDrawer = true;
   }
 
-  function filterProvider(provider: string): void {
-    filter = { ...defaultFilter(), provider: [provider] };
-  }
 
   function closeEditor(): void {
     showEditor = false;
@@ -465,6 +462,10 @@
   async function claim(offer: Offer): Promise<void> {
     const snapshot = structuredClone(offer);
     await markClaimed(offer);
+    // 小票持有的是打开时的快照；领取后刷新它，否则再次操作会命中「记录已变化」并发校验。
+    if (receiptOffer?.id === offer.id) {
+      receiptOffer = get(offers).find((item) => item.id === offer.id) ?? null;
+    }
     notify('已标记为已领', {
       label: '撤销',
       run: async () => {

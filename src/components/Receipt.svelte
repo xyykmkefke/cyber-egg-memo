@@ -60,6 +60,17 @@
     if (remainingDays === 0) return '今天截止';
     return `剩 ${remainingDays} 天`;
   }
+
+  /** 只把 http(s) 链接渲染成可点击的 href：手工录入的 javascript:/data: 等协议会退化为纯文本，避免脚本执行。 */
+  function safeHref(url: string | undefined): string | undefined {
+    if (!url) return undefined;
+    try {
+      const parsed = new URL(url);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? url : undefined;
+    } catch {
+      return undefined;
+    }
+  }
 </script>
 
 <div class="receipt-head">
@@ -133,9 +144,9 @@
   {#if offer.claimUrl || offer.sourceUrl}
     <dt>链接</dt>
     <dd>
-      {#if offer.claimUrl}<a href={offer.claimUrl} target="_blank" rel="noreferrer">领取页</a>{/if}
+      {#if offer.claimUrl}<a href={safeHref(offer.claimUrl)} target="_blank" rel="noreferrer">领取页</a>{/if}
       {#if offer.claimUrl && offer.sourceUrl} · {/if}
-      {#if offer.sourceUrl}<a href={offer.sourceUrl} target="_blank" rel="noreferrer">来源</a>{/if}
+      {#if offer.sourceUrl}<a href={safeHref(offer.sourceUrl)} target="_blank" rel="noreferrer">来源</a>{/if}
     </dd>
   {/if}
 
