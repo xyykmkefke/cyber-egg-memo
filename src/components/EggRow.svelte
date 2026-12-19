@@ -101,7 +101,7 @@
         <input
           type="checkbox"
           checked={selected}
-          on:click|stopPropagation
+
           on:change={() => onSelect(offer)}
           aria-label="选择这条记录"
         />

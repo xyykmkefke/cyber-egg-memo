@@ -68,6 +68,7 @@
   type DrawerTab = 'settings' | 'sync' | 'data' | 'views';
 
   let filter: FilterState = defaultFilter();
+  let filtersOpen = false;
   let editing: Offer | null = null;
   let editingTab: 'single' | 'paste' = 'single';
   let showEditor = false;
@@ -81,6 +82,7 @@
   let searchInput: HTMLInputElement | null = null;
   let today = todayISO();
   let ready = false;
+  let dataReady = false;
   let selected = new Set<string>();
   let toast = '';
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -188,6 +190,8 @@
         }
       } catch (error) {
         reportError(error);
+      } finally {
+        dataReady = true;
       }
     })();
     if (SYNC_ENABLED) void initSync();
@@ -297,8 +301,8 @@
     Number(filter.deadline !== 'any') +
     Number(filter.review === 'due');
 
-  /** 账页顶部的三个印章开关：未领 / 将过期 / 已过期。 */
-  $: stampUnclaimed = filter.claim.length === 2 && filter.claim.includes('open') && filter.claim.includes('not_started');
+  /** 账页顶部的三个印章开关：可领 / 将过期 / 已过期。 */
+  $: stampUnclaimed = filter.claim.length === 1 && filter.claim[0] === 'open';
   $: stampNext7 = filter.deadline === 'next7';
   $: stampOverdue = filter.deadline === 'overdue';
 
@@ -397,7 +401,7 @@
   }
 
   function toggleStampUnclaimed(): void {
-    filter = { ...filter, claim: stampUnclaimed ? [] : ['open', 'not_started'] };
+    filter = { ...filter, claim: stampUnclaimed ? [] : ['open'] };
   }
 
   function toggleStampDeadline(value: DeadlineFilter): void {
@@ -675,6 +679,14 @@
     onManage={() => openDrawer('views')}
   />
 
+  <button
+    class="btn filter-toggle-bar"
+    class:on={filtersOpen}
+    aria-expanded={filtersOpen}
+    on:click={() => (filtersOpen = !filtersOpen)}
+  >筛选{activeFilters > 0 ? ` · ${activeFilters}` : ''}{filtersOpen ? ' 收起' : ''}</button>
+
+  <div class="filter-shell" class:open={filtersOpen}>
   <div class="toolbar">
     <input
       bind:this={searchInput}
@@ -724,7 +736,7 @@
       class:on={stampUnclaimed}
       aria-pressed={stampUnclaimed}
       on:click={toggleStampUnclaimed}
-    >未领</button>
+    >可领</button>
     <button
       class="stamp-toggle"
       class:on={stampNext7}
@@ -778,12 +790,17 @@
       {/each}
     </div>
   </details>
+  </div>
 
-  {#if filtered.length === 0}
+  {#if !dataReady}
+    <div class="ledger-note" role="status" aria-live="polite">
+      <p>正在读账…</p>
+    </div>
+  {:else if filtered.length === 0}
     <!-- 空账页的批注：排在账页骨架之上，像批注而不是替代品 -->
     <div class="ledger-note">
       {#if $offers.length === 0}
-        <p>账页还是空的。点「记一笔」记下第一颗鸡蛋，或先「批量粘贴」。</p>
+        <p>账页还是空的。点「记一笔」记下第一颗鸡蛋，或先<button type="button" class="link" on:click={() => openNew('paste')}>批量粘贴</button>导入。</p>
       {:else}
         <p>当前条件没有匹配。</p>
         <button class="btn" on:click={() => (filter = defaultFilter())}>清空筛选</button>
@@ -864,7 +881,7 @@
     <div class="cell total-line">
       <span class="total-label">合计</span>
       <span class="leader"></span>
-      <span class="total-value">{filtered.length === 0 ? '—' : `共 ${visibleOffers.length} 笔`}</span>
+      <span class="total-value">{filtered.length === 0 ? '—' : `共 ${filtered.length} 笔`}</span>
     </div>
     <span class="cell"></span>
     <span class="cell"></span>

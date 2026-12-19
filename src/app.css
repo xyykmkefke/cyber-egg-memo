@@ -220,6 +220,11 @@ header.app-header {
   padding: 0 8px;
 }
 
+/* 窄屏筛选折叠：桌面隐藏折叠按钮，检索/下拉/印章与更多筛选常显（E-9） */
+.filter-toggle-bar {
+  display: none;
+}
+
 .btn {
   border: 1px solid var(--rule);
   background: var(--paper);
@@ -485,7 +490,7 @@ header.app-header {
   min-height: 40px;
   padding: 6px 10px;
   border-bottom: 1px solid var(--rule);
-  cursor: pointer;
+
   touch-action: pan-y;
   transition: background-color 160ms ease;
   animation: row-print 200ms ease both;
@@ -520,9 +525,6 @@ header.app-header {
   box-shadow: inset 3px 0 0 var(--stamp);
 }
 
-.row:hover {
-  background: var(--paper-2);
-}
 
 .row.selected {
   background: color-mix(in srgb, var(--ink-blue) 8%, var(--paper));
@@ -926,20 +928,24 @@ mark {
 
 .receipt {
   position: fixed;
-  top: 0;
+  top: 12px;
   right: 0;
-  bottom: 0;
+  bottom: 12px;
   width: 380px;
   max-width: 100%;
   overflow: auto;
   background: var(--paper-2);
   border-left: 1px solid var(--rule);
   padding: 20px 18px calc(28px + env(safe-area-inset-bottom));
-  /* 上下锯齿边：三角齿 */
-  mask-image:
-    linear-gradient(black 0 0),
-    conic-gradient(from -45deg at 50% 100%, black 0deg 90deg, transparent 90deg);
-  -webkit-mask-image: linear-gradient(black 0 0);
+  /* 上下锯齿边：照 .modal.editor 的三层写法，齿不再被后置规则覆盖（E-2） */
+  -webkit-mask:
+    conic-gradient(from 135deg at 50% 0, #000 90deg, transparent 0) 0 0 / 16px 8px repeat-x,
+    linear-gradient(#000 0 0) 0 8px / 100% calc(100% - 16px) no-repeat,
+    conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) 0 100% / 16px 8px repeat-x;
+  mask:
+    conic-gradient(from 135deg at 50% 0, #000 90deg, transparent 0) 0 0 / 16px 8px repeat-x,
+    linear-gradient(#000 0 0) 0 8px / 100% calc(100% - 16px) no-repeat,
+    conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) 0 100% / 16px 8px repeat-x;
   z-index: 21;
 }
 
@@ -1035,6 +1041,16 @@ mark {
   color: var(--pencil-2);
   border-style: double;
   border-width: 3px;
+}
+
+/* 行内状态章回到内容宽高：桌面账页行高统一 40px（宪章 §5）。
+   .stamp.square/.round 的固定尺寸只服务凭证小票里的大印章，行内不再被它们撑高（E-1）。 */
+.row .cell.status .stamp {
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  font-size: max(12px, calc(12px * var(--fs)));
 }
 
 @keyframes stamp-in {
@@ -1760,6 +1776,7 @@ mark {
 .date-stamp {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
   width: 100%;
@@ -1869,6 +1886,34 @@ mark {
   cursor: default;
   background: transparent;
   color: var(--stamp);
+}
+
+/* 放弃未保存修改的确认条（B-11）：朱红双边，压在表单底部 */
+.close-confirm {
+  margin-top: 16px;
+  border: 2px solid var(--stamp);
+  padding: 12px;
+  background: var(--paper);
+}
+
+.close-confirm p {
+  margin: 0 0 10px;
+  color: var(--pencil);
+  font-weight: 600;
+}
+
+.close-confirm-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* 日期戳非法提示：行内可读文字，不只靠颜色（E-8） */
+.date-error {
+  flex: 1 1 100%;
+  text-align: right;
+  color: var(--bad);
+  font-size: max(12px, calc(12px * var(--fs)));
 }
 
 /* 减少动态效果：所有动画与过渡归零（原全仓 0 处，必须补） */
@@ -2007,11 +2052,11 @@ mark {
   }
 }
 
-/* 每行都出现的重复标签不在行内显示：「类型」与「待复核」在筛选（类型分面）与凭证详情里可见，
-   行内只留会随行变化的信息（持有 / 优先级 / 接入 / 标签）。红章降调后，标签不该接棒成最重复的元素。 */
+/* 每行都出现的重复标签不在行内显示：「类型」在筛选（类型分面）与凭证详情里可见，
+   行内只留会随行变化的信息（持有 / 优先级 / 接入 / 标签）。「待复核」是时间派生的少数标记，
+   放回行内，筛选生效时能看出哪一条为什么在里面（E-4）。 */
 .row .meta .asset,
-.row .meta .sep,
-.row .meta .badge.review {
+.row .meta .sep {
   display: none;
 }
 
@@ -2026,8 +2071,38 @@ mark {
    账簿最核心的是横向对齐。窄屏不再把一行拆成 5 行堆叠（约 180px），而是压成三行：
    ① 平台 + 额度（同行，额度右对齐）② 标题 + 标签 ③ 截止 + 印章（同行）。 */
 @media (max-width: 768px) {
+  .filter-toggle-bar {
+    display: inline-flex;
+    margin: 0 0 8px;
+  }
+  .filter-shell {
+    display: none;
+  }
+  .filter-shell.open {
+    display: block;
+  }
+  /* 390 首屏也要读成账页：保留列头、行号与合计行（E-9） */
+  .ledger-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+  }
+  .ledger-head .num {
+    text-align: left;
+  }
+  .cell.no {
+    display: block;
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    align-self: center;
+  }
+  .ledger-blank-row .cell.no {
+    display: block;
+  }
+
   .row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 2px 10px;
     padding: 8px 10px;
     align-items: center;
@@ -2043,7 +2118,7 @@ mark {
   }
 
   .cell.platform {
-    grid-column: 1;
+    grid-column: 2;
     grid-row: 1;
     min-width: 0;
   }
@@ -2055,7 +2130,7 @@ mark {
   }
 
   .amount {
-    grid-column: 2;
+    grid-column: 3;
     grid-row: 1;
     justify-self: end;
     margin-left: 0;
@@ -2068,7 +2143,7 @@ mark {
   }
 
   .project-main {
-    grid-column: 1 / -1;
+    grid-column: 2 / -1;
     grid-row: 2;
     flex-direction: row;
     align-items: center;
@@ -2077,13 +2152,13 @@ mark {
   }
 
   .cell.deadline {
-    grid-column: 1;
+    grid-column: 2;
     grid-row: 3;
     text-align: left;
   }
 
   .cell.status {
-    grid-column: 2;
+    grid-column: 3;
     grid-row: 3;
     justify-content: flex-end;
   }

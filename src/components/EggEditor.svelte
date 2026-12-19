@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import PasteImport from './PasteImport.svelte';
   import DateStamp from './DateStamp.svelte';
   import { saveOffer } from '../lib/store';
@@ -67,6 +68,59 @@ import { windowIssue } from '../lib/dates';
   let tagText = draft.tags.join(', ');
   let error = '';
   let saving = false;
+  let confirming = false;
+  let confirmKeepBtn: HTMLButtonElement | null = null;
+  let errorEl: HTMLElement | null = null;
+
+  /** 表单当前值的快照：脏检查用，避免误触遮罩 / Esc 丢掉已填内容（B-11）。 */
+  function snapshotForm(): string {
+    return JSON.stringify({
+      draft,
+      quantity: quantity.total > 0 ? quantity : undefined,
+      cost,
+      tags: tagText
+        .split(/[,，]/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+    });
+  }
+  const initialSnapshot = snapshotForm();
+
+  function isDirty(): boolean {
+    return snapshotForm() !== initialSnapshot;
+  }
+
+  function requestClose(): void {
+    if (!isDirty()) {
+      onClose();
+      return;
+    }
+    confirming = true;
+    void tick().then(() => confirmKeepBtn?.focus());
+  }
+
+  function closeBackdrop(): void {
+    if (confirming) return;
+    requestClose();
+  }
+
+  function escapeClose(): void {
+    if (confirming) {
+      confirming = false;
+      return;
+    }
+    requestClose();
+  }
+
+  function discardAndClose(): void {
+    confirming = false;
+    onClose();
+  }
+
+  function showError(message: string): void {
+    error = message;
+    void tick().then(() => errorEl?.focus());
+  }
 
   const isNew = !offer.id;
 
@@ -109,28 +163,28 @@ import { windowIssue } from '../lib/dates';
     // 让去重键退化成「|标题|截止日」而把不同平台误判为重复。
     draft.provider = canonicalProvider(draft.provider);
     if (!draft.provider) {
-      error = '平台需英文 slug（中文名请填「平台显示名」）';
+      showError('平台需英文 slug（中文名请填「平台显示名」）');
       return;
     }
     if (!draft.title.trim()) {
-      error = '平台与标题必填';
+      showError('平台与标题必填');
       return;
     }
     if (draft.acquisition.mode === 'manual' && !draft.acquisition.cadence) {
       draft.acquisition.cadence = 'once';
     }
     if (draft.acquisition.mode === 'code' && !draft.acquisition.code?.trim()) {
-      error = '兑换码模式需要填写券码';
+      showError('兑换码模式需要填写券码');
       return;
     }
     if (draft.acquisition.mode === 'recharge' && cost.amount <= 0) {
-      error = '充值模式需要填写成本';
+      showError('充值模式需要填写成本');
       return;
     }
     for (const g of draft.grants) {
       // 清空数字框时 bind:value 给的是 null，不能用 `=== undefined` 判断，否则会存成空额度。
       if (!g.unlimited && (typeof g.amount !== 'number' || Number.isNaN(g.amount))) {
-        error = '额度需要填写数量，或勾选「无限」';
+        showError('额度需要填写数量，或勾选「无限」');
         return;
       }
     }
@@ -151,7 +205,7 @@ import { windowIssue } from '../lib/dates';
       windowIssue(claimWindow?.start, claimWindow?.end) ??
       windowIssue(availability?.start, availability?.end);
     if (windowError) {
-      error = windowError;
+      showError(windowError);
       return;
     }
 
@@ -160,21 +214,21 @@ import { windowIssue } from '../lib/dates';
       await saveOffer(draft);
       onSaved();
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      showError(e instanceof Error ? e.message : String(e));
     } finally {
       saving = false;
     }
   }
 </script>
 
-<div class="modal-backdrop" role="presentation" on:click|self={onClose}>
+  <div class="modal-backdrop" role="presentation" on:click|self={closeBackdrop}>
   <div
     class="modal editor"
     role="dialog"
     aria-modal="true"
     aria-label="记账"
     tabindex="-1"
-    use:focusTrap={{ onEscape: onClose }}
+    use:focusTrap={{ onEscape: escapeClose }}
   >
     <div class="sheet">
       <div class="modal-header">
@@ -182,7 +236,7 @@ import { windowIssue } from '../lib/dates';
           <h2>记账</h2>
           <span class="editor-stamp">{isNew ? '新增一笔' : '编辑这笔'} · 记录日 {today}</span>
         </div>
-        <button class="btn ghost" on:click={onClose}>关闭</button>
+        <button class="btn ghost" on:click={requestClose}>关闭</button>
       </div>
 
       <div class="editor-tabs">
@@ -270,7 +324,7 @@ import { windowIssue } from '../lib/dates';
           </div>
         </details>
 
-        <details class="section" open>
+        <details class="section">
           <summary>
             <span class="no">03</span>
             <span class="t">获取方式与时限</span>
@@ -526,12 +580,22 @@ import { windowIssue } from '../lib/dates';
         </details>
 
         {#if error}
-          <p class="error">{error}</p>
+          <p class="error" bind:this={errorEl} role="alert" aria-live="polite" tabindex="-1">{error}</p>
         {/if}
 
         <div class="modal-footer">
-          <button class="btn ghost" on:click={onClose}>取消</button>
+          <button class="btn ghost" on:click={requestClose}>取消</button>
           <button class="btn stamp-btn" on:click={submit} disabled={saving}>{saving ? '保存中…' : '保存'}</button>
+        </div>
+      {/if}
+
+      {#if confirming}
+        <div class="close-confirm" role="alertdialog" aria-labelledby="close-confirm-title">
+          <p id="close-confirm-title">放弃未保存的修改？</p>
+          <div class="close-confirm-actions">
+            <button class="btn ghost" bind:this={confirmKeepBtn} on:click={() => (confirming = false)}>继续编辑</button>
+            <button class="btn danger" on:click={discardAndClose}>放弃修改</button>
+          </div>
         </div>
       {/if}
     </div>

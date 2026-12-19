@@ -79,9 +79,8 @@
   function onBlur(): void {
     const iso = normalize(text);
     if (iso === null) {
-      // 非法输入不落库：回退到上一次合法值，不打断记账流程。
-      text = value ?? '';
-      invalid = false;
+      // 非法输入不落库，但保留用户输入并给出可读提示（不回退，E-8）。
+      invalid = true;
       return;
     }
     commit(iso);
@@ -105,6 +104,9 @@
     on:input={onInput}
     on:blur={onBlur}
   />
+  {#if invalid}
+    <span class="date-error" role="alert">日期无效，如 2026-12-31</span>
+  {/if}
   {#if !text && today}
     <button type="button" class="date-today" on:click={fillToday}>今天</button>
   {/if}
