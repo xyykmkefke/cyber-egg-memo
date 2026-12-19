@@ -202,9 +202,12 @@ describe('账簿形态门禁', () => {
 });
 
 describe('触控目标门禁', () => {
-  // 提取移动端媒体块：最后一个 @media (max-width: 640px) 到文件尾。
+  // 提取移动端媒体块：第一个 @media (max-width: 640px) 到文件尾。
+  // 用「第一个」而不是「最后一个」：追加层（2026-12-19 硬底线修规）会在文件尾再开一个
+  // (max-width: 640px) 块，lastIndexOf 会只截到追加层、漏掉原有的 44px 断言对象；
+  // 从第一个 640px 块切到文件尾则同时覆盖原有移动端层与追加层，门禁只强不弱。
   // 先剥掉注释再解析规则，否则跨行注释会被并进选择器、body 提取错位。
-  const mobileStart = appCss.lastIndexOf('@media (max-width: 640px)');
+  const mobileStart = appCss.indexOf('@media (max-width: 640px)');
   const rawBlock = appCss
     .slice(mobileStart)
     .replace(/\/\*[\s\S]*?\*\//g, '');
