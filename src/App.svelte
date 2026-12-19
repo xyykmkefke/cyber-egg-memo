@@ -684,6 +684,7 @@
       on:input={(e) => (filter = { ...filter, q: (e.currentTarget as HTMLInputElement).value })}
     />
     <select
+      aria-label="筛选平台"
       value={filter.provider[0] ?? ''}
       on:change={(e) => {
         const value = (e.currentTarget as HTMLSelectElement).value;
@@ -696,6 +697,7 @@
       {/each}
     </select>
     <select
+      aria-label="筛选期限"
       value={filter.deadline}
       on:change={(e) =>
         (filter = {
@@ -708,6 +710,7 @@
       {/each}
     </select>
     <select
+      aria-label="排序方式"
       value={filter.sort}
       on:change={(e) =>
         (filter = { ...filter, sort: (e.currentTarget as HTMLSelectElement).value as SortMode })}
