@@ -19,6 +19,7 @@
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^5.0.0",
     "@types/node": "^26.6.11",
+    "axe-core": "^4.14.1",
     "fake-indexeddb": "^6.2.8",
     "svelte": "^5.0.0",
     "svelte-check": "^4.0.0",
