@@ -1,6 +1,5 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import PasteImport from './PasteImport.svelte';
   import DateStamp from './DateStamp.svelte';
   import { saveOffer } from '../lib/store';
   import { focusTrap } from '../lib/modal';
@@ -41,6 +40,23 @@ import { windowIssue } from '../lib/dates';
 
   let tab: 'single' | 'paste' = initialTab;
 
+  /** 批量粘贴面板按需异步载入：它只在切到「批量粘贴」时才需要，拆成独立 chunk
+   *  不进首屏主包（构建产物会被 Service Worker 的 SHELL 预缓存，离线仍可用）。 */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let pastePanel: any = null;
+  let pasteError = '';
+
+  async function ensurePastePanel(): Promise<void> {
+    if (pastePanel) return;
+    try {
+      pastePanel = (await import('./PasteImport.svelte')).default;
+    } catch (e) {
+      pasteError = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  $: if (tab === 'paste') void ensurePastePanel();
+
   function normalize(input: Offer): Offer {
     const draft = structuredClone(input);
     draft.eligibility = draft.eligibility ?? ['general'];
@@ -70,7 +86,10 @@ import { windowIssue } from '../lib/dates';
   let saving = false;
   let confirming = false;
   let confirmKeepBtn: HTMLButtonElement | null = null;
+  let confirmEl: HTMLElement | null = null;
   let errorEl: HTMLElement | null = null;
+  /** 确认条出现前聚焦的控件：取消确认条时把焦点送回去（否则会掉到 body）。 */
+  let confirmReturnFocus: HTMLElement | null = null;
 
   /** 表单当前值的快照：脏检查用，避免误触遮罩 / Esc 丢掉已填内容（B-11）。 */
   function snapshotForm(): string {
@@ -95,8 +114,20 @@ import { windowIssue } from '../lib/dates';
       onClose();
       return;
     }
+    if (!confirming) {
+      const active = document.activeElement;
+      confirmReturnFocus = active instanceof HTMLElement && active !== document.body ? active : null;
+    }
     confirming = true;
     void tick().then(() => confirmKeepBtn?.focus());
+  }
+
+  /** 关掉确认条（继续编辑 / 再按一次 Esc）：焦点送回触发它的表单控件。 */
+  function cancelConfirm(): void {
+    confirming = false;
+    const target = confirmReturnFocus;
+    confirmReturnFocus = null;
+    void tick().then(() => target?.focus());
   }
 
   function closeBackdrop(): void {
@@ -106,14 +137,37 @@ import { windowIssue } from '../lib/dates';
 
   function escapeClose(): void {
     if (confirming) {
-      confirming = false;
+      cancelConfirm();
       return;
     }
     requestClose();
   }
 
+  /** 确认条显示时 Tab 只在两个按钮里循环，不让焦点跑到确认条背后的字段上。 */
+  function trapConfirmTab(event: KeyboardEvent): void {
+    if (event.key !== 'Tab' || !confirmEl) return;
+    const buttons = Array.from(confirmEl.querySelectorAll<HTMLElement>('button'));
+    if (buttons.length === 0) return;
+    const first = buttons[0];
+    const last = buttons[buttons.length - 1];
+    const active = document.activeElement;
+    if (!(active instanceof Node) || !confirmEl.contains(active)) {
+      event.preventDefault();
+      first.focus();
+    } else if (event.shiftKey && active === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+    // 外层 focusTrap 也在听 Tab：这里处理完就不要再让它按新的 activeElement 再跳一次。
+    event.stopPropagation();
+  }
+
   function discardAndClose(): void {
     confirming = false;
+    confirmReturnFocus = null;
     onClose();
   }
 
@@ -158,6 +212,8 @@ import { windowIssue } from '../lib/dates';
   }
 
   async function submit(): Promise<void> {
+    // 忙碌中走 aria-disabled（不是 disabled）：焦点留在按钮上，重复点击由这行早退拦住。
+    if (saving) return;
     error = '';
     // 先归一化再校验：中文/纯符号输入归一后是空串，必须拦下，否则会存成空平台，
     // 让去重键退化成「|标题|截止日」而把不同平台误判为重复。
@@ -228,6 +284,7 @@ import { windowIssue } from '../lib/dates';
     aria-modal="true"
     aria-label="记账"
     tabindex="-1"
+    data-autofocus
     use:focusTrap={{ onEscape: escapeClose }}
   >
     <div class="sheet">
@@ -240,14 +297,28 @@ import { windowIssue } from '../lib/dates';
       </div>
 
       <div class="editor-tabs">
-        <button class:on={tab === 'single'} on:click={() => (tab = 'single')}>
+        <button
+          class:on={tab === 'single'}
+          aria-current={tab === 'single' ? 'true' : undefined}
+          on:click={() => (tab = 'single')}
+        >
           {isNew ? '新增一笔' : '编辑这笔'}
         </button>
-        <button class:on={tab === 'paste'} on:click={() => (tab = 'paste')}>批量粘贴</button>
+        <button
+          class:on={tab === 'paste'}
+          aria-current={tab === 'paste' ? 'true' : undefined}
+          on:click={() => (tab = 'paste')}
+        >批量粘贴</button>
       </div>
 
       {#if tab === 'paste'}
-        <PasteImport items={pasteItems} {today} onClose={onClose} onDone={onNotify} />
+        {#if pastePanel}
+          <svelte:component this={pastePanel} items={pasteItems} {today} {onClose} onDone={onNotify} />
+        {:else if pasteError}
+          <p class="error" role="alert">{pasteError}</p>
+        {:else}
+          <p class="hint">正在载入…</p>
+        {/if}
       {:else}
         <details class="section" open>
           <summary>
@@ -258,7 +329,7 @@ import { windowIssue } from '../lib/dates';
           </summary>
           <label class="entry">
             <span class="k">平台（slug）*</span>
-            <span class="v"><input bind:value={draft.provider} placeholder="wiro" /></span>
+            <span class="v"><input bind:value={draft.provider} required aria-required="true" placeholder="wiro" /></span>
           </label>
           <label class="entry">
             <span class="k">平台展示名</span>
@@ -266,7 +337,7 @@ import { windowIssue } from '../lib/dates';
           </label>
           <label class="entry">
             <span class="k">标题 *</span>
-            <span class="v"><input bind:value={draft.title} placeholder="学生 $200 额度" /></span>
+            <span class="v"><input bind:value={draft.title} required aria-required="true" placeholder="学生 $200 额度" /></span>
           </label>
           <label class="entry">
             <span class="k">类型</span>
@@ -580,20 +651,32 @@ import { windowIssue } from '../lib/dates';
         </details>
 
         {#if error}
-          <p class="error" bind:this={errorEl} role="alert" aria-live="polite" tabindex="-1">{error}</p>
+          <p class="error" bind:this={errorEl} role="alert" tabindex="-1">{error}</p>
         {/if}
 
         <div class="modal-footer">
-          <button class="btn ghost" on:click={requestClose}>取消</button>
-          <button class="btn stamp-btn" on:click={submit} disabled={saving}>{saving ? '保存中…' : '保存'}</button>
+          <button class="btn ghost" on:click={requestClose}>关闭</button>
+          <button
+            class="btn stamp-btn"
+            aria-disabled={saving ? 'true' : undefined}
+            aria-busy={saving ? 'true' : undefined}
+            on:click={submit}
+          >{saving ? '保存中…' : '保存'}</button>
         </div>
       {/if}
 
       {#if confirming}
-        <div class="close-confirm" role="alertdialog" aria-labelledby="close-confirm-title">
+        <div
+          class="close-confirm"
+          role="alertdialog"
+          aria-labelledby="close-confirm-title"
+          bind:this={confirmEl}
+          tabindex="-1"
+          on:keydown={trapConfirmTab}
+        >
           <p id="close-confirm-title">放弃未保存的修改？</p>
           <div class="close-confirm-actions">
-            <button class="btn ghost" bind:this={confirmKeepBtn} on:click={() => (confirming = false)}>继续编辑</button>
+            <button class="btn ghost" bind:this={confirmKeepBtn} on:click={cancelConfirm}>继续编辑</button>
             <button class="btn danger" on:click={discardAndClose}>放弃修改</button>
           </div>
         </div>

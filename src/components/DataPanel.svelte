@@ -174,6 +174,7 @@
   }
 
   async function clearAll(): Promise<void> {
+    if (busy) return;
     const answer = window.prompt(
       '这会删除全部记录与视图，并同步删除其他设备上的同一批数据。输入「清空」确认：'
     );
@@ -293,6 +294,7 @@
   }
 
   async function confirmImport(): Promise<void> {
+    if (busy) return;
     if (pending.length === 0 && actionableViews === 0) return;
     busy = true;
     error = '';
@@ -483,7 +485,13 @@
         </ul>
         <div class="button-row">
           <button class="btn" on:click={reset}>重新选择</button>
-          <button class="btn primary" on:click={confirmImport} disabled={busy || (importCount === 0 && actionableViews === 0)}>
+          <button
+            class="btn primary"
+            on:click={confirmImport}
+            aria-disabled={busy ? 'true' : undefined}
+            aria-busy={busy ? 'true' : undefined}
+            disabled={importCount === 0 && actionableViews === 0}
+          >
             {busy ? '导入中…' : `确认导入 ${confirmLabel}`}
           </button>
         </div>
@@ -495,7 +503,12 @@
       <p class="hint">
         清空会删除全部记录与视图，并通过同步删除其他设备上的同一批数据。清空前会自动创建一份本地快照，可从上方恢复。
       </p>
-      <button class="btn danger" on:click={() => void clearAll()} disabled={busy}>清空全部数据</button>
+      <button
+        class="btn danger"
+        on:click={() => void clearAll()}
+        aria-disabled={busy ? 'true' : undefined}
+        aria-busy={busy ? 'true' : undefined}
+      >清空全部数据</button>
     </details>
 
     {#if error}

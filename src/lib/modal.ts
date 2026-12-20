@@ -19,7 +19,11 @@ export function focusTrap(
     );
 
   const timer = setTimeout(() => {
-    const preferred = node.querySelector<HTMLElement>('[data-autofocus]');
+    // data-autofocus 也可以落在 trap 节点自己身上（记账抽屉：初始焦点落对话框，
+    // 读屏念「记账 对话框」，触屏也不会一进来就弹软键盘）。
+    const preferred = node.hasAttribute('data-autofocus')
+      ? node
+      : node.querySelector<HTMLElement>('[data-autofocus]');
     const items = focusable();
     (preferred ?? items[0] ?? node).focus();
   }, 0);
@@ -63,7 +67,8 @@ export function focusTrap(
     destroy() {
       clearTimeout(timer);
       node.removeEventListener('keydown', onKeydown);
-      previous?.focus?.();
+      // 触发的节点可能已经不在文档里（例如凭证里删掉了那一行），此时不把焦点丢给 body。
+      if (previous && previous !== document.body && document.contains(previous)) previous.focus?.();
     }
   };
 }

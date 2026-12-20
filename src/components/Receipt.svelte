@@ -95,15 +95,27 @@
     {/if}
   </dd>
 
-  <dt>状态</dt>
-  <dd>
-    领取：{CLAIM_LABELS[claim]}
-    {#if holding !== 'none'} · 持有：{HOLDING_LABELS[holding]}{/if}
-    {#if offer.priority === 1 || offer.priority === 2}
-      · {offer.priority === 2 ? '重要' : '关注'}
-    {/if}
-    {#if reviewDueFlag} · 待复核{/if}
-  </dd>
+  <dt>领取</dt>
+  <dd>{CLAIM_LABELS[claim]}</dd>
+
+  {#if holding !== 'none'}
+    <dt>持有</dt>
+    <dd>{HOLDING_LABELS[holding]}</dd>
+  {/if}
+
+  {#if offer.priority === 1 || offer.priority === 2}
+    <dt>优先级</dt>
+    <dd>
+      <span class="badge" class:warn={offer.priority === 1} class:bad={offer.priority === 2}>
+        {offer.priority === 2 ? '重要' : '关注'}
+      </span>
+    </dd>
+  {/if}
+
+  {#if reviewDueFlag}
+    <dt>核实</dt>
+    <dd><span class="badge warn review">待复核</span></dd>
+  {/if}
 
   <dt>截止</dt>
   <dd>{deadlineText()}{deadline ? `（${deadline}）` : ''}</dd>
@@ -118,12 +130,12 @@
 
   <dt>领取方式</dt>
   <dd>
-    {ACQUISITION_LABELS[offer.acquisition.mode] ?? offer.acquisition.mode}
+    <div>{ACQUISITION_LABELS[offer.acquisition.mode] ?? offer.acquisition.mode}</div>
     {#if offer.acquisition.cadence && offer.acquisition.cadence !== 'once'}
-      · {label(offer.acquisition.cadence)}
+      <div>{label(offer.acquisition.cadence)}</div>
     {/if}
     {#if offer.acquisition.code}
-      · 券码 <code>{offer.acquisition.code}</code>
+      <div>券码 <code>{offer.acquisition.code}</code></div>
     {/if}
     {#if offer.acquisition.requirements && offer.acquisition.requirements.length > 0}
       <div class="hint">要求：{offer.acquisition.requirements.join('、')}</div>
@@ -133,11 +145,11 @@
   {#if offer.access.channels.length > 0}
     <dt>接入</dt>
     <dd>
-      {offer.access.channels.map((c) => label(c)).join(' / ')}
+      <div>{offer.access.channels.map((c) => label(c)).join(' / ')}</div>
       {#if offer.access.apiCompat && offer.access.apiCompat !== 'none'}
-        · {label(offer.access.apiCompat)}
+        <div>{label(offer.access.apiCompat)}</div>
       {/if}
-      {#if canUseInCode(offer)} · 可用代码调用{/if}
+      {#if canUseInCode(offer)}<div>可用代码调用</div>{/if}
     </dd>
   {/if}
 
@@ -145,7 +157,6 @@
     <dt>链接</dt>
     <dd>
       {#if offer.claimUrl}<a href={safeHref(offer.claimUrl)} target="_blank" rel="noreferrer">领取页</a>{/if}
-      {#if offer.claimUrl && offer.sourceUrl} · {/if}
       {#if offer.sourceUrl}<a href={safeHref(offer.sourceUrl)} target="_blank" rel="noreferrer">来源</a>{/if}
     </dd>
   {/if}

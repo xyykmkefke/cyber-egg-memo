@@ -2,7 +2,7 @@
   import { onDestroy } from 'svelte';
   import { diffDays } from '../lib/dates';
   import { highlight } from '../lib/highlight';
-  import { formatAmount, CLAIM_LABELS, HOLDING_LABELS, label } from '../lib/labels';
+  import { formatAmount, CLAIM_LABELS } from '../lib/labels';
   import { canUseInCode, claimState, clientOnly, earliestDeadline, holdingState, remainingTotal, reviewDue } from '../lib/status';
   import type { Offer } from '../lib/types';
 
@@ -28,6 +28,31 @@
   $: api = canUseInCode(offer);
   $: onlyClient = clientOnly(offer);
   $: reviewDueFlag = reviewDue(offer, today);
+
+  /* 行内 badge 预算上限 2 枚，按优先级填空（Phase 2 §8.2）：
+     ① 重要 / 关注（优先级的唯一非颜色编码载体，必须保留文字）
+     ② 待复核（时间派生，能解释「为什么这条在这里」）
+     ③ API / 客户端（只在 ≥769 且 ①② 缺位时占位，由 .meta-desk 在窄屏隐藏）
+     ④ 标签、持有、类型 一律进凭证（行内不重复，避免 5 个框挤一行）
+     不补「+N」计数——那只会再加一个噪音框。 */
+  type RowBadge = { text: string; tone: string; title?: string; desk?: boolean };
+  function rowBadges(
+    priority: number,
+    needsReview: boolean,
+    hasApi: boolean,
+    clientOnlyFlag: boolean
+  ): RowBadge[] {
+    const list: RowBadge[] = [];
+    if (priority === 1 || priority === 2) {
+      list.push({ text: priority === 2 ? '重要' : '关注', tone: priority === 1 ? 'warn' : 'bad' });
+    }
+    if (needsReview) list.push({ text: '待复核', tone: 'warn review', title: '超过 30 天未核实' });
+    if (hasApi) list.push({ text: 'API', tone: 'api', desk: true });
+    else if (clientOnlyFlag) list.push({ text: '客户端', tone: '', desk: true });
+    return list.slice(0, 2);
+  }
+  // 把依赖显式写进 `$:`，否则编译器看不到函数内部的 offer.priority 等依赖。
+  $: badges = rowBadges(offer.priority, reviewDueFlag, api, onlyClient);
 
   /* 主状态印章：已领（方章）/ 可领（圆戳）/ 逾期 / 失效（灰章）。
      not_started 等其余主状态不盖章，只在状态列给行内小字。 */
@@ -118,26 +143,13 @@
         on:click|stopPropagation={() => onOpen(offer)}
       >{@html highlight(offer.title, query)}</button>
       <div class="meta">
-        {#if holding !== 'none'}
-          <span>{HOLDING_LABELS[holding]}</span>
-          <span class="sep">·</span>
-        {/if}
-        <span class="asset">{label(offer.assetType)}</span>
-        {#if offer.priority === 1 || offer.priority === 2}
-          <span class="badge" class:warn={offer.priority === 1} class:bad={offer.priority === 2}>
-            {offer.priority === 2 ? '重要' : '关注'}
-          </span>
-        {/if}
-        {#if reviewDueFlag}
-          <span class="badge warn review" title="超过 30 天未核实">待复核</span>
-        {/if}
-        {#if api}
-          <span class="badge api">API</span>
-        {:else if onlyClient}
-          <span class="badge">客户端</span>
-        {/if}
-        {#each offer.tags.slice(0, 3) as tag}
-          <span class="badge">{tag}</span>
+        {#each badges as badge (badge.text)}
+          <span
+            class="badge {badge.tone} {badge.desk ? 'meta-desk' : ''}"
+            class:warn={badge.tone.includes('warn')}
+            class:bad={badge.tone === 'bad'}
+            title={badge.title}
+          >{badge.text}</span>
         {/each}
       </div>
     </div>

@@ -1,8 +1,5 @@
 <script lang="ts">
   import SettingsPanel from './SettingsPanel.svelte';
-  import SyncPanel from './SyncPanel.svelte';
-  import DataPanel from './DataPanel.svelte';
-  import ViewManager from './ViewManager.svelte';
   import { focusTrap } from '../lib/modal';
   import type { SavedView } from '../lib/filter';
   import type { Offer } from '../lib/types';
@@ -34,6 +31,27 @@
   ];
 
   let tab: Tab = initialTab;
+
+  /** 三个大面板按需异步载入：抽屉默认只显示「设置」（很小），同步 / 导入导出 / 分册管理
+   *  拆成独立 chunk，不进首屏主包。Service Worker 的 SHELL 由构建脚本按 dist/assets
+   *  目录自动生成，chunk 会被一并预缓存，离线仍然可用。 */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let loaded: Partial<Record<'sync' | 'data' | 'views', any>> = {};
+  let loadError = '';
+
+  async function ensurePanels(id: Tab): Promise<void> {
+    if (id === 'settings' || loaded[id]) return;
+    try {
+      if (id === 'sync') loaded = { ...loaded, sync: (await import('./SyncPanel.svelte')).default };
+      else if (id === 'data') {
+        loaded = { ...loaded, data: (await import('./DataPanel.svelte')).default };
+      } else loaded = { ...loaded, views: (await import('./ViewManager.svelte')).default };
+    } catch (error) {
+      loadError = error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  $: void ensurePanels(tab);
 </script>
 
 <div class="modal-backdrop" role="presentation" on:click|self={onClose}>
@@ -50,33 +68,62 @@
       <button class="btn ghost" on:click={onClose}>关闭</button>
     </div>
 
-    <div class="drawer-tabs" role="tablist">
+    <!-- 四个分节是「切内容」的按钮组，不是一个 tablist（没有对应的 tabpanel/方向键导航）：
+         按 WAI-ARIA「宁可不声明，也不要声明了不兑现」，去掉 role=tablist / role=tab，
+         回归普通按钮 + aria-current（与 ViewBar 的当前分册同一套语义）。 -->
+    <div class="drawer-tabs">
       {#each tabs as item (item.id)}
         <button
-          role="tab"
-          aria-selected={tab === item.id}
+          aria-current={tab === item.id ? 'true' : undefined}
+          data-autofocus={tab === item.id ? '' : undefined}
           class:on={tab === item.id}
           on:click={() => (tab = item.id)}
         >{item.label}</button>
       {/each}
     </div>
 
+    {#if loadError}
+      <p class="error" role="alert">{loadError}</p>
+    {/if}
+
     {#if tab === 'settings'}
       <SettingsPanel />
     {:else if tab === 'sync' && syncEnabled}
-      <SyncPanel />
+      {#if loaded.sync}
+        <svelte:component this={loaded.sync} />
+      {:else}
+        <p class="hint">正在载入…</p>
+      {/if}
     {:else if tab === 'sync'}
       <p class="hint">本构建（Pages 本地版）已关闭跨设备同步。</p>
     {:else if tab === 'data'}
-      <DataPanel {items} {filteredItems} {views} {today} onClose={onClose} onDone={onNotify} onCleared={onCleared} />
+      {#if loaded.data}
+        <svelte:component
+          this={loaded.data}
+          {items}
+          {filteredItems}
+          {views}
+          {today}
+          {onClose}
+          onDone={onNotify}
+          {onCleared}
+        />
+      {:else}
+        <p class="hint">正在载入…</p>
+      {/if}
     {:else if tab === 'views'}
-      <ViewManager
-        {views}
-        {defaultViewId}
-        onRename={onRenameView}
-        onSetDefault={onSetDefaultView}
-        onDelete={onDeleteView}
-      />
+      {#if loaded.views}
+        <svelte:component
+          this={loaded.views}
+          {views}
+          {defaultViewId}
+          onRename={onRenameView}
+          onSetDefault={onSetDefaultView}
+          onDelete={onDeleteView}
+        />
+      {:else}
+        <p class="hint">正在载入…</p>
+      {/if}
     {/if}
   </div>
 </div>

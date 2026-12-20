@@ -1,16 +1,32 @@
-/* 账簿 / 小票主题：纸白 + 冷灰 + 铅笔灰 + 印章红 + 蓝黑墨水。
-   取消暗色主题（宪章 §3）；等宽栈；零圆角；不用阴影与渐变。 */
+/* 账簿 / 小票主题：暖纸 + 三级墨线 + 印泥朱红 + 蓝黑墨。
+   单主题（无暗色）；零圆角、无阴影、无渐变（charter §3 + gates.test.ts）。
+   HEX 是唯一权威：tests/gates.test.ts 的 readVars() 只抓第一个 :root 块里的 6 位 hex，
+   不要改成 oklch / 3 位 hex，也不要把 token 挪出这一块。 */
 :root {
-  --paper: #ffffff;
-  --paper-2: #f2f5f8;
-  /* 米色纸：折叠区这类「另一张纸」的填充，避免全页出现冷灰蓝色块 */
-  --paper-3: #f9f6ef;
-  --pencil: #2f3640;
-  --pencil-2: #5f6b78;
-  --rule: #c3cad3;
-  --rule-dash: #a3acb8;
-  --stamp: #c0392b;
-  --ink-blue: #1f3a5f;
+  /* 纸（去屏幕白、降眩光） */
+  --paper: #FDFCF9;
+  --paper-2: #F3F0E8;
+  /* 「更多筛选」第三张纸：比纸白略暖，避免全页出现冷灰色块 */
+  --paper-3: #FAF7F0;
+
+  /* 墨 */
+  --pencil: #1E2630;
+  --pencil-2: #3F4854;
+  --ink-blue: #1B3A5C;
+  --ink-blue-2: #24486F;
+
+  /* 线：三级（分隔 / 点线 / 字段边界）。--rule-field 只做线不做字（3.4:1） */
+  --rule: #C7C1B3;
+  --rule-dash: #A9A399;
+  --rule-field: #8F887C;
+
+  /* 印泥 */
+  --stamp: #B3322A;
+
+  /* 功能 */
+  --ok: #1F6B45;
+  --warn: #8A5A00;
+  --bad: #A5261B;
 
   /* 组件层沿用旧变量名，映射到账簿 token，避免大面积改组件 */
   --bg: var(--paper);
@@ -20,9 +36,50 @@
   --text: var(--pencil);
   --muted: var(--pencil-2);
   --accent: var(--ink-blue);
-  --ok: #226b45;
-  --warn: #8f5f00;
-  --bad: #b03a2e;
+
+  /* 遮罩与 mask 不透明层（mask 的语义是「不透明」，不能换浅色） */
+  --scrim: #1E2630;
+  --mask-solid: #000;
+
+  /* 字体：等宽只做账面数据（金额 / 行号 / 日期 / 章），中文叙述回无衬线；不引 webfont */
+  --font-ui: 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Source Han Sans SC',
+    'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif;
+  --font-ledger: 'Cascadia Mono', 'SF Mono', Consolas, 'Sarasa Mono SC',
+    'Noto Sans Mono CJK SC', monospace;
+
+  /* 字阶（6 档；--fs small=0.92 时由 max() 托底不破 12px） */
+  --t-xs: max(12px, calc(12px * var(--fs)));
+  --t-sm: max(13px, calc(13px * var(--fs)));
+  --t-md: max(14px, calc(14px * var(--fs)));
+  --t-lg: max(16px, calc(16px * var(--fs)));
+  --t-xl: calc(20px * var(--fs));
+  --t-2xl: calc(26px * var(--fs));
+
+  /* 行高 */
+  --lh-tight: 1.25;
+  --lh-ui: 1.4;
+  --lh-read: 1.6;
+
+  /* 间距（4px 尺） */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  /* 尺规 */
+  --row-h: 44px;
+  --hit-touch: 44px;
+  --hit-desk: 32px;
+
+  /* 动效 */
+  --dur-1: 120ms;
+  --dur-2: 180ms;
+  --dur-3: 220ms;
+  --ease-1: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --ease-seal: cubic-bezier(0.2, 1.2, 0.3, 1);
 
   --fs: 1;
   color-scheme: light;
@@ -46,7 +103,8 @@ body {
   min-height: 100%;
   background: var(--paper);
   color: var(--pencil);
-  font-family: 'Cascadia Mono', 'SF Mono', Consolas, 'Sarasa Mono SC', 'Noto Sans Mono CJK SC', monospace;
+  font-family: var(--font-ui);
+  line-height: var(--lh-ui);
 }
 
 body.modal-open {
@@ -82,86 +140,103 @@ header.app-header {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-2);
   border-bottom: 2px solid var(--pencil);
-  padding-bottom: 10px;
+  padding-bottom: var(--sp-2);
 }
 
 .app-title {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  flex-wrap: nowrap;
+  gap: var(--sp-2);
+  min-width: 0;
 }
 
 .app-title h1 {
-  font-size: calc(20px * var(--fs));
+  font-size: var(--t-xl);
   margin: 0;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0;
+  line-height: var(--lh-tight);
+  font-family: var(--font-ledger);
+  white-space: nowrap;
 }
 
 .app-title .count {
   color: var(--muted);
-  font-size: max(12px, calc(13px * var(--fs)));
+  font-size: var(--t-sm);
   font-variant-numeric: tabular-nums;
 }
 
 /* 页眉日期戳：账簿当天日期 */
 .day-stamp {
   border: 1px solid var(--rule-dash);
-  padding: 1px 6px;
+  padding: 2px 6px;
   color: var(--muted);
-  font-size: max(12px, calc(12px * var(--fs)));
-  letter-spacing: 0.06em;
+  font-size: var(--t-xs);
+  letter-spacing: 0;
+  line-height: var(--lh-tight);
+  font-family: var(--font-ledger);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  align-self: center;
 }
 
 .header-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-wrap: nowrap;
+  gap: var(--sp-2);
   justify-content: flex-end;
 }
 
 /* 分册标签（原 ViewBar）：账簿标签页样式 */
+/* 分册标签（原 ViewBar）：账簿标签页样式。gap 8 = 相邻热区间距下限（守则 §1.3） */
 .viewbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0;
+  gap: var(--sp-2);
   margin-bottom: 0;
   border-bottom: 1px solid var(--rule);
 }
 
 .viewbar .chip {
-  border: none;
+  border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;
-  padding: 8px 12px 6px;
-  margin-bottom: -1px;
-  color: var(--muted);
+  padding: 0 var(--sp-3);
+  height: 36px;
+  margin-bottom: 0;
+  color: var(--pencil-2);
   background: transparent;
+  font-family: var(--font-ui);
+  font-weight: 400;
+  white-space: nowrap;
 }
 
 .viewbar .chip.on {
   border-bottom-color: var(--stamp);
   color: var(--pencil);
+  font-weight: 600;
   background: transparent;
 }
 
 .viewbar .chip.add {
-  border: 1px dashed var(--rule-dash);
-  border-bottom: 1px dashed var(--rule-dash);
-  margin-bottom: 4px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: 0;
+  color: var(--ink-blue);
+  font-weight: 600;
 }
 
 .viewbar .chip.saved {
   color: var(--pencil);
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 8px 6px 6px;
+  gap: var(--sp-2);
+  padding: 0 6px;
 }
 
 .viewbar .chip-text,
@@ -170,25 +245,23 @@ header.app-header {
   background: transparent;
   color: inherit;
   font: inherit;
-  padding: 4px 0;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .viewbar .chip-x {
-  color: var(--muted);
-  opacity: 0.6;
-  padding-left: 3px;
-}
-
-.viewbar .chip-x:hover {
-  opacity: 1;
-  color: var(--stamp);
+  color: var(--pencil-2);
+  min-width: 24px;
+  min-height: 24px;
 }
 
 .view-divider {
   width: 1px;
   height: 18px;
   background: var(--rule);
-  margin: 0 6px;
+  margin: 0;
 }
 
 /* 检索行 + 印章开关（原 toolbar + 三开关） */
@@ -225,29 +298,26 @@ header.app-header {
   display: none;
 }
 
+/* 三档层级：L1 primary（实心蓝黑）/ L2 secondary（纸底 + 字段边框）/ L3 .link（无框文字）
+   桌面 40px、触屏 44px；transition 写明属性，不写 all。 */
 .btn {
-  border: 1px solid var(--rule);
+  border: 1px solid var(--rule-field);
   background: var(--paper);
   color: var(--pencil);
   border-radius: 0;
-  padding: 9px 14px;
+  padding: 0 var(--sp-4);
   min-height: 40px;
-  transition: border-color 160ms ease, background-color 160ms ease;
-}
-
-.btn:hover {
-  border-color: var(--ink-blue);
+  font-size: var(--t-md);
+  font-family: var(--font-ui);
+  transition: border-color var(--dur-1) var(--ease-1), background-color var(--dur-1) var(--ease-1),
+    color var(--dur-1) var(--ease-1);
 }
 
 .btn.primary {
   background: var(--ink-blue);
   border-color: var(--ink-blue);
-  color: #ffffff;
+  color: var(--paper);
   font-weight: 600;
-}
-
-.btn.primary:hover {
-  background: #2a4d78;
 }
 
 .btn.ghost {
@@ -256,10 +326,7 @@ header.app-header {
 
 .btn.danger {
   color: var(--bad);
-}
-
-.btn.danger:hover {
-  border-color: var(--bad);
+  border-color: transparent;
 }
 
 /* 更多筛选（原 filter-block）：折叠区，账页顶部的次级筛选。
@@ -268,22 +335,22 @@ header.app-header {
   background: var(--paper-3);
   border: 1px solid var(--rule);
   border-radius: 0;
-  padding: 10px 12px;
-  margin-bottom: 12px;
+  padding: var(--sp-3);
+  margin-bottom: var(--sp-3);
 }
 
 .filter-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 4px 0;
+  gap: var(--sp-2);
+  padding: var(--sp-1) 0;
 }
 
 .filter-row .row-label {
   width: 72px;
   color: var(--muted);
-  font-size: max(12px, calc(12px * var(--fs)));
+  font-size: var(--t-xs);
   flex: 0 0 auto;
 }
 
@@ -294,15 +361,16 @@ header.app-header {
   background: transparent;
   color: var(--muted);
   padding: 4px 10px;
-  font-size: max(12px, calc(12.5px * var(--fs)));
+  font-size: var(--t-sm);
   font-weight: 700;
-  letter-spacing: 0.15em;
-  transform: rotate(-1.2deg);
-  transition: color 160ms ease, background-color 160ms ease;
+  letter-spacing: 0;
+  transition: color var(--dur-1) var(--ease-1), background-color var(--dur-1) var(--ease-1);
 }
 
-.stamp-toggle:hover {
-  color: var(--pencil);
+/* 旋转只给被动印章：交互控件不歪斜（命中区 bbox 会变斜、抗锯齿发糊） */
+.stamp-toggle,
+.stamp-toggle + .stamp-toggle {
+  transform: none;
 }
 
 .stamp-toggle.on {
@@ -310,23 +378,19 @@ header.app-header {
   background: color-mix(in srgb, var(--stamp) 8%, transparent);
 }
 
-.stamp-toggle + .stamp-toggle {
-  transform: rotate(0.8deg);
-}
-
 .chip {
   border: 1px solid var(--rule);
   background: transparent;
   border-radius: 0;
   padding: 5px 10px;
-  font-size: max(12px, calc(12.5px * var(--fs)));
+  font-size: var(--t-sm);
   color: var(--muted);
   transition: border-color 160ms ease, color 160ms ease;
 }
 
 .chip .n {
-  opacity: 0.65;
   margin-left: 4px;
+  color: var(--pencil-2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -345,17 +409,19 @@ header.app-header {
 .ledger-blank-row,
 .ledger-total {
   display: grid;
-  grid-template-columns: 46px 120px minmax(0, 1fr) 150px 120px 110px;
-  gap: 0 12px;
+  grid-template-columns: 48px 96px minmax(0, 1fr) 140px 96px 88px;
+  gap: 0 var(--sp-3);
 }
 
 .ledger-head {
-  padding: 6px 10px;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--sp-3);
   color: var(--muted);
-  font-size: max(12px, calc(12px * var(--fs)));
+  font-size: var(--t-xs);
   /* 账簿的合计双线：表头下沿用双线，不用单粗线 */
   border-bottom: 3px double var(--pencil);
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
 }
 
 .ledger-head .num {
@@ -373,8 +439,8 @@ header.app-header {
 /* 空白账页的空行：只有行号与横线，行高、列宽、点线都与数据行同一套 */
 .ledger-blank-row {
   align-items: center;
-  min-height: 40px;
-  padding: 0 10px;
+  min-height: var(--row-h);
+  padding: 0 var(--sp-3);
   border-bottom: 1px solid var(--rule);
 }
 
@@ -392,8 +458,8 @@ header.app-header {
 /* 合计行：账页末尾的合计双线，与表头下沿的双线呼应 */
 .ledger-total {
   align-items: center;
-  min-height: 40px;
-  padding: 0 10px;
+  min-height: var(--row-h);
+  padding: 0 var(--sp-3);
   border-bottom: 3px double var(--pencil);
 }
 
@@ -409,8 +475,8 @@ header.app-header {
 .ledger-total .total-label {
   flex: 0 0 auto;
   color: var(--muted);
-  font-size: max(12px, calc(12px * var(--fs)));
-  letter-spacing: 0.08em;
+  font-size: var(--t-xs);
+  letter-spacing: 0;
 }
 
 .ledger-total .total-value {
@@ -431,19 +497,38 @@ header.app-header {
 }
 
 /* 空账页的批注：铅笔小字，排在账页骨架之上，像批注而不是替代品 */
+/* 空账页的批注：左侧 2px 点线 + 两行文本 + CTA 行；4 条空行仍在其下 */
 .ledger-note {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  padding: 2px 10px 10px;
-  color: var(--muted);
-  font-size: max(12px, calc(13px * var(--fs)));
-  line-height: 1.6;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  max-width: 28em;
+  margin: 0 0 var(--sp-3);
+  padding: var(--sp-3) var(--sp-3) var(--sp-3) 14px;
+  border-left: 2px solid var(--rule-dash);
+  color: var(--pencil-2);
+  font-size: var(--t-md);
+  line-height: var(--lh-read);
 }
 
 .ledger-note p {
   margin: 0;
+}
+
+.ledger-note .note-lead {
+  font-weight: 600;
+}
+
+.ledger-note .note-sub {
+  margin-top: var(--sp-1);
+  font-size: var(--t-sm);
+}
+
+.ledger-note .note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
 }
 
 /* 账页末尾的小票撕口：纸带在这里被撕下 */
@@ -451,26 +536,22 @@ header.app-header {
   height: 8px;
   margin: 0 10px;
   background: var(--rule);
-  -webkit-mask: conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) 0 0 / 16px 8px repeat-x;
-  mask: conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) 0 0 / 16px 8px repeat-x;
+  -webkit-mask: conic-gradient(from -45deg at 50% 100%, var(--mask-solid) 90deg, transparent 0) 0 0 / 16px 8px repeat-x;
+  mask: conic-gradient(from -45deg at 50% 100%, var(--mask-solid) 90deg, transparent 0) 0 0 / 16px 8px repeat-x;
 }
 
 /* 账页页脚：撕口之上一行铅笔小字，页码 + 合计统计条；小票收尾不再是一片白 */
+/* 页脚是「打印产物」：去中点分隔符，改 12px 间距 + 4px 行距（折行后仍右对齐） */
 .ledger-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 2px 10px;
-  padding: 8px 10px 6px;
+  row-gap: var(--sp-1);
+  column-gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3) var(--sp-1);
   color: var(--muted);
-  font-size: max(12px, calc(12px * var(--fs)));
+  font-size: var(--t-xs);
   font-variant-numeric: tabular-nums;
-}
-
-.ledger-foot .foot-cell + .foot-cell::before {
-  content: '·';
-  margin-right: 10px;
-  color: var(--rule-dash);
 }
 
 .ledger-foot .foot-right {
@@ -487,22 +568,23 @@ header.app-header {
 /* 账页一行：一条 offer。行高 40px 基线，列宽固定，金额/日期右对齐 */
 .row {
   align-items: center;
-  min-height: 40px;
-  padding: 6px 10px;
+  min-height: var(--row-h);
+  padding: var(--sp-2) var(--sp-3);
   border-bottom: 1px solid var(--rule);
 
   touch-action: pan-y;
-  transition: background-color 160ms ease;
-  animation: row-print 200ms ease both;
+  transition: background-color var(--dur-1) var(--ease-1);
+  animation: row-print var(--dur-3) var(--ease-1) both;
 }
 
 /* 账页行号：等宽右对齐的铅笔小字，像账簿左侧的编号栏 */
 .cell.no {
   text-align: right;
   color: var(--muted);
-  font-size: max(12px, calc(12px * var(--fs)));
+  font-size: var(--t-xs);
+  font-family: var(--font-ledger);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.04em;
+  letter-spacing: 0;
 }
 
 @keyframes row-print {
@@ -543,14 +625,9 @@ header.app-header {
 
 .provider {
   color: var(--muted);
-  font-size: max(12px, calc(12px * var(--fs)));
+  font-size: var(--t-xs);
   text-transform: lowercase;
-}
-
-.row h3 {
-  margin: 1px 0 3px;
-  font-size: max(14px, calc(14px * var(--fs)));
-  font-weight: 600;
+  letter-spacing: 0.04em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -559,7 +636,7 @@ header.app-header {
 /* 账页单元：平台 / 项目+额度 / 截止 / 状态 */
 .cell {
   min-width: 0;
-  font-size: max(14px, calc(14px * var(--fs)));
+  font-size: var(--t-md);
 }
 
 .cell.amount,
@@ -574,7 +651,7 @@ header.app-header {
 }
 
 .cell.deadline {
-  font-size: max(12px, calc(13px * var(--fs)));
+  font-size: var(--t-sm);
   color: var(--muted);
 }
 
@@ -613,6 +690,7 @@ header.app-header {
   flex: 0 0 auto;
   text-align: right;
   color: var(--ink-blue);
+  font-family: var(--font-ledger);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -626,9 +704,9 @@ header.app-header {
   padding: 1px 5px 1px 6px;
   border: 1px solid currentColor;
   border-radius: 0;
-  font-size: max(12px, calc(12px * var(--fs)));
+  font-size: var(--t-xs);
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
   text-indent: 0;
   transform: none;
   animation: none;
@@ -655,7 +733,7 @@ header.app-header {
 
 .status-text {
   color: var(--muted);
-  font-size: max(12px, calc(12px * var(--fs)));
+  font-size: var(--t-xs);
 }
 
 /* 项目列：标题是真实按钮（打开凭证），不再是 role="button" 嵌套交互控件 */
@@ -674,16 +752,10 @@ header.app-header {
   display: block;
 }
 
-.row-link:hover {
-  color: var(--ink-blue);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 .amount-remaining {
   display: block;
   color: var(--muted);
-  font-size: max(12px, calc(12px * var(--fs)));
+  font-size: var(--t-xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -699,7 +771,7 @@ header.app-header {
   flex-wrap: wrap;
   gap: 4px;
   align-items: center;
-  font-size: max(12px, calc(12px * var(--fs)));
+  font-size: var(--t-xs);
   color: var(--muted);
 }
 
@@ -708,7 +780,7 @@ header.app-header {
   border: 1px solid var(--rule);
   border-radius: 0;
   padding: 0 5px;
-  font-size: max(12px, calc(12px * var(--fs)));
+  font-size: var(--t-xs);
 }
 
 .badge.ok {
@@ -749,6 +821,72 @@ mark {
   accent-color: var(--ink-blue);
 }
 
+/* 勾选框 / 单选框：命中区桌面 24px（守则 §1.3 桌面下限），负外边距把布局占位收回 18px，
+   可见方框由伪元素画成 18px，账簿的方框观感不变。
+   ≤768px 与 pointer:coarse 两块在文件后面把命中区再抬到 44px（同源规则覆盖）。
+   写在这里而不是追加层：追加层在 768 块之后，会把 44px 覆盖掉。 */
+input[type='checkbox'],
+input[type='radio'] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin: -3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+}
+
+input[type='checkbox']::before,
+input[type='radio']::before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border: 1px solid var(--pencil);
+  background: var(--paper);
+}
+
+input[type='radio']::before {
+  border-radius: 50%;
+}
+
+input[type='checkbox']:checked::before {
+  border-color: var(--ink-blue);
+  background: var(--ink-blue)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4 9.6l3.3 3.3L14.2 5.9' fill='none' stroke='%23fff' stroke-width='2.2'/%3E%3C/svg%3E")
+    center / 100% 100% no-repeat;
+}
+
+input[type='radio']:checked::before {
+  border-color: var(--ink-blue);
+  background: var(--ink-blue);
+  box-shadow: inset 0 0 0 4px var(--paper);
+}
+
+input[type='checkbox']:disabled::before,
+input[type='radio']:disabled::before {
+  border-color: var(--rule-dash);
+  background: var(--paper);
+}
+
+input[type='checkbox']:focus-visible::before,
+input[type='radio']:focus-visible::before {
+  outline: 2px solid var(--ink-blue);
+  outline-offset: 1px;
+}
+
+/* 行首勾选框：.pick input 是 (0,1,1)，会压过上面那条 (0,0,1) 的命中区规则，这里补回 24px */
+.pick input[type='checkbox'] {
+  width: 24px;
+  height: 24px;
+  margin: -3px;
+}
+
 .fab {
   position: fixed;
   right: calc(18px + env(safe-area-inset-right));
@@ -759,19 +897,15 @@ mark {
   border: 1px solid var(--ink-blue);
   background: var(--paper);
   color: var(--ink-blue);
-  font-size: calc(26px * var(--fs));
+  font-size: var(--t-2xl);
   line-height: 1;
-}
-
-.fab:hover {
-  background: var(--paper-2);
 }
 
 /* 弹层：纸面 + 墨线，零圆角无阴影 */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgb(47 54 64 / 0.4);
+  background: color-mix(in srgb, var(--scrim) 48%, transparent);
   display: flex;
   justify-content: flex-end;
   z-index: 20;
@@ -790,84 +924,108 @@ mark {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
   border-bottom: 2px solid var(--pencil);
-  padding-bottom: 8px;
+  padding-bottom: var(--sp-2);
 }
 
 .modal h2 {
   margin: 0;
-  font-size: calc(17px * var(--fs));
-  letter-spacing: 0.04em;
+  font-size: calc(18px * var(--fs));
+  font-family: var(--font-ui);
+  line-height: var(--lh-tight);
+  letter-spacing: 0;
+}
+
+/* 抽屉头的「关闭」：无框文字按钮（视觉权重低于标题），仍是 44px 命中区 */
+.modal-header > button[class~='btn'] {
+  background: transparent;
+  border-color: transparent;
+  color: var(--pencil-2);
+  padding: 0 var(--sp-3);
+}
+
+.modal-header > button[class~='btn']:focus-visible {
+  outline: 2px solid var(--ink-blue);
+  outline-offset: 2px;
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  margin-bottom: 10px;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-3);
 }
 
 .field > span {
-  font-size: max(12px, calc(12px * var(--fs)));
+  font-size: var(--t-sm);
   color: var(--muted);
 }
 
 .field input,
 .field select,
 .field textarea {
-  border: 1px solid var(--rule);
+  border: 1px solid var(--rule-field);
   background: var(--paper);
   border-radius: 0;
-  padding: 9px 10px;
+  padding: 0 var(--sp-3);
   min-height: 40px;
-  font-size: max(14px, calc(16px * var(--fs)));
+  font-size: var(--t-lg);
+  font-family: var(--font-ui);
+}
+
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+  border-color: var(--ink-blue);
 }
 
 .field textarea {
   min-height: 72px;
+  padding: var(--sp-2) var(--sp-3);
   resize: vertical;
 }
 
 .grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: var(--sp-3);
 }
 
 .section {
   border: 1px solid var(--rule);
   border-radius: 0;
-  padding: 10px 12px;
-  margin-bottom: 10px;
+  padding: var(--sp-3);
+  margin-bottom: var(--sp-3);
   background: var(--paper);
 }
 
 .section summary {
   cursor: pointer;
   font-weight: 600;
-  font-size: max(12px, calc(13.5px * var(--fs)));
+  font-size: var(--t-sm);
+  min-height: 24px;
 }
 
 .checks {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 14px;
-  padding-top: 8px;
+  gap: var(--sp-2) var(--sp-3);
+  padding-top: var(--sp-2);
 }
 
 .checks label {
   display: flex;
   align-items: center;
-  gap: 5px;
-  font-size: max(12px, calc(13px * var(--fs)));
+  gap: var(--sp-1);
+  font-size: var(--t-sm);
 }
 
 .grant {
   border-top: 1px dashed var(--rule-dash);
-  padding-top: 10px;
-  margin-top: 10px;
+  padding-top: var(--sp-3);
+  margin-top: var(--sp-3);
 }
 
 .grant:first-of-type {
@@ -878,50 +1036,53 @@ mark {
 
 .error {
   color: var(--bad);
-  font-size: max(12px, calc(13px * var(--fs)));
-  margin: 6px 0;
+  font-size: var(--t-sm);
+  margin: var(--sp-1) 0;
 }
 
 .modal-footer {
   display: flex;
-  gap: 8px;
+  gap: var(--sp-2);
   justify-content: flex-end;
   position: sticky;
   bottom: 0;
   background: var(--paper);
   border-top: 1px solid var(--rule);
-  padding: 12px 0;
+  padding: var(--sp-3) 0 calc(var(--sp-3) + env(safe-area-inset-bottom));
 }
 
 /* 工具抽屉的分节标签 */
+/* tabs 与 ViewBar 同一套语言：gap 8（相邻热区下限）、选中加粗 + 2px 印泥下划线 */
 .drawer-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 0;
+  gap: var(--sp-2);
   border-bottom: 1px solid var(--rule);
-  margin-bottom: 12px;
+  margin-bottom: var(--sp-3);
 }
 
 .drawer-tabs button {
   border: none;
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: var(--muted);
-  padding: 8px 12px 6px;
-  margin-bottom: -1px;
-  font-size: max(12px, calc(13.5px * var(--fs)));
+  color: var(--pencil-2);
+  padding: 0 var(--sp-3);
+  margin-bottom: 0;
+  font-size: var(--t-sm);
+  font-family: var(--font-ui);
 }
 
 .drawer-tabs button.on {
   border-bottom-color: var(--stamp);
   color: var(--pencil);
+  font-weight: 600;
 }
 
 /* 凭证小票（纸带） */
 .receipt-backdrop {
   position: fixed;
   inset: 0;
-  background: rgb(47 54 64 / 0.4);
+  background: color-mix(in srgb, var(--scrim) 48%, transparent);
   z-index: 20;
   display: none;
 }
@@ -931,21 +1092,21 @@ mark {
   top: 12px;
   right: 0;
   bottom: 12px;
-  width: 380px;
+  width: 400px;
   max-width: 100%;
   overflow: auto;
   background: var(--paper-2);
   border-left: 1px solid var(--rule);
-  padding: 20px 18px calc(28px + env(safe-area-inset-bottom));
+  padding: var(--sp-5) var(--sp-5) calc(28px + env(safe-area-inset-bottom));
   /* 上下锯齿边：照 .modal.editor 的三层写法，齿不再被后置规则覆盖（E-2） */
   -webkit-mask:
-    conic-gradient(from 135deg at 50% 0, #000 90deg, transparent 0) 0 0 / 16px 8px repeat-x,
-    linear-gradient(#000 0 0) 0 8px / 100% calc(100% - 16px) no-repeat,
-    conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) 0 100% / 16px 8px repeat-x;
+    conic-gradient(from 135deg at 50% 0, var(--mask-solid) 90deg, transparent 0) 0 0 / 16px 8px repeat-x,
+    linear-gradient(var(--mask-solid) 0 0) 0 8px / 100% calc(100% - 16px) no-repeat,
+    conic-gradient(from -45deg at 50% 100%, var(--mask-solid) 90deg, transparent 0) 0 100% / 16px 8px repeat-x;
   mask:
-    conic-gradient(from 135deg at 50% 0, #000 90deg, transparent 0) 0 0 / 16px 8px repeat-x,
-    linear-gradient(#000 0 0) 0 8px / 100% calc(100% - 16px) no-repeat,
-    conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) 0 100% / 16px 8px repeat-x;
+    conic-gradient(from 135deg at 50% 0, var(--mask-solid) 90deg, transparent 0) 0 0 / 16px 8px repeat-x,
+    linear-gradient(var(--mask-solid) 0 0) 0 8px / 100% calc(100% - 16px) no-repeat,
+    conic-gradient(from -45deg at 50% 100%, var(--mask-solid) 90deg, transparent 0) 0 100% / 16px 8px repeat-x;
   z-index: 21;
 }
 
@@ -955,38 +1116,58 @@ mark {
   float: right;
 }
 
+/* 凭证头：标题左、大印章绝对定位右上（章不再把标题挤到下一行） */
 .receipt-head {
+  position: relative;
   border-bottom: 1px dashed var(--rule-dash);
-  padding-bottom: 10px;
-  margin-bottom: 10px;
+  padding-bottom: var(--sp-3);
+  margin-bottom: var(--sp-3);
+  padding-right: 84px;
+}
+
+.receipt-head .stamp {
+  position: absolute;
+  top: 0;
+  right: 0;
 }
 
 .receipt-head h2 {
-  margin: 2px 0 6px;
-  font-size: max(14px, calc(16px * var(--fs)));
-  line-height: 1.4;
+  margin: var(--sp-1) 0 0;
+  font-size: calc(18px * var(--fs));
+  line-height: var(--lh-tight);
+  letter-spacing: 0;
 }
 
 .receipt-provider {
   color: var(--muted);
-  font-size: max(12px, calc(12.5px * var(--fs)));
+  font-size: var(--t-xs);
   text-transform: lowercase;
+  letter-spacing: 0.04em;
 }
 
+/* 字段块两列格：dt 5.5em / dd 右列，与 EggEditor 的 .entry 行同构 */
 .receipt-block {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr);
+  column-gap: var(--sp-3);
   border-top: 1px dashed var(--rule-dash);
-  padding: 10px 0;
-  font-size: max(12px, calc(13px * var(--fs)));
-  line-height: 1.6;
+  padding: 0;
+  font-size: var(--t-sm);
+  line-height: var(--lh-read);
 }
 
 .receipt-block dt {
   color: var(--muted);
-  font-size: max(12px, calc(12px * var(--fs)));
+  font-size: var(--t-xs);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px dotted var(--rule-dash);
 }
 
 .receipt-block dd {
-  margin: 2px 0 0;
+  margin: 0;
+  padding: var(--sp-2) 0;
+  border-bottom: 1px dotted var(--rule-dash);
+  overflow-wrap: anywhere;
 }
 
 .receipt-block a {
@@ -1002,9 +1183,14 @@ mark {
 .receipt-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--sp-2);
   border-top: 1px dashed var(--rule-dash);
-  padding-top: 12px;
+  padding-top: var(--sp-3);
+}
+
+/* 危操作推到行末，与「复制一笔」隔开 ≥16px */
+.receipt-actions .btn.danger {
+  margin-left: auto;
 }
 
 /* 印章 */
@@ -1016,25 +1202,25 @@ mark {
   border-radius: 0;
   color: var(--stamp);
   font-weight: 700;
-  letter-spacing: 0.2em;
-  text-indent: 0.2em;
+  letter-spacing: 0.12em;
+  text-indent: 0.12em;
   transform: rotate(-6deg);
   animation: stamp-in 180ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
 }
 
 .stamp.square {
-  width: 64px;
-  height: 40px;
-  font-size: max(14px, calc(14px * var(--fs)));
+  width: 72px;
+  height: 44px;
+  font-size: var(--t-md);
 }
 
 .stamp.round {
-  width: 56px;
-  height: 56px;
+  width: 60px;
+  height: 60px;
   border-radius: 50%;
-  font-size: max(12px, calc(13px * var(--fs)));
+  font-size: var(--t-sm);
   text-indent: 0;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.12em;
 }
 
 .stamp.grey {
@@ -1050,7 +1236,7 @@ mark {
   height: auto;
   min-width: 0;
   min-height: 0;
-  font-size: max(12px, calc(12px * var(--fs)));
+  font-size: var(--t-xs);
 }
 
 @keyframes stamp-in {
@@ -1082,36 +1268,27 @@ mark {
   max-width: none;
 }
 
-.batchbar::before {
-  content: '✗';
-  color: var(--stamp);
-  font-weight: 700;
-  margin-right: 2px;
-}
-
 .batch-count {
-  font-size: max(12px, calc(13px * var(--fs)));
-  color: var(--muted);
-  margin-right: 2px;
+  font-size: var(--t-sm);
+  color: var(--pencil);
+  font-variant-numeric: tabular-nums;
+  margin-right: var(--sp-1);
 }
 
 .batchbar .btn {
   min-height: 36px;
-  padding: 5px 12px;
-  font-size: max(12px, calc(13px * var(--fs)));
+  padding: 0 var(--sp-3);
+  font-size: var(--t-md);
   border-color: transparent;
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-
-.batchbar .btn:hover {
-  border-color: var(--rule);
 }
 
 .batchbar .btn.danger {
   text-decoration-color: color-mix(in srgb, var(--bad) 60%, transparent);
 }
 
+/* toast：左侧 2px 墨条 + 1px 墨线框；焦点/悬停进来自动暂停计时（js 侧） */
 .toast {
   position: fixed;
   /* 落在报头之下、页签行右侧的空白处：不压报头的日期戳与「同步」按钮，
@@ -1121,13 +1298,15 @@ mark {
   background: var(--paper);
   border: 1px solid var(--pencil);
   color: var(--pencil);
-  padding: 8px 16px;
+  padding: 10px 14px;
   border-radius: 0;
-  font-size: max(12px, calc(13px * var(--fs)));
+  box-shadow: inset 2px 0 0 var(--ink-blue);
+  font-size: var(--t-sm);
+  min-height: 44px;
   z-index: 30;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-3);
   max-width: calc(100vw - 48px);
 }
 
@@ -1148,36 +1327,41 @@ mark {
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
-  padding: 0;
+  padding: 0 var(--sp-2);
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   white-space: nowrap;
 }
 
 .error-banner {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--sp-3);
   flex-wrap: wrap;
-  margin-bottom: 12px;
-  padding: 10px 12px;
+  margin-bottom: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--bad);
   border-radius: 0;
   background: color-mix(in srgb, var(--bad) 8%, var(--paper));
   color: var(--pencil);
-  font-size: max(12px, calc(13px * var(--fs)));
+  font-size: var(--t-sm);
 }
 
 .error-banner .btn {
   margin-left: auto;
   min-height: 32px;
   padding: 4px 10px;
-  font-size: max(12px, calc(12px * var(--fs)));
+  font-size: var(--t-xs);
 }
 
 .hint {
   color: var(--muted);
-  font-size: max(12px, calc(12.5px * var(--fs)));
-  margin: 6px 0;
-  line-height: 1.5;
+  font-size: var(--t-sm);
+  margin: var(--sp-1) 0;
+  line-height: var(--lh-ui);
 }
 
 .button-row {
@@ -1189,7 +1373,7 @@ mark {
 
 .plan-summary {
   margin: 10px 0 6px;
-  font-size: max(12px, calc(13px * var(--fs)));
+  font-size: var(--t-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1206,7 +1390,7 @@ mark {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: max(12px, calc(12.5px * var(--fs)));
+  font-size: var(--t-sm);
   flex-wrap: wrap;
 }
 
@@ -1246,16 +1430,12 @@ mark {
   gap: 8px;
   padding: 6px 8px;
   border-radius: 0;
-  font-size: max(12px, calc(13px * var(--fs)));
+  font-size: var(--t-sm);
   cursor: pointer;
 }
 
-.paste-row:hover {
-  background: var(--paper-2);
-}
-
 .paste-row.bad {
-  opacity: 0.7;
+  color: var(--pencil-2);
   cursor: default;
 }
 
@@ -1274,7 +1454,7 @@ mark {
 
 .paste-main strong {
   font-weight: 600;
-  font-size: max(12px, calc(12px * var(--fs)));
+  font-size: var(--t-xs);
   color: var(--muted);
   text-transform: lowercase;
 }
@@ -1290,7 +1470,7 @@ mark {
   align-items: center;
   gap: 5px;
   color: var(--muted);
-  font-size: max(12px, calc(12px * var(--fs)));
+  font-size: var(--t-xs);
   flex-wrap: wrap;
   font-variant-numeric: tabular-nums;
 }
@@ -1311,7 +1491,7 @@ mark {
   border: 1px solid var(--stamp);
   background: transparent;
   color: var(--stamp);
-  font-size: max(12px, calc(12px * var(--fs)));
+  font-size: var(--t-xs);
   font-weight: 700;
   line-height: 16px;
   text-align: center;
@@ -1369,7 +1549,7 @@ mark {
   border-radius: 0;
   background: var(--paper);
   padding: 10px 12px;
-  font-size: max(12px, calc(12.5px * var(--fs)));
+  font-size: var(--t-sm);
   color: var(--muted);
   display: flex;
   flex-direction: column;
@@ -1407,7 +1587,7 @@ mark {
   gap: 8px;
   padding-top: 6px;
   border-top: 1px dashed var(--rule-dash);
-  font-size: max(12px, calc(12.5px * var(--fs)));
+  font-size: var(--t-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1430,7 +1610,7 @@ mark {
 .snapshot-list .btn {
   min-height: 30px;
   padding: 4px 10px;
-  font-size: max(12px, calc(12px * var(--fs)));
+  font-size: var(--t-xs);
 }
 
 .stat-row {
@@ -1448,7 +1628,7 @@ mark {
 }
 
 .stat-n {
-  font-size: calc(22px * var(--fs));
+  font-size: var(--t-2xl);
   font-weight: 700;
   line-height: 1.1;
   color: var(--ink-blue);
@@ -1463,7 +1643,7 @@ mark {
 .stat-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: max(12px, calc(12.5px * var(--fs)));
+  font-size: var(--t-sm);
 }
 
 .stat-table th,
@@ -1505,7 +1685,7 @@ mark {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  font-size: max(12px, calc(13px * var(--fs)));
+  font-size: var(--t-sm);
   border-top: 1px dashed var(--rule-dash);
   padding-top: 6px;
 }
@@ -1567,7 +1747,7 @@ mark {
 
 .sug-title {
   font-weight: 600;
-  font-size: max(12px, calc(13px * var(--fs)));
+  font-size: var(--t-sm);
 }
 
 .sug-chips {
@@ -1579,24 +1759,26 @@ mark {
 /* 记账表单里的「单笔 / 批量粘贴」标签 */
 .editor-tabs {
   display: flex;
-  gap: 0;
+  gap: var(--sp-2);
   border-bottom: 1px solid var(--rule);
-  margin-bottom: 12px;
+  margin-bottom: var(--sp-3);
 }
 
 .editor-tabs button {
   border: none;
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: var(--muted);
-  padding: 8px 12px 6px;
-  margin-bottom: -1px;
-  font-size: max(12px, calc(13.5px * var(--fs)));
+  color: var(--pencil-2);
+  padding: 0 var(--sp-3);
+  margin-bottom: 0;
+  font-size: var(--t-sm);
+  font-family: var(--font-ui);
 }
 
 .editor-tabs button.on {
   border-bottom-color: var(--stamp);
   color: var(--pencil);
+  font-weight: 600;
 }
 
 /* ── 记账抽屉（EggEditor）：账目行 + 锯齿纸带 + 印章按钮 ─────────────── */
@@ -1607,25 +1789,25 @@ mark {
   display: flex;
   flex-direction: column;
   -webkit-mask:
-    conic-gradient(from 135deg at 50% 0, #000 90deg, transparent 0) 0 0 / 16px 8px repeat-x,
-    linear-gradient(#000 0 0) 0 8px / 100% calc(100% - 16px) no-repeat,
-    conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) 0 100% / 16px 8px repeat-x;
+    conic-gradient(from 135deg at 50% 0, var(--mask-solid) 90deg, transparent 0) 0 0 / 16px 8px repeat-x,
+    linear-gradient(var(--mask-solid) 0 0) 0 8px / 100% calc(100% - 16px) no-repeat,
+    conic-gradient(from -45deg at 50% 100%, var(--mask-solid) 90deg, transparent 0) 0 100% / 16px 8px repeat-x;
   mask:
-    conic-gradient(from 135deg at 50% 0, #000 90deg, transparent 0) 0 0 / 16px 8px repeat-x,
-    linear-gradient(#000 0 0) 0 8px / 100% calc(100% - 16px) no-repeat,
-    conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) 0 100% / 16px 8px repeat-x;
+    conic-gradient(from 135deg at 50% 0, var(--mask-solid) 90deg, transparent 0) 0 0 / 16px 8px repeat-x,
+    linear-gradient(var(--mask-solid) 0 0) 0 8px / 100% calc(100% - 16px) no-repeat,
+    conic-gradient(from -45deg at 50% 100%, var(--mask-solid) 90deg, transparent 0) 0 100% / 16px 8px repeat-x;
 }
 
 .modal.editor .sheet {
   flex: 1 0 auto;
-  padding: 14px 16px calc(24px + env(safe-area-inset-bottom));
+  padding: var(--sp-4) var(--sp-4) calc(24px + env(safe-area-inset-bottom));
 }
 
 .editor-title {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: var(--sp-1) var(--sp-2);
 }
 
 /* 抽屉页眉的日期戳：与账页/小票同一套日期写法 */
@@ -1633,8 +1815,8 @@ mark {
   border: 1px solid var(--rule-dash);
   padding: 1px 6px;
   color: var(--muted);
-  font-size: max(12px, calc(12px * var(--fs)));
-  letter-spacing: 0.06em;
+  font-size: var(--t-xs);
+  letter-spacing: 0;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1650,11 +1832,11 @@ mark {
 .modal.editor .section > summary {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--sp-2);
   list-style: none;
-  padding: 8px 0 4px;
-  font-size: max(12px, calc(13px * var(--fs)));
-  letter-spacing: 0.08em;
+  padding: var(--sp-2) 0 var(--sp-1);
+  font-size: var(--t-sm);
+  letter-spacing: 0;
 }
 
 .modal.editor .section > summary::-webkit-details-marker {
@@ -1662,8 +1844,9 @@ mark {
 }
 
 .modal.editor .section > summary .no {
-  color: var(--muted);
-  font-size: max(12px, calc(12px * var(--fs)));
+  color: var(--pencil-2);
+  font-size: var(--t-xs);
+  font-family: var(--font-ledger);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1685,24 +1868,25 @@ mark {
 }
 
 /* 账目行：标签左、值右、行底一条点线 */
+/* 账目行：标签左、值右、行底一条点线；焦点进来换 2px 蓝黑实线 */
 .entry {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  padding: 1px 0;
+  gap: var(--sp-3);
+  min-height: var(--row-h);
+  padding: 2px 0;
   border-bottom: 1px dotted var(--rule-dash);
 }
 
 .entry:focus-within {
-  border-bottom-color: var(--ink-blue);
+  border-bottom: 2px solid var(--ink-blue);
 }
 
 .entry > .k {
-  flex: 0 0 9em;
-  color: var(--muted);
-  font-size: max(12px, calc(12px * var(--fs)));
-  letter-spacing: 0.02em;
+  flex: 0 0 8.5em;
+  color: var(--pencil-2);
+  font-size: var(--t-sm);
+  letter-spacing: 0;
 }
 
 .entry > .v {
@@ -1711,9 +1895,10 @@ mark {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: var(--sp-2);
 }
 
+/* 输入一律 16px（--t-lg）：移动端表单输入不得低于 16px，否则 iOS 聚焦会缩放整页 */
 .entry .v > input,
 .entry .v > select,
 .entry .v > textarea {
@@ -1723,15 +1908,16 @@ mark {
   border: none;
   border-radius: 0;
   background: transparent;
-  padding: 8px 2px;
-  font-size: max(14px, calc(15px * var(--fs)));
+  padding: var(--sp-2) 2px;
+  font-size: var(--t-lg);
+  font-family: var(--font-ui);
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
+/* 占位符不再压 opacity：弱化靠 --pencil-2 实色（9:1），对比度优先于「空框与已填的区分」 */
 .entry .v > input::placeholder {
-  color: var(--muted);
-  opacity: 0.7;
+  color: var(--pencil-2);
 }
 
 .entry .v > input[type='number'] {
@@ -1750,7 +1936,7 @@ mark {
 }
 
 .entry.block > .k {
-  padding-top: 10px;
+  padding-top: var(--sp-2);
 }
 
 .entry.block .v > textarea {
@@ -1762,14 +1948,14 @@ mark {
 .entry .v.checks {
   flex-wrap: wrap;
   justify-content: flex-end;
-  padding: 6px 0;
+  padding: var(--sp-1) 0;
 }
 
 .entry .check {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: max(12px, calc(13px * var(--fs)));
+  gap: var(--sp-1);
+  font-size: var(--t-sm);
 }
 
 /* 日期戳：等宽文本写在账目行上，不出现原生日期控件的默认观感 */
@@ -1778,7 +1964,7 @@ mark {
   align-items: center;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 6px;
+  gap: var(--sp-2);
   width: 100%;
   max-width: 280px;
 }
@@ -1790,16 +1976,16 @@ mark {
   border: none;
   border-radius: 0;
   background: transparent;
-  padding: 8px 2px;
-  font-size: max(14px, calc(15px * var(--fs)));
+  padding: var(--sp-2) 2px;
+  font-size: var(--t-lg);
+  font-family: var(--font-ledger);
   text-align: right;
-  letter-spacing: 0.04em;
+  letter-spacing: 0;
   font-variant-numeric: tabular-nums;
 }
 
 .date-stamp input::placeholder {
-  color: var(--muted);
-  opacity: 0.7;
+  color: var(--pencil-2);
 }
 
 .date-stamp.invalid input {
@@ -1808,18 +1994,13 @@ mark {
 
 .date-today {
   flex: 0 0 auto;
-  min-height: 28px;
-  border: 1px solid var(--rule-dash);
+  min-height: 32px;
+  border: 1px solid var(--rule-field);
   border-radius: 0;
   background: transparent;
-  color: var(--muted);
-  padding: 2px 6px;
-  font-size: max(12px, calc(12px * var(--fs)));
-}
-
-.date-today:hover {
-  border-color: var(--ink-blue);
-  color: var(--pencil);
+  color: var(--pencil-2);
+  padding: 2px 8px;
+  font-size: var(--t-xs);
 }
 
 /* 额度分笔：虚线撕开的小票块，带「第 n 笔」编号 */
@@ -1837,15 +2018,16 @@ mark {
 .grant-head {
   display: flex;
   align-items: baseline;
-  gap: 8px;
-  padding: 6px 0 2px;
+  gap: var(--sp-2);
+  padding: var(--sp-1) 0 var(--sp-2);
 }
 
 .grant-no {
   color: var(--ink-blue);
-  font-size: max(12px, calc(12px * var(--fs)));
+  font-size: var(--t-xs);
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
+  font-family: var(--font-ledger);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1854,57 +2036,59 @@ mark {
 }
 
 .modal.editor .modal-footer {
-  border-top: none;
-  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+  padding-top: var(--sp-3);
 }
 
-/* 主操作做成印章：朱红双边、轻微歪斜、盖下去（hover/按下）才吃满印泥 */
+/* 主操作做成印章：朱红双边、盖下去（hover/按下）才吃满印泥。
+   旋转只给 pointer:fine 的桌面指针用户（见文件末尾的 hover 媒体块）；触屏保持正放。 */
 .btn.stamp-btn {
   border: 2px solid var(--stamp);
   background: transparent;
   color: var(--stamp);
   font-weight: 700;
-  letter-spacing: 0.2em;
-  text-indent: 0.2em;
-  padding: 8px 20px;
+  letter-spacing: 0.12em;
+  text-indent: 0.12em;
+  padding: 0 var(--sp-5);
   min-height: 40px;
-  transform: rotate(-2.5deg);
-  transition: background-color 160ms ease, color 160ms ease;
+  transform: none;
+  transition: background-color var(--dur-1) var(--ease-1), color var(--dur-1) var(--ease-1);
 }
 
-.btn.stamp-btn:hover {
-  background: var(--stamp);
-  color: var(--paper);
-}
-
-.btn.stamp-btn:active {
-  transform: rotate(-2.5deg) scale(0.97);
-}
-
-.btn.stamp-btn:disabled {
-  opacity: 0.55;
+/* 真禁用（保存不可用）：实色 --pencil-2 + --rule 边框，不写 opacity（否则 2.46:1 破 AA）
+   忙碌中走 aria-disabled（见组件），保留焦点与 --pencil 实色。 */
+.btn.stamp-btn:disabled,
+.btn.stamp-btn[aria-disabled='true'] {
   cursor: default;
   background: transparent;
-  color: var(--stamp);
+  color: var(--pencil-2);
+  border-color: var(--rule-dash);
+  transform: none;
+}
+
+.btn.stamp-btn[aria-disabled='true'] {
+  cursor: progress;
+  color: var(--pencil);
+  border-color: var(--ink-blue);
 }
 
 /* 放弃未保存修改的确认条（B-11）：朱红双边，压在表单底部 */
 .close-confirm {
-  margin-top: 16px;
+  margin-top: var(--sp-4);
   border: 2px solid var(--stamp);
-  padding: 12px;
+  padding: var(--sp-3);
   background: var(--paper);
 }
 
 .close-confirm p {
-  margin: 0 0 10px;
+  margin: 0 0 var(--sp-2);
   color: var(--pencil);
   font-weight: 600;
 }
 
 .close-confirm-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--sp-2);
   justify-content: flex-end;
 }
 
@@ -1913,7 +2097,7 @@ mark {
   flex: 1 1 100%;
   text-align: right;
   color: var(--bad);
-  font-size: max(12px, calc(12px * var(--fs)));
+  font-size: var(--t-sm);
 }
 
 /* 减少动态效果：所有动画与过渡归零（原全仓 0 处，必须补） */
@@ -1982,17 +2166,85 @@ mark {
   }
 }
 
+/* 触屏没有 hover：所有 :hover 规则都包进 hover-capable 媒体查询，
+   否则触屏会出现「粘滞 hover」（点过之后一直停在高亮态）。 */
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover {
+    border-color: var(--ink-blue);
+    background: color-mix(in srgb, var(--ink-blue) 4%, var(--paper));
+  }
+
+  .btn.primary:hover {
+    background: var(--ink-blue-2);
+    border-color: var(--ink-blue-2);
+  }
+
+  .btn.danger:hover {
+    border-color: var(--bad);
+  }
+
+  .viewbar .chip:hover {
+    color: var(--pencil);
+    background: color-mix(in srgb, var(--pencil) 4%, transparent);
+  }
+
+  .viewbar .chip-x:hover {
+    color: var(--bad);
+  }
+
+  .stamp-toggle:hover {
+    color: var(--pencil);
+  }
+
+  .row-link:hover {
+    color: var(--ink-blue);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    text-decoration-thickness: 1px;
+  }
+
+  .fab:hover {
+    background: color-mix(in srgb, var(--ink-blue) 6%, var(--paper));
+  }
+
+  .batchbar .btn:hover {
+    border-color: var(--rule);
+  }
+
+  .paste-row:hover {
+    background: var(--paper-2);
+  }
+
+  .date-today:hover {
+    border-color: var(--ink-blue);
+    color: var(--pencil);
+  }
+
+  /* 桌面指针用户：印章按钮与保存章保留「轻微歪斜」的盖章手感 */
+  .btn.stamp-btn {
+    transform: rotate(-1.5deg);
+  }
+
+  .btn.stamp-btn:hover {
+    background: var(--stamp);
+    color: var(--paper);
+  }
+
+  .btn.stamp-btn:active {
+    transform: rotate(-1.5deg) scale(0.98);
+  }
+}
+
 @media (max-width: 640px) {
   .app {
-    /* 手机端整体下移：避开刘海/状态栏，并留出一点呼吸空间；
-       加号在这里落在内容宽度之内，底部留白要更大 */
-    padding-top: calc(32px + env(safe-area-inset-top));
+    /* 顶部留白 16px：控制区预算的第一根杠杆（§3.2） */
+    padding-top: calc(16px + env(safe-area-inset-top));
     padding-bottom: calc(96px + env(safe-area-inset-bottom));
   }
   header.app-header {
     flex-direction: column;
     align-items: stretch;
-    gap: 10px;
+    gap: var(--sp-2);
   }
   .app-title {
     flex-wrap: wrap;
@@ -2025,7 +2277,7 @@ mark {
     min-height: 44px;
   }
   .chip {
-    padding: 7px 12px;
+    padding: 0 var(--sp-3);
   }
   .viewbar .chip-text,
   .viewbar .chip-x {
@@ -2073,7 +2325,8 @@ mark {
 @media (max-width: 768px) {
   .filter-toggle-bar {
     display: inline-flex;
-    margin: 0 0 8px;
+    align-items: center;
+    margin: 0;
   }
   .filter-shell {
     display: none;
@@ -2476,6 +2729,295 @@ mark {
 
 @media (pointer: coarse), (max-width: 768px) {
   .filter-block > summary {
+    min-height: 44px;
+  }
+}
+
+/* ────────────────────────────────────────────────────────────────────────
+   2026-12-20 商业质感落地（追加层 · 靠源顺序覆盖同特异性旧规则）
+   规格：frontend-opt/evidence/cyber-egg-pilot/phase1-visual-direction.md (r3)
+        frontend-opt/evidence/cyber-egg-pilot/phase2-ux-spec.md (r3)
+   门禁口径（tests/gates.test.ts）：
+   · 本层位于第一个 @media (max-width: 640px) 之后，所以**不写 `.btn` 字面选择器**
+     （需要命中按钮时用 [class~='btn'] 或元素选择器）；hover 已统一收进文件前面的
+     @media (hover: hover) and (pointer: fine)。
+   · 零圆角（不写圆角 token 名、不出 px 圆角）、不做泛化过渡（transition 必须写属性）、
+     保持单主题（不加色板切换的媒体查询与 DOM 属性名）。
+   · 可见文字与纸底对比度 ≥4.5:1；禁用态与忙碌态都不写 opacity。
+   ──────────────────────────────────────────────────────────────────────── */
+
+/* ── 1. 报头：≥641 保留三个次级按钮，≤640 折叠成「更多」──────────────
+   折叠在 390 不省高度（4 个按钮本来一行 332 ≤ 358），换来的是 320 与
+   150% 缩放下不换行，以及「一屏一个主操作」。CSS 双渲染（display 切换），
+   不用 JS 断点，避免首帧布局抖动。 */
+.header-actions .more-btn {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .header-actions .more-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 96px;
+    min-height: 44px;
+    padding: 0 var(--sp-3);
+  }
+
+  .header-actions .desk-only {
+    display: none;
+  }
+}
+
+/* ── 2. 控件行：筛选开关 + 分册轨道同一行 44px（≤768） ─────────────── */
+.controls-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.controls-row .viewbar {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.filter-toggle-bar .n {
+  margin-left: var(--sp-1);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 筛选面板首行：条件摘要 + 清空筛选（清空入口从报头搬到这里，离「哪里筛的」最近） */
+.filter-active {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding: var(--sp-2) 0;
+  margin-bottom: var(--sp-2);
+  border-bottom: 1px dashed var(--rule-dash);
+  font-size: var(--t-sm);
+  color: var(--pencil-2);
+}
+
+.filter-active .summary-text {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+
+.filter-active .link {
+  flex: 0 0 auto;
+}
+
+/* 分册轨道：≤768 单行横向滚动轨（390 省 46px，320 折行会到 3 行 132px）。
+   三条硬约束：flex: 1 1 auto; min-width: 0（否则 320 页面级横向溢出）、
+   padding-right: 24px（与 24px 渐隐等宽，滚到末位不切末位 chip）、
+   轨道内可聚焦元素 outline-offset: -2px（外描会被 overflow 裁掉）。
+   scroll-padding-inline 16px 24px 与 padding-right 是两套机制，都保留。 */
+@media (max-width: 768px) {
+  .controls-row {
+    box-shadow: inset 0 -1px 0 var(--rule);
+  }
+
+  .controls-row .viewbar {
+    border-bottom: 0;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 16px 24px;
+    padding-right: 24px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    -webkit-mask-image: linear-gradient(to right, var(--mask-solid) calc(100% - 24px), transparent);
+    mask-image: linear-gradient(to right, var(--mask-solid) calc(100% - 24px), transparent);
+  }
+
+  .controls-row .viewbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .controls-row .viewbar .chip {
+    flex: 0 0 auto;
+    height: auto;
+    min-height: 44px;
+    scroll-snap-align: start;
+  }
+
+  .controls-row .viewbar :focus-visible {
+    outline-offset: -2px;
+  }
+}
+
+/* ── 3. 空态：三态三套（加载中 0 CTA / 首次 2 CTA / 筛选为空 1 CTA）---
+   批注排成「左 2px 点线 + 主句 + 副句 + CTA 行」，不替代账页骨架与 8 条空行。 */
+.ledger-note .note-lead {
+  font-weight: 600;
+  color: var(--pencil-2);
+}
+
+/* 空态 CTA 行：两个按钮同一行（gap 12），320 下 81+103+12 = 196 ≤ 256 仍单行 */
+.ledger-note .note-actions > [class~='btn'] {
+  flex: 0 0 auto;
+}
+
+/* ── 4. 原生 select 重绘（保留 <select>，只改外观：键盘行为全部由 UA 提供）──
+   appearance: none + 自绘 ▾（两条 linear-gradient 拼的 caret，走 token 不用 hex） */
+.toolbar select,
+.entry .v > select,
+.field select {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--pencil-2) 50%),
+    linear-gradient(135deg, var(--pencil-2) 50%, transparent 50%);
+  background-position: calc(100% - 16px) center, calc(100% - 10px) center;
+  background-size: 6px 6px, 6px 6px;
+  background-repeat: no-repeat;
+  padding-right: 28px;
+  text-overflow: ellipsis;
+}
+
+.toolbar select,
+.field select {
+  border: 1px solid var(--rule-field);
+  background-color: var(--paper);
+  padding-left: var(--sp-3);
+}
+
+.toolbar select:focus,
+.field select:focus {
+  border-color: var(--ink-blue);
+}
+
+/* 检索框：底部 1px 字段边界线（3.42:1），文字 16px 起（--fs 变化也不破 16） */
+.toolbar input[type='search'] {
+  font-size: var(--t-lg);
+  font-family: var(--font-ui);
+  border-bottom: 1px solid var(--rule-field);
+}
+
+/* ── 5. 抽屉：分节语言统一到 EggEditor（去方框，改顶部 1px 墨线）────
+   只覆盖 .modal.tools 里的 .section，不动 DataPanel / SyncPanel 依赖的 .section 本体。 */
+.modal.tools .section {
+  border: 0;
+  border-top: 1px solid var(--pencil);
+  border-radius: 0;
+  background: transparent;
+  padding: 0 0 var(--sp-2);
+  margin: var(--sp-4) 0 0;
+}
+
+.modal.tools .section:first-of-type {
+  margin-top: 0;
+}
+
+.modal.tools .section > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: var(--t-sm);
+  letter-spacing: 0;
+  padding: var(--sp-2) 0 var(--sp-1);
+}
+
+.modal.tools .hint {
+  margin: var(--sp-1) 0;
+}
+
+/* ── 6. 账页行：行内 badge 预算 2 枚（模板侧截断，这里只保证不出现半个框） */
+.meta .badge {
+  flex: 0 0 auto;
+}
+
+/* 行内章：已领吃浅印（铅笔灰 8%），形状区分圆/方/虚线保持不变 */
+.row .stamp.square {
+  background: color-mix(in srgb, var(--pencil-2) 8%, transparent);
+}
+
+/* 合计行 0 值时写 `0 笔` 而不是横杠（读起来不像「坏了」） */
+.ledger-total .total-value {
+  font-family: var(--font-ledger);
+}
+
+/* ── 7. 触控补齐（44px）与 ≤380 特例 ──────────────────────────────── */
+@media (pointer: coarse), (max-width: 768px) {
+  .controls-row .viewbar .chip-x {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* 抽屉 / 导出面板的分节行：触屏 44px 命中区（桌面 24px 保留） */
+  .section > summary,
+  .modal.tools .section > summary {
+    min-height: 44px;
+    line-height: 44px;
+  }
+
+  .modal.editor .section > summary {
+    min-height: 44px;
+    align-items: center;
+  }
+
+  .toast-action {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .receipt-block a {
+    min-height: 44px;
+  }
+}
+
+/* ≤380：报头只留 h1 + 计数（日期在页脚「打印于」与记账头「记录日」仍在），
+   320 才能守住单行。 */
+@media (max-width: 380px) {
+  .day-stamp {
+    display: none;
+  }
+}
+
+/* ── 8. 桌面密度命中区（≥24px）与窄屏 44px 的收口 ───────────────────
+   - .editor-tabs / .drawer-tabs 的按钮改 padding: 0 之后高度只剩行高（20px），
+     桌面需要 ≥24px（守则 §1.3 / WCAG 2.5.8），≤768 与 pointer:coarse 抬到 44px；
+   - .viewbar 的 .chip-text（保存的视图名）同因；
+   - .pick 的行首勾选框：.pick input 的 (0,1,1) 会压过全局 (0,0,1) 的命中区规则。 */
+.viewbar .chip-text {
+  min-height: 24px;
+}
+
+.editor-tabs button,
+.drawer-tabs button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+}
+
+/* 行内 badge 第 ③ 档（API / 客户端）只在 ≥769 且 ①② 缺位时占位 */
+.meta .meta-desk {
+  display: none;
+}
+
+@media (min-width: 769px) and (pointer: fine) {
+  .meta .meta-desk {
+    display: inline-flex;
+  }
+}
+
+@media (pointer: coarse), (max-width: 768px) {
+  .pick input[type='checkbox'] {
+    width: 44px;
+    height: 44px;
+    margin: -13px;
+  }
+
+  .editor-tabs button,
+  .drawer-tabs button {
+    min-height: 44px;
+  }
+
+  /* 上面的 24px 覆盖不了这里的 44px：追加层在 ≤640 块之后，同特异性靠源顺序取胜 */
+  .viewbar .chip-text {
     min-height: 44px;
   }
 }

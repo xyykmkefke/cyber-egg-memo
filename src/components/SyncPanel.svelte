@@ -52,6 +52,7 @@
   }
 
   async function saveOnly(): Promise<void> {
+    if (busy) return;
     notice = '';
     if (!validate()) return;
     const config = await saveSyncConfig({ token, gistId, deviceId });
@@ -61,6 +62,7 @@
   }
 
   async function run(): Promise<void> {
+    if (busy) return;
     notice = '';
     error = '';
     diagnosis = null;
@@ -89,6 +91,7 @@
   }
 
   async function forget(): Promise<void> {
+    if (busy) return;
     if (!window.confirm('清除本机保存的 Token？Gist 与其中数据不会被删除。')) return;
     await clearSyncConfig();
     token = '';
@@ -106,6 +109,7 @@
   }
 
   async function choose(conflictId: string, choice: 'local' | 'remote'): Promise<void> {
+    if (busy) return;
     busy = true;
     error = '';
     diagnosis = null;
@@ -156,11 +160,26 @@
       </label>
 
       <div class="button-row">
-        <button class="btn primary" on:click={() => void run()} disabled={busy}>
+        <button
+          class="btn primary"
+          on:click={() => void run()}
+          aria-disabled={busy ? 'true' : undefined}
+          aria-busy={busy ? 'true' : undefined}
+        >
           {busy ? '同步中…' : '保存并同步'}
         </button>
-        <button class="btn" on:click={() => void saveOnly()} disabled={busy}>仅保存</button>
-        <button class="btn ghost" on:click={() => void forget()} disabled={busy}>清除 Token</button>
+        <button
+          class="btn"
+          on:click={() => void saveOnly()}
+          aria-disabled={busy ? 'true' : undefined}
+          aria-busy={busy ? 'true' : undefined}
+        >仅保存</button>
+        <button
+          class="btn ghost"
+          on:click={() => void forget()}
+          aria-disabled={busy ? 'true' : undefined}
+          aria-busy={busy ? 'true' : undefined}
+        >清除 Token</button>
       </div>
 
       {#if gistId}
@@ -187,7 +206,8 @@
           <div class="hint">{$syncStatus.hint}</div>
         {/if}
         <div class="button-row">
-          <button class="btn" disabled={busy} on:click={() => void run()}>
+          <button class="btn" aria-disabled={busy ? 'true' : undefined}
+            aria-busy={busy ? 'true' : undefined} on:click={() => void run()}>
             {busy ? '同步中…' : '重试同步'}
           </button>
         </div>
@@ -206,10 +226,12 @@
                 · {conflict.localUpdatedAt.slice(0, 16)} / {conflict.remoteUpdatedAt.slice(0, 16)}
               </span>
               <span class="button-row">
-                <button class="btn" disabled={busy} on:click={() => void choose(conflict.id, 'local')}>
+                <button class="btn" aria-disabled={busy ? 'true' : undefined}
+            aria-busy={busy ? 'true' : undefined} on:click={() => void choose(conflict.id, 'local')}>
                   保留本机
                 </button>
-                <button class="btn" disabled={busy} on:click={() => void choose(conflict.id, 'remote')}>
+                <button class="btn" aria-disabled={busy ? 'true' : undefined}
+            aria-busy={busy ? 'true' : undefined} on:click={() => void choose(conflict.id, 'remote')}>
                   保留远端
                 </button>
               </span>
@@ -233,7 +255,8 @@
         {/if}
         {#if diagnosis?.retryable}
           <div class="button-row">
-            <button class="btn" disabled={busy} on:click={() => void run()}>
+            <button class="btn" aria-disabled={busy ? 'true' : undefined}
+            aria-busy={busy ? 'true' : undefined} on:click={() => void run()}>
               {busy ? '重试中…' : '重试同步'}
             </button>
           </div>
