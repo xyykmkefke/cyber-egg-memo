@@ -945,6 +945,25 @@
     </button>
   </div>
 
+  <!-- 桌面页边摘要：账簿正文旁的批注栏；移动端隐藏，不参与网格与 Tab 序 -->
+  <aside class="summary-rail" aria-label="账簿摘要">
+    <div class="rail-head">
+      <span class="rail-kicker">账簿摘要</span>
+      <strong class="rail-date">{today}</strong>
+    </div>
+    <div class="stat-row">
+      <div class="stat"><span class="stat-n">{filtered.length}</span><span>当前记录</span></div>
+      <div class="stat"><span class="stat-n">{claimableCount}</span><span>可领</span></div>
+      <div class="stat"><span class="stat-n">{claimedCount}</span><span>已领</span></div>
+    </div>
+    <div class="rail-rule"></div>
+    <p class="rail-line"><span>账页状态</span><b>{conditions > 0 ? `筛选 ${conditions} 项` : '全部记录'}</b></p>
+    {#if conditions > 0}
+      <p class="rail-summary">当前条件：{summaryText}</p>
+    {/if}
+    <p class="rail-note">{countText}。</p>
+  </aside>
+
   {#if conditions > 0}
     <!-- 条件摘要常显在控件行下：面板收起时也能看到「为什么只剩这些」并一键清空（T5） -->
     <div class="filter-active">
@@ -1062,9 +1081,9 @@
         <p class="note-sub">新记的一笔会从 001 号开始排。</p>
       </div>
       <div class="note-actions">
-        <button class="btn primary" on:click={() => openNew('single')}>记一笔</button>
         <button class="btn" on:click={() => openNew('paste')}>批量粘贴</button>
       </div>
+      <p class="note-hint">或点右上角「记一笔」开始第一笔。</p>
     </div>
   {:else if filtered.length === 0}
     <!-- 筛选为空：1 个 CTA（清空筛选）+ 动态条件摘要，说清为什么空了 -->

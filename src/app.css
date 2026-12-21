@@ -4235,3 +4235,60 @@ header.app-header.scrolled::after {
     display: none;
   }
 }
+
+/* ==========================================================================
+   2026-12-21 · 设计升级：Margin Ledger（页边账簿）
+   —— 桌面把单列账页拆成「账簿主体 + 页边摘要」；移动端保持原布局。
+      三个「记一笔」收敛为刊头唯一主按钮，FAB 保留 DOM 但不再显示。
+   ========================================================================== */
+.summary-rail { display: none; }
+.note-hint { margin: 2px 0 0; font-size: var(--t-xs); color: var(--muted); }
+.fab { visibility: hidden; opacity: 0; pointer-events: none; }
+
+@media (min-width: 1024px) {
+  .app {
+    max-width: 1240px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 280px;
+    column-gap: 28px;
+    align-items: start;
+  }
+  .app > *:not(.summary-rail) { grid-column: 1; min-width: 0; }
+  .summary-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    grid-column: 2;
+    grid-row: 1 / span 20;
+    align-self: start;
+    position: sticky;
+    top: 88px;
+    padding: 16px;
+    border: 1px solid var(--rule);
+    border-radius: var(--r-panel);
+    background: var(--paper-3);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--pencil) 6%, transparent);
+  }
+  .summary-rail .rail-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--rule-dash);
+  }
+  .rail-kicker { font-size: var(--t-xs); letter-spacing: 0.08em; color: var(--muted); }
+  .rail-date { font-family: var(--font-ledger); font-size: var(--t-sm); font-weight: 600; color: var(--pencil); }
+  .summary-rail .stat-row { gap: 12px; margin-bottom: 0; flex-wrap: nowrap; align-items: flex-start; }
+  .summary-rail .stat { flex: 1; min-width: 0; }
+  .summary-rail .stat-n { font-size: var(--t-2xl); }
+  .summary-rail .stat span:last-child { font-size: var(--t-xs); color: var(--muted); white-space: nowrap; }
+  .rail-rule { height: 1px; background: var(--rule-dash); margin: 2px 0; }
+  .rail-line { display: flex; justify-content: space-between; gap: 8px; margin: 0; font-size: var(--t-sm); color: var(--muted); }
+  .rail-line b { color: var(--pencil); font-weight: 600; }
+  .rail-summary,
+  .rail-note { margin: 0; font-size: var(--t-xs); line-height: 1.55; color: var(--muted); overflow-wrap: anywhere; }
+  .ledger-head { position: sticky; top: 72px; z-index: 5; background: var(--paper); }
+  .ledger-note { margin: var(--sp-2) auto; }
+  .ledger-foot { grid-column: 1; }
+}
