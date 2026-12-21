@@ -198,3 +198,11 @@
 - v1.9.4：桌面 1024+ 双栏「页边账簿」——账簿主体 + 280px sticky 摘要栏，页脚合计移入侧栏，空态降为单一次要 CTA，FAB 保留 DOM 但全宽隐藏；topControl 21.8%。
 - v1.9.5：`nextCheckpoint` 生命周期检查点（未领看领取窗、已领看使用/额度、用完/失效 quiet）+ 凭证「下一步」；纯文本同步线（30s 时钟 + pending aria）；topControl 28%（<30% 红线）。
 - 验证：`npm run verify` **352 tests** + build 通过；`ux-round2-20261221/release-cyber-egg` gatekeeper PASSED（APCA 0 / 遮挡 0 / 拥挤 0）。
+
+### 2026-12-21 晚：R4-B 收口（空态彻底化 / 筛选收敛 / toast 归底部）
+
+- 空态彻底化：`filtered.length === 0`（0 条或当前筛选 0 条）时不再渲染账页表头（`# 平台 项目…`）、合计行、分页行，整页只留一张空态卡（首跑「账页还是空的」/ 筛选为空「没有符合条件的记录」+ 清空筛选）。有数据时表骨架与原来完全一致；空态卡上边距收紧（`sp-6`→`sp-3`）贴近筛选行。
+- 0 条收敛筛选：空账本（`$offers.length===0`，首跑）时 `ViewBar` 只露「全部 / 可领 / 已领」三个主胶囊，隐藏「+ 保存当前视图 / 管理」两个管理项（管理入口仍可从「⋯」→ 分册管理到达）；其余时限 / 待复核预设保留定义，有记录后重新出现。**未改 URL 契约**、未删预设。筛选为空（有记录但条件命中 0 条）不触发收敛，保持全套胶囊供切换。
+- toast 归底部：桌面改为底部居中 `bottom: calc(16px + env(safe-area-inset-bottom))`（居中走 `left/right:0 + margin auto + fit-content`，刻意不用 transform，避免与 `toast-in` 关键帧的 translateY 互相覆盖）；≤900 px 保留「底部上移让位」（`76px + safe-area`）；撤销 8s 窗口与 hover/focus 暂停续时逻辑不变。
+- 验证：`NODE_OPTIONS= npm run verify` 通过（svelte-check 0/0，vitest 352/352，build 成功）。截图：`frontend-opt/evidence/audit-round3-20261221/r4b/`（`empty-desktop-1440.png` / `empty-mobile-390.png` / `toast-desktop-1440.png`）。
+- 未改测试：现无用例断言空态下的表骨架，无需更新断言。

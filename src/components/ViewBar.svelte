@@ -3,6 +3,9 @@
 
   export let filter: FilterState;
   export let views: SavedView[];
+  /** 空账本（首跑 0 条）时收敛成三个主胶囊，并隐藏「保存当前视图 / 管理」两个管理项，
+   *  减少首跑噪点。非空时（compact=false）行为与原来完全一致。 */
+  export let compact = false;
   export let onApply: (filter: FilterState) => void;
   export let onSave: () => void;
   export let onDelete: (id: string) => void;
@@ -21,6 +24,11 @@
     { id: 'review', name: '待复核', make: () => ({ ...defaultFilter(), review: 'due' }) },
     { id: 'none', name: '无期限', make: () => ({ ...defaultFilter(), deadline: 'none' }) }
   ];
+
+  /** 空账本时只露「全部 / 可领 / 已领」三个主胶囊；其余时限/待复核预设仍保留定义，
+   *  有记录后再全部出现。保存视图与管理入口分别可经「⋯」工具抽屉的分册管理到达。 */
+  const compactIds = new Set(['all', 'open', 'claimed']);
+  $: shownPresets = compact ? presets.filter((p) => compactIds.has(p.id)) : presets;
 
   function isActive(preset: { make: () => FilterState }): boolean {
     return JSON.stringify(preset.make()) === JSON.stringify(filter);
@@ -42,7 +50,7 @@
 </script>
 
 <div class="viewbar" on:focusin={onRailFocusIn}>
-  {#each presets as preset (preset.id)}
+  {#each shownPresets as preset (preset.id)}
     <button
       class="chip"
       class:on={isActive(preset)}
@@ -72,6 +80,8 @@
     {/each}
   {/if}
 
-  <button class="chip add" on:click={onSave}>+ 保存当前视图</button>
-  <button class="chip" on:click={onManage}>管理</button>
+  {#if !compact}
+    <button class="chip add" on:click={onSave}>+ 保存当前视图</button>
+    <button class="chip" on:click={onManage}>管理</button>
+  {/if}
 </div>

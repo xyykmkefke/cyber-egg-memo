@@ -1298,13 +1298,17 @@ input[type='radio']:focus-visible::before {
   text-decoration-color: color-mix(in srgb, var(--bad) 60%, transparent);
 }
 
-/* toast：左侧 2px 墨条 + 1px 墨线框；焦点/悬停进来自动暂停计时（js 侧） */
+/* toast：左侧 2px 墨条 + 1px 墨线框；焦点/悬停进来自动暂停计时（js 侧）。
+   桌面底部居中（与其余四仓一致）：不压刊头的「记一笔」，也不压页脚右端（净空 16px）。
+   居中用 left/right:0 + margin auto + fit-content，不用 transform——避免与 toast-in
+   关键帧里的 translateY 相互覆盖（transform 只会保留动画最后一帧）。 */
 .toast {
   position: fixed;
-  /* 落在报头之下、页签行右侧的空白处：不压报头的日期戳与「同步」按钮，
-     也不压账页末尾的合计行与页脚（这两处都承载数据）。窄屏回落到记账笔上方。 */
-  top: calc(76px + env(safe-area-inset-top));
-  right: 24px;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: fit-content;
+  bottom: calc(16px + env(safe-area-inset-bottom));
   background: var(--paper);
   border: 1px solid var(--pencil);
   color: var(--pencil);
@@ -1322,9 +1326,11 @@ input[type='radio']:focus-visible::before {
 
 @media (max-width: 900px) {
   .toast {
-    top: auto;
-    right: 16px;
+    /* 移动 / 平板：贴底但上移让出底部操作区（FAB 旧位 / 批量条），横向撑满 */
     left: 16px;
+    right: 16px;
+    width: auto;
+    margin-inline: 0;
     bottom: calc(76px + env(safe-area-inset-bottom));
     max-width: none;
   }
@@ -2555,13 +2561,9 @@ input[type='radio']:focus-visible::before {
     align-items: center;
   }
 
-  /* toast 回到顶部：底部固定位会压住账页行与记账抽屉的表单字段 */
+  /* toast 在窄屏仍是底部（让出底部操作区），只把撤销按钮推到最右撑满整行；
+     位置由 ≤900 的底部规则统一管理，不再回顶部。 */
   .toast {
-    top: calc(6px + env(safe-area-inset-top));
-    bottom: auto;
-    left: 8px;
-    right: 8px;
-    max-width: none;
     justify-content: space-between;
   }
 }
@@ -3670,7 +3672,7 @@ header.app-header.scrolled::after {
   text-align: center;
   gap: var(--sp-2);
   max-width: 440px;
-  margin: var(--sp-6) auto;
+  margin: var(--sp-3) auto var(--sp-4);
   padding: var(--sp-5) var(--sp-5) var(--sp-4);
   border: 1px solid var(--rule);
   border-radius: var(--r-sheet);

@@ -952,6 +952,7 @@
     <ViewBar
       {filter}
       views={$savedViews}
+      compact={$offers.length === 0}
       onApply={(next) => (filter = next)}
       onSave={() => void handleSaveView()}
       onDelete={(id) => void handleDeleteView(id)}
@@ -1136,15 +1137,18 @@
 
   <span id="main" tabindex="-1"></span>
 
-  <!-- 账页表头：空态同样保留，空白账页也要有列头 -->
-  <div class="ledger-head" aria-hidden="true">
-    <span class="num">#</span>
-    <span>平台</span>
-    <span>项目</span>
-    <span class="num amount-col">额度</span>
-    <span class="num">截止</span>
-    <span class="num">状态</span>
-  </div>
+  <!-- 账页表头 / 合计 / 分页只在有记录时出现：0 条时不再渲染空骨架，
+       整页只留一张空态卡，避免同屏两个「空」信号（R4-B）。 -->
+  {#if filtered.length > 0}
+    <div class="ledger-head" aria-hidden="true">
+      <span class="num">#</span>
+      <span>平台</span>
+      <span>项目</span>
+      <span class="num amount-col">额度</span>
+      <span class="num">截止</span>
+      <span class="num">状态</span>
+    </div>
+  {/if}
 
   {#if filtered.length > 0}
     <!-- 筛选 / 视图切换后结果淡入（T12）：{filterSig} 只在筛选变化时重建，勾选不重放动画 -->
@@ -1191,27 +1195,29 @@
     </div>
   {/if}
 
-  <!-- 合计行：合计 + 横向点线引到右对齐的值（行线弱化为浅线） -->
-  <div class="ledger-total" aria-hidden="true">
-    <span class="cell no"></span>
-    <span class="cell"></span>
-    <div class="cell total-line">
-      <span class="total-label">合计</span>
-      <span class="leader"></span>
-      <span class="total-value">{filtered.length === 0 ? '0 笔' : `共 ${filtered.length} 笔`}</span>
+  <!-- 合计行：合计 + 横向点线引到右对齐的值（行线弱化为浅线）；0 条时随骨架一起隐藏 -->
+  {#if filtered.length > 0}
+    <div class="ledger-total" aria-hidden="true">
+      <span class="cell no"></span>
+      <span class="cell"></span>
+      <div class="cell total-line">
+        <span class="total-label">合计</span>
+        <span class="leader"></span>
+        <span class="total-value">{`共 ${filtered.length} 笔`}</span>
+      </div>
+      <span class="cell"></span>
+      <span class="cell"></span>
     </div>
-    <span class="cell"></span>
-    <span class="cell"></span>
-  </div>
 
-  <!-- 页脚：页码 + 合计统计条，小票收尾 -->
-  <footer class="ledger-foot" bind:this={footEl}>
-    <span class="foot-cell">第 {pageNo} 页 / 共 {pageTotal} 页</span>
-    <span class="foot-cell">本页 {visibleOffers.length} 笔</span>
-    <span class="foot-cell">可领 {claimableCount}</span>
-    <span class="foot-cell">已领 {claimedCount}</span>
-    <span class="foot-cell foot-right">打印于 {today}</span>
-  </footer>
+    <!-- 页脚：页码 + 合计统计条，小票收尾；0 条时同样隐藏，空态只剩一张卡 -->
+    <footer class="ledger-foot" bind:this={footEl}>
+      <span class="foot-cell">第 {pageNo} 页 / 共 {pageTotal} 页</span>
+      <span class="foot-cell">本页 {visibleOffers.length} 笔</span>
+      <span class="foot-cell">可领 {claimableCount}</span>
+      <span class="foot-cell">已领 {claimedCount}</span>
+      <span class="foot-cell foot-right">打印于 {today}</span>
+    </footer>
+  {/if}
 
   <button class="fab" aria-label="记一笔" on:click={() => openNew('single')}>+</button>
 </div>
