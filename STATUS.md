@@ -2,7 +2,7 @@
 
 - 状态：已完成
 - 创建日期：2026-11-29
-- 最后更新：2026-12-11
+- 最后更新：2026-12-21
 - 一句话说明：个人用的免费 AI 额度台账，本地优先 PWA，按结构化字段筛选。
 - 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.9.5，支持 Gist 同步）
 - 归档原因（仅已归档时填）：
@@ -191,3 +191,10 @@
 - 追加层位于首个 `@media (max-width: 640px)` 之后，按既有门禁口径不写 `.btn` 字面选择器，改用 `[class~='btn']` 等价命中。
 
 **验证**：`NODE_OPTIONS= npm run verify` 通过（svelte-check 0 errors / 0 warnings，vitest 343/343，vite build 成功）。截图见 `frontend-opt/evidence/modern-ux-20261221/after/cyber-egg/`。
+
+### 2026-12-21 晚：第三轮竞品驱动 UX（v1.9.3–v1.9.5）
+
+- v1.9.3：`⋯ / 记一笔` gap 6→8、分册 chip gap 2→8（只调热区间距，布局尺寸不变）。
+- v1.9.4：桌面 1024+ 双栏「页边账簿」——账簿主体 + 280px sticky 摘要栏，页脚合计移入侧栏，空态降为单一次要 CTA，FAB 保留 DOM 但全宽隐藏；topControl 21.8%。
+- v1.9.5：`nextCheckpoint` 生命周期检查点（未领看领取窗、已领看使用/额度、用完/失效 quiet）+ 凭证「下一步」；纯文本同步线（30s 时钟 + pending aria）；topControl 28%（<30% 红线）。
+- 验证：`npm run verify` **352 tests** + build 通过；`ux-round2-20261221/release-cyber-egg` gatekeeper PASSED（APCA 0 / 遮挡 0 / 拥挤 0）。
