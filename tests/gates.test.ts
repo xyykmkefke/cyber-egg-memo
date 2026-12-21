@@ -177,8 +177,24 @@ describe('账簿形态门禁', () => {
     expect(appCss).not.toMatch(/transition:\s*all/);
   });
 
-  it('零圆角：不再出现 px 圆角（圆形印章/圆点用 % 除外）', () => {
+  it('统一圆角（2026-12-21 现代克制改版）：只用刻度 token，不散落任意 px 圆角', () => {
+    // 旧「零圆角」已按规范 modern-ux-20261221 放宽：控件 8 / 面板 10 / 浮层 12 / 胶囊 999 / 小件 6。
+    // 断言改为「圆角必须走 --r-* 刻度（或 0 / 50% 圆点）」，并锚定规范刻度值本身。
     expect(appCss).not.toMatch(/border-radius:\s*\d+px/);
+    expect(appCss).toMatch(/--r-sm:\s*6px/);
+    expect(appCss).toMatch(/--r-ctl:\s*8px/);
+    expect(appCss).toMatch(/--r-panel:\s*10px/);
+    expect(appCss).toMatch(/--r-sheet:\s*12px/);
+    expect(appCss).toMatch(/--r-pill:\s*999px/);
+    // 追加层不能写 `.btn` 字面选择器（移动端门禁会误判层级），统一用属性选择器等价命中。
+    expect(appCss).toMatch(/\[class~='btn'\]\s*\{[^}]*border-radius:\s*var\(--r-ctl\)/);
+    expect(appCss).toMatch(/\.modal\s*\{[^}]*border-radius:\s*var\(--r-sheet\)/);
+  });
+
+  it('现代交互基线：动效 token 统一为 140ms / 220ms + 单条缓动', () => {
+    expect(appCss).toMatch(/--dur-1:\s*140ms/);
+    expect(appCss).toMatch(/--dur-2:\s*220ms/);
+    expect(appCss).toMatch(/--ease:\s*cubic-bezier\(\s*0?\.2,\s*0,\s*0,\s*1\s*\)/);
   });
 
   it('命令面板已删除，工具抽屉与凭证小票就位', () => {
@@ -229,8 +245,10 @@ describe('触控目标门禁', () => {
     }
   });
 
-  it('移动端检索行与下拉同样达到 44px', () => {
-    expect(mobileBlock).toMatch(/\.toolbar input\[type='search'][^}]*\{[^}]*min-height:\s*44px/);
+  it('移动端检索框（已收进刊头）与筛选下拉同样达到 44px', () => {
+    // 2026-12-21 起检索框从 .toolbar 移到刊头 .header-search（§3.1 ①），断言对象随 DOM 迁移，
+    // 仍然要求移动端检索框与下拉都 ≥44px。
+    expect(mobileBlock).toMatch(/\.header-search input\[type='search'][^}]*\{[^}]*min-height:\s*44px/);
     expect(mobileBlock).toMatch(/\.toolbar select\s*\{[^}]*min-height:\s*44px/);
   });
 });

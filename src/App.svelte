@@ -56,9 +56,6 @@
   /** 首屏与筛选后分批渲染，避免上千条记录一次性重建 DOM。 */
   const PAGE_SIZE = 60;
 
-  /** 空账页铺几条空行：只画行号与横线，没有数据时也读成一张账页。 */
-  const blankLines = [1, 2, 3, 4, 5, 6, 7, 8];
-
   /** 续行上限：账页写不满视口时最多补多少条空行，防止超长列表后拖出无意义的空白页。 */
   const FILL_MAX = 24;
 
@@ -90,6 +87,10 @@
   let toastDeadline = 0;
   let undoAction: { label: string; run: () => Promise<void> } | null = null;
   let renderCount = PAGE_SIZE;
+  /** 吸顶头部滚动超过 8px 后加极浅阴影（T6）。 */
+  let scrolled = false;
+  /** 当前筛选签名：作为 {#key} 让筛选结果切回时淡入（T12），不重建同签名 DOM。 */
+  let filterSig = '';
   /** 打开浮层前聚焦的元素（点击路径），关闭后把焦点还回去；`n` 快捷键路径回退到「记一笔」。 */
   let lastTrigger: HTMLElement | null = null;
   let newBtn: HTMLButtonElement | null = null;
@@ -303,9 +304,16 @@
 
     const onKeydown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        // 弹层内的 Esc 交给焦点陷阱关闭弹层；这里只清空批量选择。
+        // 弹层内的 Esc 交给焦点陷阱关闭弹层；这里只清空批量选择与筛选面板。
         if (modalOpen) return;
         if (selected.size > 0) selected = new Set();
+        if (filtersOpen) filtersOpen = false;
+        return;
+      }
+      // Ctrl/Cmd+K：打开工具抽屉（README 既有承诺，与「⋯」同一入口）
+      if (!modalOpen && commandKeyOf(event) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        openDrawer('settings');
         return;
       }
       if (commandKeyOf(event) || event.altKey) return;
@@ -317,8 +325,7 @@
         openNew();
       } else if (event.key === '/') {
         event.preventDefault();
-        // ≤768 的筛选面板是折叠的（display:none），对不可见元素 focus 无效 → 先展开再等一帧。
-        if (window.matchMedia('(max-width: 768px)').matches) filtersOpen = true;
+        // 搜索框在刊头常显，不再需要先展开筛选面板。
         void tick().then(() => searchInput?.focus());
       }
     };
@@ -328,6 +335,13 @@
     }
 
     window.addEventListener('keydown', onKeydown);
+
+    const onScroll = () => {
+      const next = window.scrollY > 8;
+      if (next !== scrolled) scrolled = next;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
 
     const onOnline = () => autoSync(true);
     window.addEventListener('online', onOnline);
@@ -355,6 +369,7 @@
       window.removeEventListener('unhandledrejection', onRejection);
       window.removeEventListener('error', onError);
       window.removeEventListener('keydown', onKeydown);
+      window.removeEventListener('scroll', onScroll);
       window.removeEventListener('online', onOnline);
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
@@ -426,15 +441,20 @@
   $: pageTotal = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   $: pageNo = Math.max(1, Math.ceil(renderCount / PAGE_SIZE));
 
-  /** 续行编号：接在真实行之后；空账页接在 8 条空行之后。 */
+  /** 续行编号：接在真实行之后（空态是居中卡，不铺空行）。 */
   $: fillNos = Array.from(
     { length: fillRows },
-    (_, index) => (filtered.length === 0 ? blankLines.length : visibleOffers.length) + index + 1
+    (_, index) => visibleOffers.length + index + 1
   );
 
   /** 量一次账页底边到视口底边还剩多少，按行高折算成要补的空行数。
    *  续行渲染在 .ledger 之外，量的是 .ledger 自己的底边，所以不会自激。 */
   function measureFill(): void {
+    // 空态 / 筛选为空：不铺空白账行，账页保持紧凑（T7）。
+    if (filtered.length === 0) {
+      if (fillRows !== 0) fillRows = 0;
+      return;
+    }
     if (!ledgerEl || typeof window === 'undefined') return;
     const lines = ledgerEl.querySelectorAll<HTMLElement>('.row, .ledger-blank-row');
     const lastLine = lines[lines.length - 1];
@@ -466,6 +486,7 @@
     const signature = JSON.stringify(filter);
     if (uiState.filterSignature !== signature) {
       uiState.filterSignature = signature;
+      filterSig = signature;
       renderCount = PAGE_SIZE;
       if (selected.size > 0) selected = new Set();
     }
@@ -509,8 +530,23 @@
     undoAction = undo ?? null;
     // 每次反馈都是新节点（{#key toastNonce}），同一句文案也会被读屏重播。
     toastNonce += 1;
-    armToastTimer(undo ? 8000 : 3200);
+    // 普通提示约 2.4s 消失（T11）；带撤销的保留 8s 操作窗。
+    armToastTimer(undo ? 8000 : 2400);
     if (SYNC_ENABLED) void refreshPending();
+  }
+
+  /** 清除搜索（T5）：清空关键词并把焦点还给搜索框；Esc 在搜索框内走清空 + 失焦。 */
+  function clearSearch(refocus = true): void {
+    if (filter.q) filter = { ...filter, q: '' };
+    if (refocus) void tick().then(() => searchInput?.focus());
+  }
+
+  function onSearchKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (filter.q) filter = { ...filter, q: '' };
+    (event.currentTarget as HTMLInputElement).blur();
   }
 
   async function runUndo(): Promise<void> {
@@ -817,65 +853,66 @@
 
   <a class="skip-link" href="#main">跳到账页</a>
 
-  <header class="app-header">
-    <div class="app-title">
-      <h1>赛博鸡蛋备忘录</h1>
-      <span class="count">{countText}</span>
-      <span class="day-stamp" title="今天（上海时区）">{today}</span>
-    </div>
-    <div class="header-actions">
-      {#if SYNC_ENABLED}
-        <button class="btn desk-only" on:click={() => openDrawer('sync')}>
-          同步
+  <!-- 刊头（modern-ux-20261221 §3.1 ①）：标题 + 搜索 + ⋯ + 主按钮「记一笔」。
+       同步 / 工具 / 导入导出 / 分册管理全部收进「⋯」→ 工具抽屉（四个 tab），入口一个不少。 -->
+  <header class="app-header" class:scrolled>
+    <div class="header-bar">
+      <div class="app-title">
+        <h1>赛博鸡蛋备忘录</h1>
+        <span class="count">{countText}</span>
+        <span class="day-stamp" title="今天（上海时区）">{today}</span>
+      </div>
+      <div class="header-actions">
+        <button
+          class="btn icon-more more-btn"
+          aria-haspopup="dialog"
+          title="更多：同步 · 工具 · 导入导出 · 分册管理"
+          aria-label={moreLabel ?? '更多操作：同步 / 工具 / 导入导出 / 分册管理'}
+          on:click={() => openDrawer('settings')}
+        >
+          <span class="more-glyph" aria-hidden="true">⋯</span>
           {#if $syncStatus.phase === 'syncing'}
             <span class="sync-dot syncing" aria-hidden="true"></span>
           {:else if $syncStatus.phase === 'error'}
-            <span class="sync-dot error" title={$syncStatus.message} aria-label="同步失败"></span>
+            <span class="sync-dot error" aria-hidden="true"></span>
           {:else if $syncStatus.phase === 'ok'}
-            <span class="sync-dot ok" aria-label="同步正常"></span>
+            <span class="sync-dot ok" aria-hidden="true"></span>
           {/if}
           {#if $syncStatus.pending > 0}
-            <span class="pending-dot">{$syncStatus.pending}</span>
+            <span class="pending-mark" aria-hidden="true"></span>
           {/if}
         </button>
+        <button class="btn primary" bind:this={newBtn} on:click={() => openNew('single')}>记一笔</button>
+      </div>
+    </div>
+    <div class="header-search" role="search">
+      <svg class="search-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+        <circle cx="7" cy="7" r="4.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+        <path d="M10.2 10.2 13.6 13.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+      </svg>
+      <input
+        bind:this={searchInput}
+        type="search"
+        aria-label="检索记录"
+        placeholder="搜索：平台 / 项目 / 标签 / 备注 / 链接 / 要求"
+        value={filter.q}
+        on:input={(e) => (filter = { ...filter, q: (e.currentTarget as HTMLInputElement).value })}
+        on:keydown={onSearchKeydown}
+      />
+      {#if filter.q.trim()}
+        <button
+          type="button"
+          class="search-clear"
+          aria-label="清除搜索"
+          title="清除搜索（Esc）"
+          on:click={() => clearSearch()}
+        >×</button>
       {/if}
-      <button class="btn desk-only" on:click={() => openDrawer('settings')}>工具</button>
-      <button class="btn desk-only" on:click={() => openDrawer('data')}>导入/导出</button>
-      <!-- ≤640 折叠：一次激活打开工具抽屉（同步 / 导入导出 / 分册管理都在 tab 里）。
-           状态不只靠颜色的角标：失败必须能被读屏读到（正常态不打扰，只在 title 里给）。 -->
-      <button
-        class="btn more-btn"
-        aria-haspopup="dialog"
-        title="同步 · 工具 · 导入导出"
-        aria-label={moreLabel}
-        on:click={() => openDrawer('settings')}
-      >
-        更多
-        {#if $syncStatus.phase === 'syncing'}
-          <span class="sync-dot syncing" aria-hidden="true"></span>
-        {:else if $syncStatus.phase === 'error'}
-          <span class="sync-dot error" aria-hidden="true"></span>
-        {:else if $syncStatus.phase === 'ok'}
-          <span class="sync-dot ok" aria-hidden="true"></span>
-        {/if}
-        {#if $syncStatus.pending > 0}
-          <span class="pending-dot" aria-hidden="true">{$syncStatus.pending}</span>
-        {/if}
-      </button>
-      <button class="btn primary" bind:this={newBtn} on:click={() => openNew('single')}>记一笔</button>
     </div>
   </header>
 
-  <!-- 控件行：筛选开关 + 分册轨道同一行（≤768 合起来 44px，省掉独立一行的 52px） -->
+  <!-- 控件行（T10）：胶囊分册段控件 + 「筛选」开关，同一行；其余筛选面板按需展开。 -->
   <div class="controls-row">
-    <button
-      class="btn filter-toggle-bar"
-      class:on={filtersOpen}
-      aria-expanded={filtersOpen}
-      aria-label={conditions > 0 ? `筛选，已启用 ${conditions} 项条件` : undefined}
-      on:click={() => (filtersOpen = !filtersOpen)}
-    >筛选{#if conditions > 0}<span class="n">{conditions} 项</span>{/if}</button>
-
     <ViewBar
       {filter}
       views={$savedViews}
@@ -884,24 +921,40 @@
       onDelete={(id) => void handleDeleteView(id)}
       onManage={() => openDrawer('views')}
     />
+
+    <button
+      type="button"
+      class="btn filter-toggle-bar"
+      class:on={filtersOpen}
+      aria-expanded={filtersOpen}
+      aria-controls="filter-panel"
+      aria-label={conditions > 0 ? `筛选，已启用 ${conditions} 项条件` : undefined}
+      on:click={() => (filtersOpen = !filtersOpen)}
+    >
+      <svg class="ico" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
+        <path
+          d="M2 3h12l-4.5 5.2V13l-3 1.4V8.2L2 3Z"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.4"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <span>筛选</span>
+      {#if conditions > 0}<span class="n">{conditions} 项</span>{/if}
+    </button>
   </div>
 
-  <div class="filter-shell" class:open={filtersOpen}>
   {#if conditions > 0}
-    <!-- 清空筛选从报头搬到这里：紧邻条件本身，不再让报头多出一个按钮 -->
+    <!-- 条件摘要常显在控件行下：面板收起时也能看到「为什么只剩这些」并一键清空（T5） -->
     <div class="filter-active">
       <span class="summary-text">当前条件：{summaryText}</span>
       <button type="button" class="link" on:click={() => (filter = defaultFilter())}>清空筛选</button>
     </div>
   {/if}
+
+  <div class="filter-shell" id="filter-panel" class:open={filtersOpen}>
   <div class="toolbar">
-    <input
-      bind:this={searchInput}
-      type="search"
-      placeholder="检索：平台 / 项目 / 标签 / 备注 / 链接 / 要求"
-      value={filter.q}
-      on:input={(e) => (filter = { ...filter, q: (e.currentTarget as HTMLInputElement).value })}
-    />
     <select
       aria-label="筛选平台"
       value={filter.provider[0] ?? ''}
@@ -958,8 +1011,6 @@
     >已过期</button>
   </div>
 
-  <details class="filter-block">
-    <summary>更多筛选（领取 / 持有 / 类型 / 接入）</summary>
     <div class="filter-row">
       <span class="row-label">领取</span>
       {#each CLAIM_STATES as value}
@@ -996,7 +1047,6 @@
         </button>
       {/each}
     </div>
-  </details>
   </div>
 
   {#if !dataReady}
@@ -1005,7 +1055,7 @@
       <p class="note-lead">正在读账…</p>
     </div>
   {:else if $offers.length === 0}
-    <!-- 首次使用：2 个 CTA 同一行（记一笔主 + 批量粘贴次）；8 条空行仍在其下 -->
+    <!-- 首次使用：紧凑居中卡（1 行标题 + 1 行说明 + 2 个 CTA），不再铺半屏空行（T7） -->
     <div class="ledger-note">
       <div>
         <p class="note-lead">账页还是空的。</p>
@@ -1041,44 +1091,33 @@
     <span class="num">状态</span>
   </div>
 
-  {#if filtered.length === 0}
-    <!-- 空白账页：只有行号与横线，列宽与数据行同一套 -->
-    <div class="ledger" bind:this={ledgerEl} aria-hidden="true">
-      {#each blankLines as line (line)}
-        <div class="ledger-blank-row">
-          <span class="cell no">{String(line).padStart(3, '0')}</span>
-          <span class="cell"></span>
-          <span class="cell"></span>
-          <span class="cell amount"></span>
-          <span class="cell"></span>
-          <span class="cell"></span>
-        </div>
-      {/each}
-    </div>
-  {:else}
-    <div class="ledger" bind:this={ledgerEl}>
-      {#each visibleOffers as offer, index (offer.id)}
-        <EggRow
-          {offer}
-          {today}
-          line={index + 1}
-          query={filter.q}
-          selectable
-          selected={selected.has(offer.id)}
-          onSelect={toggleSelect}
-          onOpen={openReceipt}
-          onClaim={(o) => void claim(o)}
-          onDelete={(o) => void remove(o)}
-        />
-      {/each}
-      {#if renderCount < filtered.length}
-        <div class="list-more" use:autoLoadMore>
-          <button class="btn" on:click={loadMore}>
-            继续加载（已显示 {Math.min(renderCount, filtered.length)} / {filtered.length} 笔）
-          </button>
-        </div>
-      {/if}
-    </div>
+  {#if filtered.length > 0}
+    <!-- 筛选 / 视图切换后结果淡入（T12）：{filterSig} 只在筛选变化时重建，勾选不重放动画 -->
+    {#key filterSig}
+      <div class="ledger" bind:this={ledgerEl}>
+        {#each visibleOffers as offer, index (offer.id)}
+          <EggRow
+            {offer}
+            {today}
+            line={index + 1}
+            query={filter.q}
+            selectable
+            selected={selected.has(offer.id)}
+            onSelect={toggleSelect}
+            onOpen={openReceipt}
+            onClaim={(o) => void claim(o)}
+            onDelete={(o) => void remove(o)}
+          />
+        {/each}
+        {#if renderCount < filtered.length}
+          <div class="list-more" use:autoLoadMore>
+            <button class="btn" on:click={loadMore}>
+              继续加载（已显示 {Math.min(renderCount, filtered.length)} / {filtered.length} 笔）
+            </button>
+          </div>
+        {/if}
+      </div>
+    {/key}
   {/if}
 
   <!-- 续行：账页写不满视口时把纸铺到视口底边，行号接在真实行之后 -->
@@ -1097,7 +1136,7 @@
     </div>
   {/if}
 
-  <!-- 合计行：账页末尾的合计双线；合计 + 横向点线引到右对齐的值 -->
+  <!-- 合计行：合计 + 横向点线引到右对齐的值（行线弱化为浅线） -->
   <div class="ledger-total" aria-hidden="true">
     <span class="cell no"></span>
     <span class="cell"></span>
@@ -1118,9 +1157,6 @@
     <span class="foot-cell">已领 {claimedCount}</span>
     <span class="foot-cell foot-right">打印于 {today}</span>
   </footer>
-
-  <!-- 账页末尾的小票撕口 -->
-  <div class="ledger-tear" aria-hidden="true"></div>
 
   <button class="fab" aria-label="记一笔" on:click={() => openNew('single')}>+</button>
 </div>

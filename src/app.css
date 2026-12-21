@@ -74,12 +74,13 @@
   --hit-touch: 44px;
   --hit-desk: 32px;
 
-  /* 动效 */
-  --dur-1: 120ms;
-  --dur-2: 180ms;
-  --dur-3: 220ms;
-  --ease-1: cubic-bezier(0.2, 0.7, 0.3, 1);
-  --ease-seal: cubic-bezier(0.2, 1.2, 0.3, 1);
+  /* 动效：两档时长 + 一条缓动（modern-ux-20261221 §2 T1）；旧别名指向同一套值 */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --dur-1: 140ms;
+  --dur-2: 220ms;
+  --ease-1: var(--ease);
+  --dur-3: var(--dur-2);
+  --ease-seal: var(--ease);
 
   --fs: 1;
   color-scheme: light;
@@ -123,9 +124,9 @@ button {
   cursor: pointer;
 }
 
-/* 焦点可见性：原来全仓 0 处焦点样式，靠浏览器默认轮廓；现在统一 2px 蓝黑描边 */
+/* 焦点可见性：全站统一 2px 强调色描边（modern-ux-20261221 §2 T3） */
 :focus-visible {
-  outline: 2px solid var(--ink-blue);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -3041,6 +3042,1196 @@ input[type='radio']:focus-visible::before {
 }
 .skip-link:focus-visible {
   transform: translateY(0);
-  outline: 2px solid var(--ink-blue);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* ────────────────────────────────────────────────────────────────────────
+   2026-12-21 现代克制改版（追加层 · 源顺序覆盖旧规则）
+   规范：frontend-opt/specs/modern-ux-20261221.md（§1 克制高级 / §2 T1–T12 / §3.1）
+   保留：暖白纸底、等宽数字（金额 / 行号 / 日期 / 刊名）、账簿行线（弱化为浅线）
+   放宽：零圆角 / 无阴影 / 无过渡（已登记到 STATUS.md「2026-12-21 现代克制改版」）
+   约束：圆角只用 6 / 8 / 10 / 12 / 999 与 50%（圆点）；动效只动
+         transform / opacity / color / background-color / border-color；
+         颜色全部走 token 或 color-mix；不在本层新增硬编码颜色。
+   ──────────────────────────────────────────────────────────────────────── */
+
+:root {
+  --r-sm: 6px;
+  --r-ctl: 8px;
+  --r-panel: 10px;
+  --r-sheet: 12px;
+  --r-pill: 999px;
+}
+
+html {
+  scroll-padding-top: 72px;
+}
+
+html,
+body,
+button,
+input,
+select,
+textarea,
+a,
+summary,
+label {
+  -webkit-tap-highlight-color: transparent;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ── 1. 刊头：标题 + 搜索 + ⋯ + 记一笔（T6 / T10；§3.1 ①）───────────── */
+header.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+header.app-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 10px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--pencil) 9%, transparent), transparent);
+  opacity: 0;
+  transition: opacity var(--dur-1) var(--ease);
+}
+
+header.app-header.scrolled::after {
+  opacity: 1;
+}
+
+.header-bar {
+  display: contents;
+}
+
+/* 桌面刊头顺序：标题 → 搜索 → ⋯ + 记一笔（T10 §3.1 ①） */
+.app-title {
+  order: 1;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.app-title h1 {
+  font-weight: 600;
+  font-size: var(--t-xl);
+}
+
+.app-title .count {
+  white-space: nowrap;
+}
+
+.day-stamp {
+  border: 1px solid var(--rule);
+  border-radius: var(--r-sm);
+  padding: 2px 7px;
+  background: var(--paper-3);
+}
+
+.header-actions {
+  order: 3;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+
+.header-actions .icon-more {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  min-width: 40px;
+  padding: 0;
+  border-radius: var(--r-ctl);
+  border-color: var(--rule-field);
+  background: var(--paper);
+  color: var(--pencil);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.header-actions .icon-more .more-glyph {
+  display: block;
+  transform: translateY(-3px);
+}
+
+.header-actions .icon-more .sync-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  margin: 0;
+  width: 6px;
+  height: 6px;
+}
+
+.header-actions .icon-more .pending-mark {
+  position: absolute;
+  right: 5px;
+  bottom: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--stamp);
+}
+
+.header-search {
+  order: 2;
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 160px;
+  min-width: 0;
+  max-width: 420px;
+}
+
+.header-search .search-ico {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.header-search input[type='search'] {
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid var(--rule-field);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+  color: var(--pencil);
+  padding: 0 36px 0 34px;
+  font-size: var(--t-md);
+  font-family: var(--font-ui);
+  transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
+}
+
+.header-search input[type='search']::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
+.header-search input[type='search']:hover {
+  border-color: var(--pencil-2);
+}
+
+.header-search input[type='search']:focus {
+  border-color: var(--accent);
+  background: var(--paper);
+}
+
+.header-search input[type='search']::placeholder {
+  color: var(--muted);
+}
+
+.header-search .search-clear {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+
+/* ── 2. 按钮 / 控件四态（T2；§3.1 ③）────────────────────────────────── */
+[class~='btn'] {
+  border-radius: var(--r-ctl);
+  transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
+}
+
+[class~='btn'].primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--paper);
+}
+
+[class~='btn']:active:not(:disabled):not([aria-disabled='true']) {
+  transform: scale(0.98);
+}
+
+[class~='btn']:disabled,
+[class~='btn'][aria-disabled='true'] {
+  cursor: default;
+  color: var(--pencil-2);
+  border-color: var(--rule);
+  background: var(--paper-2);
+}
+
+[class~='btn'].ghost {
+  border-color: transparent;
+  background: transparent;
+}
+
+.link {
+  transition: color var(--dur-1) var(--ease);
+}
+
+.chip {
+  border: 1px solid var(--rule-field);
+  border-radius: var(--r-pill);
+  background: var(--paper);
+  color: var(--pencil-2);
+  padding: 6px 12px;
+  transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease);
+}
+
+.chip.on {
+  border-color: var(--accent);
+  color: var(--pencil);
+  background: color-mix(in srgb, var(--accent) 10%, var(--paper));
+  font-weight: 600;
+}
+
+.stamp-toggle {
+  border: 1px solid var(--rule-field);
+  border-radius: var(--r-pill);
+  background: var(--paper);
+  color: var(--muted);
+  padding: 6px 12px;
+  font-size: var(--t-sm);
+  font-weight: 500;
+  transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease);
+}
+
+.stamp-toggle.on {
+  color: var(--stamp);
+  border-color: color-mix(in srgb, var(--stamp) 55%, var(--rule));
+  background: color-mix(in srgb, var(--stamp) 8%, var(--paper));
+  font-weight: 600;
+}
+
+/* ── 3. 控件行：胶囊分册段控件 + 筛选开关（T10；§3.1 ② ⑥）───────────── */
+.controls-row {
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+
+.viewbar {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-panel);
+  background: var(--paper-2);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.viewbar::-webkit-scrollbar {
+  display: none;
+}
+
+.viewbar .chip {
+  flex: 0 0 auto;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--muted);
+  padding: 0 12px;
+  font-size: var(--t-sm);
+  font-weight: 500;
+  scroll-snap-align: start;
+  transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease);
+}
+
+.viewbar .chip.on {
+  background: var(--paper);
+  border-color: var(--rule);
+  color: var(--pencil);
+  font-weight: 600;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--pencil) 12%, transparent);
+}
+
+.viewbar .chip.add {
+  color: var(--accent);
+  background: transparent;
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.viewbar .chip.saved {
+  gap: 0;
+  padding: 0 2px 0 0;
+  background: transparent;
+  color: var(--pencil);
+}
+
+.viewbar .chip-text {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  color: inherit;
+  transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
+}
+
+.viewbar .chip-text[aria-current='true'] {
+  background: var(--paper);
+  border-color: var(--rule);
+  font-weight: 600;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--pencil) 12%, transparent);
+}
+
+.viewbar .chip-x {
+  border-radius: var(--r-pill);
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+
+.view-divider {
+  background: var(--rule);
+  flex: 0 0 auto;
+}
+
+.controls-row .filter-toggle-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0 12px;
+  white-space: nowrap;
+  border-radius: var(--r-ctl);
+  border: 1px solid var(--rule-field);
+  background: var(--paper);
+  color: var(--pencil-2);
+  font-size: var(--t-sm);
+  font-weight: 500;
+  transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease);
+}
+
+.controls-row .filter-toggle-bar .ico {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+.controls-row .filter-toggle-bar.on {
+  color: var(--pencil);
+  border-color: var(--pencil-2);
+  background: var(--paper-2);
+}
+
+.controls-row .filter-toggle-bar .n {
+  color: var(--accent);
+  font-weight: 600;
+  margin-left: 0;
+}
+
+/* 筛选面板：桌面与移动同一套折叠逻辑（控件不再铺三层） */
+.filter-shell {
+  display: none;
+  margin-bottom: var(--sp-3);
+  padding: var(--sp-3);
+  background: var(--paper-3);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-panel);
+}
+
+.filter-shell.open {
+  display: block;
+  animation: fade-in var(--dur-1) var(--ease) both;
+}
+
+.filter-active {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding: 6px 0 2px;
+  margin-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--t-sm);
+  color: var(--muted);
+}
+
+.filter-active .summary-text {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+
+.filter-shell .toolbar {
+  margin: 0 0 var(--sp-3);
+}
+
+.filter-shell .filter-row {
+  border-top: 1px solid color-mix(in srgb, var(--rule) 60%, transparent);
+}
+
+.filter-shell .toolbar + .filter-row {
+  border-top: 0;
+}
+
+.toolbar select {
+  min-height: 40px;
+  border: 1px solid var(--rule-field);
+  border-radius: var(--r-ctl);
+  background-color: var(--paper);
+  color: var(--pencil);
+  padding: 0 28px 0 12px;
+  font-size: var(--t-sm);
+  transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
+}
+
+.toolbar select:hover {
+  border-color: var(--pencil-2);
+  background-color: var(--paper);
+}
+
+.toolbar select:focus {
+  border-color: var(--accent);
+}
+
+/* ── 4. 账页：弱化行线、去双线 / 撕口、行 hover（§3.1 ④）─────────────── */
+.ledger-head {
+  border-bottom: 1px solid var(--rule);
+  color: var(--muted);
+}
+
+.ledger-total {
+  border-bottom: 1px solid var(--rule);
+}
+
+.ledger-blank-row {
+  border-bottom: 1px solid color-mix(in srgb, var(--rule) 62%, transparent);
+}
+
+.row {
+  border-bottom: 1px solid color-mix(in srgb, var(--rule) 68%, transparent);
+  animation: row-print var(--dur-1) var(--ease) both;
+  transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
+}
+
+.row-link {
+  transition: color var(--dur-1) var(--ease);
+}
+
+.row .stamp {
+  border-radius: var(--r-sm);
+}
+
+.row .stamp.round {
+  border-radius: var(--r-pill);
+}
+
+/* 优先级色条保留但变细（3px → 2px），只作边注 */
+.row.p1 {
+  box-shadow: inset 2px 0 0 var(--warn);
+}
+
+.row.p2 {
+  box-shadow: inset 2px 0 0 var(--stamp);
+}
+
+.ledger-tear {
+  display: none;
+}
+
+.ledger-total .total-value {
+  color: var(--accent);
+}
+
+.ledger-foot {
+  color: var(--muted);
+}
+
+/* 账页行数不含空行时的续行容器保持同宽 */
+.ledger-fill {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── 5. 空态 / 加载态：紧凑居中卡（T7；§3.1 ⑤）─────────────────────── */
+.ledger-note {
+  align-items: center;
+  text-align: center;
+  gap: var(--sp-2);
+  max-width: 440px;
+  margin: var(--sp-6) auto;
+  padding: var(--sp-5) var(--sp-5) var(--sp-4);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-sheet);
+  background: var(--paper-3);
+  color: var(--muted);
+  font-size: var(--t-md);
+  line-height: var(--lh-ui);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--pencil) 6%, transparent);
+  animation: fade-in var(--dur-2) var(--ease) both;
+}
+
+.ledger-note .note-lead {
+  font-size: var(--t-lg);
+  font-weight: 600;
+  color: var(--pencil);
+}
+
+.ledger-note .note-sub {
+  margin-top: 2px;
+  font-size: var(--t-sm);
+  color: var(--muted);
+}
+
+.ledger-note .note-actions {
+  justify-content: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+}
+
+.ledger-note .note-actions > [class~='btn'] {
+  flex: 0 0 auto;
+}
+
+/* ── 6. 抽屉 / 弹层 / 小票：圆角 12 + 进入过渡（T4；§3.1 ⑦）────────── */
+.modal-backdrop {
+  padding: 12px;
+  background: color-mix(in srgb, var(--scrim) 42%, transparent);
+  animation: overlay-in var(--dur-2) var(--ease) both;
+}
+
+.modal {
+  border: 1px solid var(--rule);
+  border-left: 1px solid var(--rule);
+  border-radius: var(--r-sheet);
+  background: var(--paper);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--pencil) 16%, transparent),
+    0 1px 3px color-mix(in srgb, var(--pencil) 10%, transparent);
+  animation: panel-in var(--dur-2) var(--ease) both;
+}
+
+.modal-header {
+  border-bottom: 1px solid var(--rule);
+}
+
+.modal.editor {
+  padding: 0;
+  -webkit-mask: none;
+  mask: none;
+  border-radius: var(--r-sheet);
+  animation: panel-in var(--dur-2) var(--ease) both;
+}
+
+.modal.tools {
+  height: auto;
+  max-height: 100%;
+  align-self: flex-start;
+}
+
+.receipt-backdrop {
+  display: block;
+  background: color-mix(in srgb, var(--scrim) 42%, transparent);
+  animation: overlay-in var(--dur-2) var(--ease) both;
+}
+
+.receipt {
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  -webkit-mask: none;
+  mask: none;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-sheet);
+  background: var(--paper-2);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--pencil) 16%, transparent),
+    0 1px 3px color-mix(in srgb, var(--pencil) 10%, transparent);
+  animation: panel-in var(--dur-2) var(--ease) both;
+}
+
+.close-confirm {
+  border: 1px solid var(--stamp);
+  border-radius: var(--r-panel);
+  background: var(--paper);
+}
+
+/* 抽屉 / 记账里的分节标签：与分册段控件同一套胶囊语言 */
+.drawer-tabs,
+.editor-tabs {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 3px;
+  margin-bottom: var(--sp-3);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-panel);
+  background: var(--paper-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.drawer-tabs::-webkit-scrollbar,
+.editor-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.drawer-tabs button,
+.editor-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--t-sm);
+  white-space: nowrap;
+  transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease);
+}
+
+.drawer-tabs button.on,
+.editor-tabs button.on {
+  border-color: var(--rule);
+  border-bottom-color: var(--rule);
+  background: var(--paper);
+  color: var(--pencil);
+  font-weight: 600;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--pencil) 12%, transparent);
+}
+
+/* 工具抽屉分节：浅边圆角小卡，不再是顶部墨线方框 */
+.modal.tools .section {
+  border: 1px solid var(--rule);
+  border-radius: var(--r-panel);
+  background: var(--paper);
+  padding: var(--sp-3);
+  margin: var(--sp-3) 0 0;
+}
+
+.modal.tools .section:first-of-type {
+  margin-top: 0;
+}
+
+.modal.tools .section > summary {
+  padding: 0 0 var(--sp-1);
+}
+
+.section {
+  border-radius: var(--r-panel);
+}
+
+.modal.editor .section {
+  border: 0;
+  border-top: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  padding: 0 0 6px;
+}
+
+/* ── 7. 表单控件：圆角 8、浅边、统一高度与 hover / focus（§3.1 ③）──── */
+.field input,
+.field select,
+.field textarea {
+  border: 1px solid var(--rule-field);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+  transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
+}
+
+.field input:hover,
+.field select:hover,
+.field textarea:hover {
+  border-color: var(--pencil-2);
+}
+
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+  border-color: var(--accent);
+}
+
+.entry {
+  border-bottom: 1px dotted color-mix(in srgb, var(--rule-dash) 55%, transparent);
+}
+
+.entry:focus-within {
+  border-bottom: 1px dotted color-mix(in srgb, var(--rule-dash) 55%, transparent);
+}
+
+.entry .v > input,
+.entry .v > textarea,
+.date-stamp input {
+  min-height: 40px;
+  border: 1px solid var(--rule-field);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+  padding: 0 12px;
+  transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
+}
+
+.entry .v > select {
+  min-height: 40px;
+  border: 1px solid var(--rule-field);
+  border-radius: var(--r-ctl);
+  background-color: var(--paper);
+  padding: 0 28px 0 12px;
+  transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
+}
+
+.entry .v > textarea {
+  min-height: 72px;
+  padding: var(--sp-2) var(--sp-3);
+}
+
+.entry .v > input:hover,
+.entry .v > select:hover,
+.entry .v > textarea:hover,
+.date-stamp input:hover {
+  border-color: var(--pencil-2);
+}
+
+.entry .v > input:focus,
+.entry .v > select:focus,
+.entry .v > textarea:focus,
+.date-stamp input:focus {
+  border-color: var(--accent);
+  background: var(--paper);
+}
+
+.date-today {
+  border-radius: var(--r-ctl);
+  transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease);
+}
+
+/* ── 8. 反馈：toast / 批量条 / FAB / 其它小件（T11）──────────────────── */
+.toast {
+  border: 1px solid var(--rule-field);
+  border-radius: var(--r-panel);
+  background: var(--paper);
+  color: var(--pencil);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--pencil) 10%, transparent),
+    0 6px 18px color-mix(in srgb, var(--pencil) 12%, transparent);
+  animation: toast-in var(--dur-1) var(--ease) both;
+}
+
+.toast-action {
+  color: var(--accent);
+  border-radius: var(--r-sm);
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+
+.batchbar {
+  border-top: 1px solid var(--rule);
+  background: var(--paper);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--pencil) 8%, transparent),
+    0 -4px 16px color-mix(in srgb, var(--pencil) 8%, transparent);
+  animation: fade-in var(--dur-1) var(--ease) both;
+}
+
+.batchbar [class~='btn'] {
+  min-height: 40px;
+  text-decoration: none;
+  border: 1px solid var(--rule-field);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+  padding: 0 12px;
+}
+
+.batchbar [class~='btn'].danger {
+  text-decoration: none;
+}
+
+.fab {
+  border-radius: var(--r-pill);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--paper);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--pencil) 14%, transparent),
+    0 6px 18px color-mix(in srgb, var(--accent) 22%, transparent);
+  transition: background-color var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
+}
+
+.fab:active {
+  transform: scale(0.96);
+}
+
+.error-banner,
+.update-banner,
+.sync-status,
+.paste-list {
+  border-radius: var(--r-panel);
+}
+
+.pending-dot {
+  border-radius: var(--r-pill);
+}
+
+.update-banner {
+  animation: panel-in var(--dur-2) var(--ease) both;
+}
+
+.skip-link {
+  border-radius: var(--r-ctl);
+}
+
+/* ── 9. hover / active（仅 hover-capable 指针；T2）──────────────────── */
+@media (hover: hover) and (pointer: fine) {
+  [class~='btn']:hover {
+    border-color: var(--pencil-2);
+    background: color-mix(in srgb, var(--pencil) 4%, var(--paper));
+  }
+
+  [class~='btn'].primary:hover {
+    background: var(--ink-blue-2);
+    border-color: var(--ink-blue-2);
+  }
+
+  [class~='btn'].ghost:hover {
+    background: color-mix(in srgb, var(--pencil) 5%, var(--paper));
+  }
+
+  [class~='btn'].danger:hover {
+    border-color: var(--bad);
+  }
+
+  .header-actions .icon-more:hover {
+    border-color: var(--pencil-2);
+    background: var(--paper-2);
+  }
+
+  .header-search .search-clear:hover {
+    background: var(--paper-2);
+    color: var(--pencil);
+  }
+
+  .row:hover {
+    background: color-mix(in srgb, var(--pencil) 3.5%, var(--paper));
+    border-bottom-color: var(--rule-field);
+  }
+
+  .row:hover .row-link {
+    color: var(--accent);
+    text-decoration: none;
+  }
+
+  .viewbar .chip:hover {
+    color: var(--pencil);
+    background: color-mix(in srgb, var(--paper) 72%, transparent);
+  }
+
+  .viewbar .chip.on:hover {
+    background: var(--paper);
+  }
+
+  .viewbar .chip.add:hover {
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+  }
+
+  .viewbar .chip-x:hover {
+    background: color-mix(in srgb, var(--bad) 10%, transparent);
+    color: var(--bad);
+  }
+
+  .controls-row .filter-toggle-bar:hover {
+    border-color: var(--pencil-2);
+    background: var(--paper-2);
+    color: var(--pencil);
+  }
+
+  .stamp-toggle:hover {
+    color: var(--pencil);
+    border-color: var(--pencil-2);
+  }
+
+  .chip:hover {
+    border-color: var(--pencil-2);
+    color: var(--pencil);
+  }
+
+  .toolbar select:hover {
+    border-color: var(--pencil-2);
+  }
+
+  .date-today:hover {
+    border-color: var(--pencil-2);
+    color: var(--pencil);
+  }
+
+  .toast-action:hover {
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+  }
+
+  .fab:hover {
+    background: var(--ink-blue-2);
+    border-color: var(--ink-blue-2);
+  }
+}
+
+/* ── 10. 窄屏：刊头两行（标题+操作 / 搜索）、筛选不折行、44px（T9）──── */
+@media (max-width: 640px) {
+  .app {
+    padding-top: 12px;
+  }
+
+  /* display: contents 让 .header-bar 直接成为 .app 的子元素：
+     sticky 的包含块变成整页高度的 .app，窄屏吸顶才真的生效（否则被 header 自身高度截断）。 */
+  header.app-header {
+    display: contents;
+  }
+
+  header.app-header::after {
+    content: none;
+    display: none;
+  }
+
+  .day-stamp {
+    display: none;
+  }
+
+  .header-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    position: sticky;
+    top: 0;
+    z-index: 12;
+    margin: 0 -16px;
+    padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+    background: var(--paper);
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .header-bar::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 10px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--pencil) 9%, transparent), transparent);
+    opacity: 0;
+    transition: opacity var(--dur-1) var(--ease);
+  }
+
+  header.app-header.scrolled .header-bar::after {
+    opacity: 1;
+  }
+
+  .app-title {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .app-title h1 {
+    font-size: var(--t-xl);
+  }
+
+  .app-title .count {
+    font-size: var(--t-xs);
+  }
+
+  .header-actions {
+    flex: 0 0 auto;
+    width: auto;
+    margin-left: 0;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .header-actions .icon-more {
+    display: inline-flex;
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+
+  .header-actions .primary {
+    padding: 0 12px;
+    white-space: nowrap;
+  }
+
+  .header-search {
+    flex: 1 1 100%;
+    max-width: none;
+    margin: var(--sp-2) 0;
+  }
+
+  .header-search input[type='search'] {
+    min-height: 44px;
+    font-size: var(--t-lg);
+    padding-right: 44px;
+  }
+
+  .header-search .search-clear {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    font-size: 20px;
+  }
+
+  .controls-row {
+    box-shadow: none;
+  }
+
+  .controls-row .viewbar {
+    padding-right: 3px;
+    -webkit-mask-image: none;
+    mask-image: none;
+    scroll-padding-inline: 12px 16px;
+  }
+
+  .controls-row .filter-toggle-bar {
+    min-height: 44px;
+  }
+
+  .toolbar select {
+    min-height: 44px;
+  }
+
+  .modal-backdrop {
+    justify-content: center;
+    padding: calc(8px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom));
+  }
+
+  .modal {
+    border-left: 1px solid var(--rule);
+    padding-top: 16px;
+    border-radius: var(--r-sheet);
+  }
+
+  .modal.editor .sheet {
+    padding-top: 12px;
+  }
+
+  .receipt {
+    top: calc(8px + env(safe-area-inset-top));
+    right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    left: 8px;
+    width: auto;
+    border-left: 1px solid var(--rule);
+    border-radius: var(--r-sheet);
+    padding-top: 16px;
+  }
+
+  .entry .v > input,
+  .entry .v > select,
+  .entry .v > textarea,
+  .date-stamp input {
+    min-height: 44px;
+  }
+
+  .batchbar [class~='btn'] {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 768px) {
+  .chip {
+    padding: 0 12px;
+  }
+}
+
+@media (pointer: coarse), (max-width: 768px) {
+  .drawer-tabs button,
+  .editor-tabs button {
+    height: auto;
+    min-height: 44px;
+  }
+
+  .controls-row .filter-toggle-bar {
+    min-height: 44px;
+  }
+
+  .entry .v > input,
+  .entry .v > select,
+  .entry .v > textarea,
+  .date-stamp input {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 360px) {
+  .app-title .count {
+    display: none;
+  }
 }
