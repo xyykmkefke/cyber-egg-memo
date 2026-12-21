@@ -28,7 +28,7 @@
     savedViews,
     setDefaultView
   } from './lib/store';
-  import { initSync, refreshPending, syncStatus } from './lib/sync';
+  import { getLastSyncAt, initSync, refreshPending, syncStatus } from './lib/sync';
   import { runMigrations } from './lib/migrations';
   import { appError, clearError, reportError } from './lib/errors';
   import { onExternalChange } from './lib/crosstab';
@@ -40,7 +40,7 @@
     type FilterState,
     type SortMode
   } from './lib/filter';
-  import { msUntilNextDay, todayISO } from './lib/dates';
+  import { msUntilNextDay, relativeMinutes, todayISO } from './lib/dates';
   import {
     ACCESS_CHANNELS,
     ASSET_TYPES,
@@ -73,6 +73,9 @@
   let modalOpen = false;
   let updateReady = false;
   let lastAutoSyncAt = 0;
+  /** 同步时间的相对文案时钟：30 秒一跳，卸载时清理。 */
+  let clockNow = Date.now();
+  let storedSyncAt = '';
   let searchInput: HTMLInputElement | null = null;
   let today = todayISO();
   let ready = false;
@@ -280,6 +283,12 @@
       }
     })();
     if (SYNC_ENABLED) void initSync();
+    void getLastSyncAt()
+      .then((value) => {
+        if (value) storedSyncAt = value;
+      })
+      .catch(() => {});
+    const clockTimer = setInterval(() => (clockNow = Date.now()), 30_000);
     void runSnapshotTasks();
 
     const onRejection = (event: PromiseRejectionEvent) => reportError(event.reason);
@@ -377,6 +386,7 @@
       offTab();
       if (toastTimer) clearTimeout(toastTimer);
       if (dayTimer) clearTimeout(dayTimer);
+      clearInterval(clockTimer);
     };
   });
 
@@ -426,6 +436,25 @@
     if (pending > 0) parts.push(`待同步 ${pending} 项`);
     return parts.length > 0 ? `更多 · ${parts.join(' ')}` : undefined;
   }
+
+  /** 刊头同步线的状态文案：状态用文字直说，不让颜色独自承担含义。 */
+  function syncLineText(phase: string, minutes: number | null): string {
+    if (phase === 'syncing') return '已存本机 · 同步中…';
+    if (phase === 'error') return '同步失败 · 点击查看';
+    if (minutes === null) return '已存本机 · 尚未同步';
+    if (minutes < 1) return '已存本机 · 刚刚同步';
+    if (minutes < 60) return `已存本机 · 同步于 ${minutes} 分钟前`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `已存本机 · 同步于 ${hours} 小时前`;
+    return `已存本机 · 同步于 ${Math.floor(hours / 24)} 天前`;
+  }
+
+  $: lastSyncStamp = $syncStatus.lastSyncAt || storedSyncAt;
+  $: syncMinutes = lastSyncStamp ? relativeMinutes(lastSyncStamp, clockNow) : null;
+  $: syncLine = syncLineText($syncStatus.phase, syncMinutes);
+  $: syncLineLabel = `${syncLine}${
+    $syncStatus.pending > 0 ? `，待同步 ${$syncStatus.pending} 项` : ''
+  }，打开同步面板`;
 
   /** 账页顶部的三个印章开关：可领 / 将过期 / 已过期。 */
   $: stampUnclaimed = filter.claim.length === 1 && filter.claim[0] === 'open';
@@ -909,6 +938,13 @@
         >×</button>
       {/if}
     </div>
+    <button
+      type="button"
+      class="sync-line"
+      aria-label={syncLineLabel}
+      title="打开同步面板"
+      on:click={() => openDrawer('sync')}
+    >{syncLine}</button>
   </header>
 
   <!-- 控件行（T10）：胶囊分册段控件 + 「筛选」开关，同一行；其余筛选面板按需展开。 -->

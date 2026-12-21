@@ -49,6 +49,15 @@ export function addDays(iso: string, days: number): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : '';
 }
 
+/** ISO 时间戳距 now 的整分钟数（向下取整，未来时间按 0 计）；空串或非法时间返回 null。 */
+export function relativeMinutes(iso: string, now: number | Date = Date.now()): number | null {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  const nowMs = now instanceof Date ? now.getTime() : now;
+  if (!Number.isFinite(ms) || !Number.isFinite(nowMs)) return null;
+  return Math.max(0, Math.floor((nowMs - ms) / 60_000));
+}
+
 export function diffDays(from: string, to: string): number {
   const a = Date.parse(`${from}T00:00:00Z`);
   const b = Date.parse(`${to}T00:00:00Z`);

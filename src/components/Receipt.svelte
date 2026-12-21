@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { diffDays } from '../lib/dates';
   import { formatAmount, CLAIM_LABELS, HOLDING_LABELS, ACQUISITION_LABELS, label } from '../lib/labels';
   import {
     canUseInCode,
+    checkpointShortText,
+    checkpointText,
     claimState,
-    earliestDeadline,
     holdingState,
+    nextCheckpoint,
     remainingTotal,
     reviewDue
   } from '../lib/status';
@@ -21,8 +22,7 @@
 
   $: claim = claimState(offer, today);
   $: holding = holdingState(offer, today);
-  $: deadline = earliestDeadline(offer);
-  $: remainingDays = deadline ? diffDays(today, deadline) : null;
+  $: checkpoint = nextCheckpoint(offer, today);
   $: remaining = remainingTotal(offer);
   $: reviewDueFlag = reviewDue(offer, today);
 
@@ -54,13 +54,6 @@
     }
   }
 
-  function deadlineText(): string {
-    if (!deadline || remainingDays === null) return '无期限';
-    if (remainingDays < 0) return `已过期 ${Math.abs(remainingDays)} 天`;
-    if (remainingDays === 0) return '今天截止';
-    return `剩 ${remainingDays} 天`;
-  }
-
   /** 只把 http(s) 链接渲染成可点击的 href：手工录入的 javascript:/data: 等协议会退化为纯文本，避免脚本执行。 */
   function safeHref(url: string | undefined): string | undefined {
     if (!url) return undefined;
@@ -77,6 +70,7 @@
   <button class="btn ghost receipt-close" on:click={onClose}>收起</button>
   <span class="receipt-provider">{offer.providerLabel || offer.provider}</span>
   <h2>{offer.title}</h2>
+  <p class="next-step">下一步 {checkpointText(checkpoint, today)}</p>
   <span class="stamp {stampShape}" class:grey={stampGrey}>{stampText}</span>
 </div>
 
@@ -118,7 +112,7 @@
   {/if}
 
   <dt>截止</dt>
-  <dd>{deadlineText()}{deadline ? `（${deadline}）` : ''}</dd>
+  <dd>{checkpointShortText(checkpoint, today)}{checkpoint.date ? `（${checkpoint.date}）` : ''}</dd>
 
   <dt>类型</dt>
   <dd>{label(offer.assetType)}</dd>

@@ -5,6 +5,7 @@ import {
   msUntilNextDay,
   windowIssue,
   periodKey,
+  relativeMinutes,
   todayISO
 } from '../src/lib/dates';
 
@@ -56,6 +57,18 @@ describe('零点边界', () => {
   it('正好零点时返回整天的毫秒数', () => {
     // 2026-11-30T16:00:00Z = 上海 12-01 00:00:00
     expect(msUntilNextDay(new Date('2026-11-30T16:00:00.000Z'))).toBe(86_400_000);
+  });
+});
+
+describe('相对分钟数', () => {
+  it('relativeMinutes 向下取整，未来按 0，非法输入返回 null', () => {
+    const now = Date.parse('2026-11-29T12:00:00.000Z');
+    expect(relativeMinutes('2026-11-29T11:58:00.000Z', now)).toBe(2);
+    expect(relativeMinutes('2026-11-29T11:59:01.000Z', now)).toBe(0);
+    expect(relativeMinutes('2026-11-29T12:05:00.000Z', now)).toBe(0);
+    expect(relativeMinutes('2026-11-29T10:00:00.000Z', new Date(now))).toBe(120);
+    expect(relativeMinutes('', now)).toBeNull();
+    expect(relativeMinutes('not-a-date', now)).toBeNull();
   });
 });
 

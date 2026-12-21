@@ -1139,6 +1139,15 @@ input[type='radio']:focus-visible::before {
   letter-spacing: 0;
 }
 
+/* 凭证标题下的「下一步」：普通文字行，安静说明当前最该做的事（不是 live region） */
+.next-step {
+  margin: var(--sp-1) 0 0;
+  color: var(--muted);
+  font-size: var(--t-sm);
+  line-height: var(--lh-ui);
+  overflow-wrap: anywhere;
+}
+
 .receipt-provider {
   color: var(--muted);
   font-size: var(--t-xs);
@@ -3301,6 +3310,40 @@ header.app-header.scrolled::after {
   transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 
+/* 刊头同步线：可点击的安静状态行（文字承担状态，不依赖颜色；点击打开同步抽屉） */
+.sync-line {
+  order: 2;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--t-xs);
+  font-family: var(--font-ui);
+  line-height: var(--lh-tight);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 641–900：横向排不下时同步线独占第二行，避免挤压标题与主按钮 */
+@media (min-width: 641px) and (max-width: 900px) {
+  header.app-header {
+    flex-wrap: wrap;
+    row-gap: var(--sp-2);
+  }
+
+  .sync-line {
+    order: 4;
+    flex-basis: 100%;
+  }
+}
+
 /* ── 2. 按钮 / 控件四态（T2；§3.1 ③）────────────────────────────────── */
 [class~='btn'] {
   border-radius: var(--r-ctl);
@@ -3979,6 +4022,10 @@ header.app-header.scrolled::after {
     color: var(--pencil);
   }
 
+  .sync-line:hover {
+    color: var(--pencil);
+  }
+
   .row:hover {
     background: color-mix(in srgb, var(--pencil) 3.5%, var(--paper));
     border-bottom-color: var(--rule-field);
@@ -4148,6 +4195,17 @@ header.app-header.scrolled::after {
     font-size: 20px;
   }
 
+  /* 窄屏 header 为 display:contents，同步线直接落在检索框下方，44px 命中区 */
+  .sync-line {
+    display: flex;
+    align-self: stretch;
+    justify-content: flex-start;
+    width: auto;
+    min-height: 44px;
+    margin: 0 0 var(--sp-2);
+    font-size: var(--t-sm);
+  }
+
   .controls-row {
     box-shadow: none;
   }
@@ -4212,6 +4270,10 @@ header.app-header.scrolled::after {
 }
 
 @media (pointer: coarse), (max-width: 768px) {
+  .sync-line {
+    min-height: 44px;
+  }
+
   .drawer-tabs button,
   .editor-tabs button {
     height: auto;

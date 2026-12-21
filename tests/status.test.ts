@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { makeOffer } from './factory';
 import {
   canUseInCode,
+  checkpointShortText,
+  checkpointText,
   claimState,
   clientOnly,
   earliestDeadline,
   holdingState,
   isGrantExpired,
+  nextCheckpoint,
   reviewDue
 } from '../src/lib/status';
 
@@ -211,6 +214,131 @@ describe('reviewDue', () => {
   it('失效记录与未来核实时点不提示', () => {
     expect(reviewDue(makeOffer({ status: 'invalid' }), TODAY)).toBe(false);
     expect(reviewDue(makeOffer({ verifiedAt: '2026-12-01' }), TODAY)).toBe(false);
+  });
+});
+
+describe('nextCheckpoint', () => {
+  it('已领记录忽略已过期的领取窗口，看未来的使用截止', () => {
+    const offer = makeOffer({
+      status: 'claimed',
+      claimWindow: { end: '2026-11-20' },
+      usageDeadline: '2026-12-15',
+      grants: [{ unit: 'usd', amount: 10, validUntil: '2026-12-31' }]
+    });
+    const checkpoint = nextCheckpoint(offer, TODAY);
+    expect(checkpoint).toEqual({ kind: 'usage', date: '2026-12-15' });
+    expect(checkpointShortText(checkpoint, TODAY)).toBe('剩 16 天');
+    expect(checkpointText(checkpoint, TODAY)).toBe('使用期限剩 16 天（2026-12-15）');
+    // earliestDeadline 语义不变：仍取所有时间点最早值。
+    expect(earliestDeadline(offer)).toBe('2026-11-20');
+  });
+
+  it('自动到账按使用截止 / 额度有效期推进，且支持 claimedAt + validDays', () => {
+    const autoDeadline = makeOffer({
+      acquisition: { mode: 'auto', cadence: 'once' },
+      usageDeadline: '2026-12-08',
+      grants: [{ unit: 'usd', amount: 10, validUntil: '2026-12-20' }]
+    });
+    expect(nextCheckpoint(autoDeadline, TODAY)).toEqual({ kind: 'usage', date: '2026-12-08' });
+
+    const autoDays = makeOffer({
+      acquisition: { mode: 'auto', cadence: 'once' },
+      claimedAt: '2026-11-20',
+      claimWindow: {},
+      usageDeadline: undefined,
+      grants: [{ unit: 'usd', amount: 10, validDays: 14 }]
+    });
+    expect(nextCheckpoint(autoDays, TODAY)).toEqual({ kind: 'grant', date: '2026-12-04' });
+  });
+
+  it('多个时限取最近节点：额度有效期早于使用截止时以前者为准', () => {
+    const offer = makeOffer({
+      status: 'claimed',
+      claimWindow: {},
+      usageDeadline: '2026-12-20',
+      grants: [
+        { unit: 'usd', amount: 5, validUntil: '2026-12-10' },
+        { unit: 'usd', amount: 5, validDays: 5 }
+      ],
+      claimedAt: '2026-11-28'
+    });
+    expect(nextCheckpoint(offer, TODAY)).toEqual({ kind: 'grant', date: '2026-12-03' });
+  });
+
+  it('没有任何日期时：已核实不提示则无需处理，未核实则待复核', () => {
+    const quiet = makeOffer({
+      status: 'claimed',
+      claimWindow: {},
+      usageDeadline: undefined,
+      grants: [],
+      verifiedAt: '2026-11-20'
+    });
+    expect(nextCheckpoint(quiet, TODAY)).toEqual({ kind: 'none', date: null });
+    expect(checkpointShortText(nextCheckpoint(quiet, TODAY), TODAY)).toBe('无需处理');
+
+    const review = makeOffer({
+      status: 'claimed',
+      claimWindow: {},
+      usageDeadline: undefined,
+      grants: []
+    });
+    expect(nextCheckpoint(review, TODAY)).toEqual({ kind: 'review', date: null });
+    expect(checkpointText(nextCheckpoint(review, TODAY), TODAY)).toBe('待复核');
+  });
+
+  it('已用完与失效记录进入无需处理', () => {
+    const usedQuantity = makeOffer({
+      status: 'claimed',
+      usageDeadline: '2026-12-20',
+      quantity: { total: 2, used: 2 }
+    });
+    expect(nextCheckpoint(usedQuantity, TODAY)).toEqual({ kind: 'none', date: null });
+
+    const usedGrant = makeOffer({
+      status: 'claimed',
+      usageDeadline: '2026-12-20',
+      grants: [{ unit: 'usd', amount: 10, remaining: 0, validUntil: '2026-12-31' }]
+    });
+    expect(nextCheckpoint(usedGrant, TODAY)).toEqual({ kind: 'none', date: null });
+
+    const invalid = makeOffer({ status: 'invalid', usageDeadline: '2026-12-20' });
+    expect(nextCheckpoint(invalid, TODAY)).toEqual({ kind: 'none', date: null });
+  });
+
+  it('可领 / 未开始：领取窗口优先于更早的使用截止', () => {
+    const open = makeOffer({
+      status: 'unclaimed',
+      claimWindow: { end: '2026-12-05' },
+      usageDeadline: '2026-11-30',
+      grants: [{ unit: 'usd', amount: 10, validUntil: '2026-12-01' }]
+    });
+    expect(nextCheckpoint(open, TODAY)).toEqual({ kind: 'claim', date: '2026-12-05' });
+    expect(checkpointText(nextCheckpoint(open, TODAY), TODAY)).toBe('领取窗口剩 6 天（2026-12-05）');
+
+    const notStarted = makeOffer({
+      status: 'unclaimed',
+      claimWindow: { start: '2026-12-01', end: '2026-12-10' }
+    });
+    expect(nextCheckpoint(notStarted, TODAY)).toEqual({ kind: 'claim', date: '2026-12-10' });
+
+    const noEnd = makeOffer({ status: 'unclaimed', claimWindow: {} });
+    expect(nextCheckpoint(noEnd, TODAY)).toEqual({ kind: 'none', date: null });
+  });
+
+  it('领取窗口已关闭时明确提示领取已关闭', () => {
+    const closed = makeOffer({ status: 'unclaimed', claimWindow: { end: '2026-11-20' } });
+    expect(nextCheckpoint(closed, TODAY)).toEqual({ kind: 'closed', date: '2026-11-20' });
+    expect(checkpointShortText(nextCheckpoint(closed, TODAY), TODAY)).toBe('领取已关闭');
+  });
+
+  it('无需领取记录也按使用期限推进', () => {
+    const offer = makeOffer({
+      acquisition: { mode: 'none' },
+      claimWindow: { end: '2026-11-20' },
+      usageDeadline: '2026-12-12',
+      grants: [{ unit: 'usd', amount: 10, validUntil: '2026-12-20' }]
+    });
+    expect(nextCheckpoint(offer, TODAY)).toEqual({ kind: 'usage', date: '2026-12-12' });
   });
 });
 

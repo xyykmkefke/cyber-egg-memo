@@ -104,6 +104,105 @@ export function clientOnly(offer: Offer): boolean {
   return channels.every((c) => c === 'client' || c === 'ide' || c === 'web');
 }
 
+export type CheckpointKind = 'claim' | 'usage' | 'grant' | 'review' | 'closed' | 'none';
+
+export interface NextCheckpoint {
+  kind: CheckpointKind;
+  /** YYYY-MM-DD；没有具体日期（待复核 / 无需处理 / 未填截止）时为 null。 */
+  date: string | null;
+}
+
+/** 额度是否已经全部用完：数量口径与 grant.remaining 口径任一归零即算。 */
+function usedUp(offer: Offer): boolean {
+  if (offer.quantity && offer.quantity.total > 0 && offer.quantity.used >= offer.quantity.total) {
+    return true;
+  }
+  const remaining = remainingTotal(offer);
+  return remaining !== null && remaining <= 0;
+}
+
+/**
+ * 生命周期感知的「下一个待办节点」：
+ * - 未领取（open / not_started / closed）只看领取窗口，已领取后窗口结束不再干扰；
+ * - 已领 / 自动到账 / 无需领取看使用截止、额度有效期（validUntil / validDays），最后才落到待复核；
+ * - 失效或已用完给 quiet 的无需处理。
+ * earliestDeadline 仍保留原语义，供时限筛选与紧急度排序使用。
+ */
+export function nextCheckpoint(offer: Offer, today: string): NextCheckpoint {
+  const claim = claimState(offer, today);
+  if (claim === 'invalid' || usedUp(offer)) return { kind: 'none', date: null };
+
+  if (claim === 'open' || claim === 'not_started' || claim === 'closed') {
+    const end = offer.claimWindow?.end;
+    if (claim === 'closed') return { kind: 'closed', date: end ?? null };
+    return end ? { kind: 'claim', date: end } : { kind: 'none', date: null };
+  }
+
+  // claimed / auto / not_required：领取窗口已解决，按持有后的时限推进。
+  let earliest: string | null = null;
+  let kind: 'usage' | 'grant' = 'usage';
+  const consider = (value: string, source: 'usage' | 'grant'): void => {
+    if (!value) return;
+    if (earliest === null || value < earliest) {
+      earliest = value;
+      kind = source;
+    }
+  };
+  if (offer.usageDeadline) consider(offer.usageDeadline, 'usage');
+  for (const grant of offer.grants) {
+    if (grant.validUntil) consider(grant.validUntil, 'grant');
+    if (isFiniteNumber(grant.validDays) && offer.claimedAt) {
+      consider(addDays(offer.claimedAt, grant.validDays), 'grant');
+    }
+  }
+  if (earliest) return { kind, date: earliest };
+
+  if (reviewDue(offer, today)) {
+    const due = offer.verifiedAt ? addDays(offer.verifiedAt, REVIEW_DUE_DAYS + 1) : '';
+    return { kind: 'review', date: due || null };
+  }
+  return { kind: 'none', date: null };
+}
+
+function dayPhrase(date: string, today: string): string {
+  const days = diffDays(today, date);
+  if (days < 0) return `已过期 ${Math.abs(days)} 天`;
+  if (days === 0) return '今天截止';
+  return `剩 ${days} 天`;
+}
+
+/** 账页「截止」列的紧凑文案（窄列可容纳）。 */
+export function checkpointShortText(checkpoint: NextCheckpoint, today: string): string {
+  if (checkpoint.kind === 'closed') return '领取已关闭';
+  if (checkpoint.kind === 'review') return '待复核';
+  if (checkpoint.kind === 'none' || !checkpoint.date) return '无需处理';
+  return dayPhrase(checkpoint.date, today);
+}
+
+/** 凭证「下一步」的完整说明（含日期）。 */
+export function checkpointText(checkpoint: NextCheckpoint, today: string): string {
+  const date = checkpoint.date;
+  switch (checkpoint.kind) {
+    case 'closed':
+      return date ? `领取已关闭（${date}）` : '领取已关闭';
+    case 'review':
+      return '待复核';
+    case 'claim':
+    case 'usage':
+    case 'grant': {
+      if (!date) return '无需处理';
+      const subject =
+        checkpoint.kind === 'claim' ? '领取窗口' : checkpoint.kind === 'usage' ? '使用期限' : '额度有效期';
+      const days = diffDays(today, date);
+      if (days < 0) return `${subject}已过期 ${Math.abs(days)} 天（${date}）`;
+      if (days === 0) return `${subject}今天截止（${date}）`;
+      return `${subject}剩 ${days} 天（${date}）`;
+    }
+    default:
+      return '无需处理';
+  }
+}
+
 /** 所有可能的时间点里最早的一个，用于「时限」筛选与紧急度排序。 */
 export function earliestDeadline(offer: Offer): string | null {
   let earliest: string | null = null;

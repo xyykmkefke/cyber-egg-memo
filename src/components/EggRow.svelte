@@ -3,7 +3,7 @@
   import { diffDays } from '../lib/dates';
   import { highlight } from '../lib/highlight';
   import { formatAmount, CLAIM_LABELS } from '../lib/labels';
-  import { canUseInCode, claimState, clientOnly, earliestDeadline, holdingState, remainingTotal, reviewDue } from '../lib/status';
+  import { canUseInCode, checkpointShortText, claimState, clientOnly, holdingState, nextCheckpoint, remainingTotal, reviewDue } from '../lib/status';
   import type { Offer } from '../lib/types';
 
   export let offer: Offer;
@@ -20,8 +20,13 @@
 
   $: claim = claimState(offer, today);
   $: holding = holdingState(offer, today);
-  $: deadline = earliestDeadline(offer);
-  $: remainingDays = deadline ? diffDays(today, deadline) : null;
+  $: checkpoint = nextCheckpoint(offer, today);
+  $: remainingDays = checkpoint.date ? diffDays(today, checkpoint.date) : null;
+  $: deadlineKind =
+    checkpoint.kind === 'claim' || checkpoint.kind === 'usage' || checkpoint.kind === 'grant';
+  $: dueSoon = deadlineKind && remainingDays !== null && remainingDays >= 0 && remainingDays <= 7;
+  $: overdue =
+    checkpoint.kind === 'closed' || (deadlineKind && remainingDays !== null && remainingDays < 0);
   $: firstGrant = offer.grants[0];
   $: extraGrants = offer.grants.length > 1 ? ` +${offer.grants.length - 1}笔` : '';
   $: remaining = remainingTotal(offer);
@@ -101,12 +106,6 @@
     }
   }
 
-  function deadlineText(): string {
-    if (!deadline || remainingDays === null) return '无期限';
-    if (remainingDays < 0) return `已过期 ${Math.abs(remainingDays)} 天`;
-    if (remainingDays === 0) return '今天截止';
-    return `剩 ${remainingDays} 天`;
-  }
 </script>
 
 <div
@@ -167,8 +166,8 @@
     </div>
   </div>
 
-  <div class="cell deadline" class:due-soon={remainingDays !== null && remainingDays >= 0 && remainingDays <= 7} class:overdue={remainingDays !== null && remainingDays < 0}>
-    {deadlineText()}
+  <div class="cell deadline" class:due-soon={dueSoon} class:overdue={overdue}>
+    {checkpointShortText(checkpoint, today)}
   </div>
 
   <div class="cell status">
