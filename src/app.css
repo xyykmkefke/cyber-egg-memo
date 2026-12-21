@@ -3382,7 +3382,16 @@ header.app-header.scrolled::after {
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
+  /* 四态补齐：同步线是按钮，也需要过渡与 hover/active（A05） */
+  transition: color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease);
 }
+
+@media (hover: hover) and (pointer: fine) {
+  .sync-line:hover { color: var(--pencil); }
+}
+
+.sync-line:active { color: var(--pencil-2); }
 
 /* 641–900：横向排不下时同步线独占第二行，避免挤压标题与主按钮 */
 @media (min-width: 641px) and (max-width: 900px) {
