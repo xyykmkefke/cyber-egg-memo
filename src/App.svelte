@@ -815,6 +815,8 @@
     </div>
   {/if}
 
+  <a class="skip-link" href="#main">跳到账页</a>
+
   <header class="app-header">
     <div class="app-title">
       <h1>赛博鸡蛋备忘录</h1>
@@ -1026,6 +1028,8 @@
       </div>
     </div>
   {/if}
+
+  <span id="main" tabindex="-1"></span>
 
   <!-- 账页表头：空态同样保留，空白账页也要有列头 -->
   <div class="ledger-head" aria-hidden="true">

@@ -3021,3 +3021,26 @@ input[type='radio']:focus-visible::before {
     min-height: 44px;
   }
 }
+
+/* 2026-12-21：跳过导航链接（WCAG 2.4.1）；平时移出视口，键盘聚焦时才显现 */
+.skip-link {
+  position: fixed;
+  left: 8px;
+  top: 8px;
+  z-index: 80;
+  padding: 8px 12px;
+  background: var(--paper-2);
+  color: var(--pencil);
+  border: 1px solid var(--rule-field);
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 14px;
+  transform: translateY(-200%);
+  transition: transform 140ms ease;
+}
+.skip-link:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid var(--ink-blue);
+  outline-offset: 2px;
+}
