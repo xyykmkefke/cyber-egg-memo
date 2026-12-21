@@ -59,7 +59,7 @@
   /** 续行上限：账页写不满视口时最多补多少条空行，防止超长列表后拖出无意义的空白页。 */
   const FILL_MAX = 24;
 
-  type DrawerTab = 'settings' | 'sync' | 'data' | 'views';
+  type DrawerTab = 'settings' | 'sync' | 'data' | 'views' | 'help';
 
   let filter: FilterState = defaultFilter();
   let filtersOpen = false;
@@ -336,6 +336,10 @@
         event.preventDefault();
         // 搜索框在刊头常显，不再需要先展开筛选面板。
         void tick().then(() => searchInput?.focus());
+      } else if (event.key === '?') {
+        // 帮助浮层（R4 契约）：输入框内 `?` 因 isTyping 拦截不会触发，便于正常输入问号。
+        event.preventDefault();
+        openDrawer('help');
       }
     };
 
@@ -559,22 +563,26 @@
     undoAction = undo ?? null;
     // 每次反馈都是新节点（{#key toastNonce}），同一句文案也会被读屏重播。
     toastNonce += 1;
-    // 普通提示约 2.4s 消失（T11）；带撤销的保留 8s 操作窗。
-    armToastTimer(undo ? 8000 : 2400);
+    // 统一契约（R4）：普通提示 2000ms；带撤销的保留 8s 操作窗（hover/focus 暂停已由 pause/resume 实现）。
+    armToastTimer(undo ? 8000 : 2000);
     if (SYNC_ENABLED) void refreshPending();
   }
 
-  /** 清除搜索（T5）：清空关键词并把焦点还给搜索框；Esc 在搜索框内走清空 + 失焦。 */
+  /** 清除搜索（T5）：清空关键词并把焦点还给搜索框；Esc 在搜索框内走清除语义（见 onSearchKeydown）。 */
   function clearSearch(refocus = true): void {
     if (filter.q) filter = { ...filter, q: '' };
     if (refocus) void tick().then(() => searchInput?.focus());
   }
 
+  /** Esc 契约（R4）：有值 → 清空并【保持焦点】便于继续输入；无值 → 失焦退出搜索。 */
   function onSearchKeydown(event: KeyboardEvent): void {
     if (event.key !== 'Escape') return;
     event.preventDefault();
     event.stopPropagation();
-    if (filter.q) filter = { ...filter, q: '' };
+    if (filter.q) {
+      filter = { ...filter, q: '' };
+      return; // 清空后保持焦点
+    }
     (event.currentTarget as HTMLInputElement).blur();
   }
 
@@ -895,8 +903,8 @@
         <button
           class="btn icon-more more-btn"
           aria-haspopup="dialog"
-          title="更多：同步 · 工具 · 导入导出 · 分册管理"
-          aria-label={moreLabel ?? '更多操作：同步 / 工具 / 导入导出 / 分册管理'}
+          title="更多：同步 · 工具 · 导入导出 · 分册管理 · 帮助"
+          aria-label={moreLabel ?? '更多操作：同步 / 工具 / 导入导出 / 分册管理 / 帮助'}
           on:click={() => openDrawer('settings')}
         >
           <span class="more-glyph" aria-hidden="true">⋯</span>

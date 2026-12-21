@@ -1079,6 +1079,57 @@ input[type='radio']:focus-visible::before {
   font-weight: 600;
 }
 
+/* 帮助分页（R4）：快捷键 + 术语，两列描述表，窄屏自动堆叠 */
+.help-h {
+  font-size: var(--t-md);
+  color: var(--pencil);
+  margin: var(--sp-3) 0 var(--sp-2);
+}
+
+.help-h:first-child {
+  margin-top: 0;
+}
+
+.help-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0;
+  font-size: var(--t-sm);
+  line-height: var(--lh-ui);
+}
+
+.help-list dt {
+  color: var(--pencil);
+  font-weight: 600;
+}
+
+.help-list dd {
+  margin: 0;
+  color: var(--muted);
+}
+
+.help-list kbd {
+  font-family: var(--font-ui);
+  font-size: var(--t-xs);
+  border: 1px solid var(--rule-field);
+  border-radius: var(--r-sm);
+  padding: 0 var(--sp-1);
+  background: color-mix(in srgb, var(--paper, transparent) 60%, transparent);
+  color: var(--pencil);
+}
+
+@media (max-width: 480px) {
+  .help-list {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .help-list dt {
+    margin-top: var(--sp-2);
+  }
+}
+
 /* 凭证小票（纸带） */
 .receipt-backdrop {
   position: fixed;

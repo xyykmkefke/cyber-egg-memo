@@ -21,13 +21,14 @@
   export let onSetDefaultView: (id: string | null) => Promise<void> = async () => {};
   export let onDeleteView: (id: string) => Promise<void> = async () => {};
 
-  type Tab = 'settings' | 'sync' | 'data' | 'views';
+  type Tab = 'settings' | 'sync' | 'data' | 'views' | 'help';
 
   const tabs: { id: Tab; label: string }[] = [
     { id: 'settings', label: '设置' },
     { id: 'sync', label: '同步' },
     { id: 'data', label: '导入 / 导出' },
-    { id: 'views', label: '分册管理' }
+    { id: 'views', label: '分册管理' },
+    { id: 'help', label: '帮助' }
   ];
 
   let tab: Tab = initialTab;
@@ -40,7 +41,7 @@
   let loadError = '';
 
   async function ensurePanels(id: Tab): Promise<void> {
-    if (id === 'settings' || loaded[id]) return;
+    if (id === 'settings' || id === 'help' || loaded[id]) return;
     try {
       if (id === 'sync') loaded = { ...loaded, sync: (await import('./SyncPanel.svelte')).default };
       else if (id === 'data') {
@@ -124,6 +125,35 @@
       {:else}
         <p class="hint">正在载入…</p>
       {/if}
+    {:else if tab === 'help'}
+      <section class="help">
+        <h3 class="help-h">快捷键</h3>
+        <dl class="help-list">
+          <dt><kbd>n</kbd></dt>
+          <dd>记一笔（新建记录）</dd>
+          <dt><kbd>/</kbd></dt>
+          <dd>聚焦顶部搜索框</dd>
+          <dt><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>K</kbd></dt>
+          <dd>打开本工具抽屉</dd>
+          <dt><kbd>Esc</kbd></dt>
+          <dd>搜索框有词先清空（保持焦点便于续输），无词则失焦；有浮层时只关最上层</dd>
+          <dt><kbd>?</kbd></dt>
+          <dd>打开本帮助（在输入框内输入问号不会触发）</dd>
+        </dl>
+        <h3 class="help-h">关键术语</h3>
+        <dl class="help-list">
+          <dt>领取状态</dt>
+          <dd>未开始 / 可领 / 已截止 / 已领 / 自动到账 / 无需领取 / 已失效，来自领取窗口与领取方式。</dd>
+          <dt>持有状态</dt>
+          <dd>无 / 持有 / 部分用完 / 已用完 / 已过期，按额度、数量与有效期综合判断。</dd>
+          <dt>待复核</dt>
+          <dd>超过 30 天未核实（或从未核实）的记录会标「待复核」，失效记录不再提示。</dd>
+          <dt>优先级</dt>
+          <dd>普通 / 关注 / 重要，用于排序与筛选。</dd>
+          <dt>分册</dt>
+          <dd>保存下来的筛选视图，可在控件行一键切换、设为默认或删除。</dd>
+        </dl>
+      </section>
     {/if}
   </div>
 </div>
