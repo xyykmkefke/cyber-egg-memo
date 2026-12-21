@@ -3383,7 +3383,7 @@ header.app-header.scrolled::after {
   min-width: 0;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 2px;
+  gap: 8px; /* H06：分册 chip 相邻命中区下限 */
   padding: 3px;
   border: 1px solid var(--rule);
   border-radius: var(--r-panel);
@@ -4113,7 +4113,7 @@ header.app-header.scrolled::after {
     width: auto;
     margin-left: 0;
     justify-content: flex-end;
-    gap: 6px;
+    gap: 8px; /* H06：⋯ / 记一笔 相邻命中区下限 */
   }
 
   .header-actions .icon-more {
