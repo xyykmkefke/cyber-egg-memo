@@ -894,6 +894,10 @@ input[type='radio']:focus-visible::before {
   margin: -3px;
 }
 
+/* v5.3：勾选框命中区与右侧「打开凭证」按钮边缘相接（实测 gap 0px）——点歪 1px
+   就从"选中这条"变成"打开详情"。给勾选区留 8px 呼吸位，触控下 44px 命中区也才不咬到标题。 */
+.pick { margin-right: 8px; }
+
 .fab {
   position: fixed;
   right: calc(18px + env(safe-area-inset-right));
