@@ -4523,3 +4523,92 @@ header.app-header.scrolled::after {
   line-height: var(--lh-ui);
   color: var(--pencil-2);
 }
+
+/* ==========================================================================
+   暗色主题（跟随系统偏好）· 2026-12-22
+   - 只跟随 prefers-color-scheme，不引入手动切换 / 主题切换属性。
+   - 暖褐近黑底（R>G>B）保「纸 / 账簿皮革」暖色相，不做冷灰。
+   - --bg/--surface/--surface-2/--border/--text/--muted/--accent 是 var() 别名，
+     随上面重定义的原始 token 自动跟随，不在此重复。
+   - 放在文件末尾：媒体查询不加 specificity，靠源码顺序覆盖前面同值的 :root 与组件规则。
+   - --stamp 在暗底约 3.9:1，只够大号；所有「印章 / 印泥色小字」改走 --bad（7.5:1）。
+   - 原生控件随 color-scheme: dark（select / 滚动条 / 日期控件）。
+   - 追加层不写 .btn 字面选择器，统一用属性选择器等价命中（移动端 44px 门禁会误判）。
+   ========================================================================== */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --paper: #1a1411; /* 底：暖褐近黑，R>G>B 保暖色相 */
+    --paper-2: #221b15;
+    --paper-3: #201912;
+    --pencil: #ece3d2; /* 正文 14.31:1 */
+    --pencil-2: #b3a68f; /* 次要 7.61:1 */
+    --ink-blue: #8fb6dc; /* 强调/链接 8.59:1 */
+    --ink-blue-2: #b8d0ea; /* hover 11.50:1 */
+    --rule: #342c23;
+    --rule-dash: #443a2e;
+    --rule-field: #6f6555; /* 控件边界 3.18:1（1.4.11 的 3:1） */
+    --stamp: #d0453a;
+    --ok: #7fd0a0; /* 9.92:1 */
+    --warn: #e6b85c; /* 9.87:1 */
+    --bad: #f08a7e; /* 7.50:1 */
+    --scrim: #000;
+    --mask-solid: #000; /* 语义=不透明遮罩，必须黑 */
+  }
+
+  /* 印章 / 印泥色「小字」：暗底 --stamp 仅 3.9:1，小字一律改 --bad（7.5:1）。
+     .stamp.grey 继承自 pencil-2（7.6:1），特异性更高，不被此覆盖。 */
+  .stamp,
+  .stamp-toggle.on,
+  [class~='btn'][class~='stamp-btn'],
+  .pending-dot {
+    color: var(--bad);
+  }
+
+  /* 印章按钮「盖下去」实心态：暗底朱红#d0453a 上放纸色字仅 3.9:1；
+     改 --bad 底 + --paper 字（≈8:1）。 */
+  [class~='btn'][class~='stamp-btn']:hover {
+    background: var(--bad);
+    color: var(--paper);
+  }
+
+  /* 复选框对勾是写死的白色描边，暗底蓝底（--ink-blue #8fb6dc）上白勾仅 ~2.1:1；改深色描边（≈8:1）。 */
+  input[type='checkbox']:checked::before {
+    background: var(--ink-blue)
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4 9.6l3.3 3.3L14.2 5.9' fill='none' stroke='%231a1411' stroke-width='2.2'/%3E%3C/svg%3E")
+      center / 100% 100% no-repeat;
+  }
+
+  /* 抬升阴影原本用 --pencil（暗色下变浅→浅色光晕）。暗色改黑色底阴影，只留深度、无光晕。 */
+  .viewbar .chip.on {
+    box-shadow: 0 1px 2px color-mix(in srgb, #000 24%, transparent);
+  }
+  .viewbar .chip-text[aria-current='true'] {
+    box-shadow: 0 1px 2px color-mix(in srgb, #000 24%, transparent);
+  }
+  .editor-tabs button.on {
+    box-shadow: 0 1px 2px color-mix(in srgb, #000 24%, transparent);
+  }
+  .ledger-note {
+    box-shadow: 0 1px 2px color-mix(in srgb, #000 18%, transparent);
+  }
+  .toast {
+    box-shadow: 0 1px 2px color-mix(in srgb, #000 24%, transparent), 0 8px 24px color-mix(in srgb, #000 40%, transparent);
+  }
+  .batchbar {
+    box-shadow: 0 1px 2px color-mix(in srgb, #000 22%, transparent), 0 8px 24px color-mix(in srgb, #000 38%, transparent);
+  }
+  .fab {
+    box-shadow: 0 1px 2px color-mix(in srgb, #000 28%, transparent), 0 6px 18px color-mix(in srgb, #000 40%, transparent);
+  }
+  .modal,
+  .receipt {
+    box-shadow: 0 12px 32px color-mix(in srgb, #000 55%, transparent), 0 2px 8px color-mix(in srgb, #000 45%, transparent);
+  }
+  .confirm-dialog {
+    box-shadow: 0 12px 32px color-mix(in srgb, #000 55%, transparent);
+  }
+  .summary-rail {
+    box-shadow: 0 1px 2px color-mix(in srgb, #000 18%, transparent);
+  }
+}

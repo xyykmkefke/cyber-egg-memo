@@ -206,3 +206,20 @@
 - toast 归底部：桌面改为底部居中 `bottom: calc(16px + env(safe-area-inset-bottom))`（居中走 `left/right:0 + margin auto + fit-content`，刻意不用 transform，避免与 `toast-in` 关键帧的 translateY 互相覆盖）；≤900 px 保留「底部上移让位」（`76px + safe-area`）；撤销 8s 窗口与 hover/focus 暂停续时逻辑不变。
 - 验证：`NODE_OPTIONS= npm run verify` 通过（svelte-check 0/0，vitest 352/352，build 成功）。截图：`frontend-opt/evidence/audit-round3-20261221/r4b/`（`empty-desktop-1440.png` / `empty-mobile-390.png` / `toast-desktop-1440.png`）。
 - 未改测试：现无用例断言空态下的表骨架，无需更新断言。
+
+## 2026-12-22 暗色主题（跟随系统偏好），放宽单主题约束
+
+**宪章变更**：原「账簿 / 小票」宪章写明「纸白单主题」（`src/app.css` 顶部注释、STATUS 上一条 2026-12-21「保留…单主题无暗色」、`tests/gates.test.ts` 的 `expect(appCss).not.toContain('prefers-color-scheme')`）。本次放宽为「浅色 + **暗色跟随系统偏好**」，理由：
+
+- **外部依据**：MAL 用户多年要求官方深色未果、Goodreads 用户把 dark mode 列最想要的功能之一；PWA 最佳实践（`prefers-color-scheme` 尊重系统偏好）要求提供暗色。系统为深色的用户此前打开即整屏刺眼浅色。
+- **落地口径（刻意收窄）**：只跟随系统，**不引入设置项 / 不做手动切换按钮**（保持轻量、不增设置面）。`@media (prefers-color-scheme: dark)` 覆盖 `:root`，媒体查询内同时 `color-scheme: dark`（原生 select / 滚动条 / 日期控件跟随），`<head>` 增 `<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1a1411">`。
+
+**放了什么**：暗底 `--paper #1a1411`（暖褐近黑，R>G>B 保「纸 / 账簿皮革」暖色相，不做冷灰）；正文 `--pencil #ece3d2`（14.31:1）、次要 `--pencil-2 #b3a68f`（7.61:1）、强调 `--ink-blue #8fb6dc`（8.59:1）、状态 `--ok 9.92 / --warn 9.87 / --bad 7.50`。`--bg/--surface/--border/--text/--muted/--accent` 为 `var()` 别名，随原始 token 自动跟随。零圆角、原有极浅抬升阴影保留（暗色改黑色底、去浅色光晕），未新增阴影/纸纹。
+
+**印章小字处理**：暗底 `--stamp #d0453a` 于纸底仅约 3.9:1，只够大号；所有「印泥色小字」改走 `--bad #f08a7e`（7.50:1）——选择器 `.stamp` / `.stamp-toggle.on` / `.btn.stamp-btn` / `.pending-dot`（`.stamp.grey` 继承 `--pencil-2` 不受影响）；印章按钮「盖下去」实心态改 `--bad` 底 + `--paper` 字（≈8:1）。另修复选框写死白勾（暗底浅蓝上仅 ~2.1:1）改深描边（≈8:1）。
+
+**影响面**：纯视觉；不改数据模型、同步、路由、交互逻辑；不参与同步、只影响本机渲染。`tests/gates.test.ts` 对比度门禁由「禁暗色块」改为「浅 + 暗双矩阵（各前景×纸/纸2 ≥4.5；暗色 `--rule-field` ≥3；暗色底确为暖褐 R>G>B）」，gates 用例 38→51。
+
+**验证**：`NODE_OPTIONS= npm run verify` 通过（svelte-check 0 errors / 0 warnings，vitest 389/389，vite build 成功；首屏 JS gzip 92.09 KB < 150 KB 预算）。两种模式（`colorScheme: light` / `dark`）headless Edge 实测空态 / 有数据 / 编辑抽屉 / 小票详情 / 工具抽屉五态截图，暗色五态运行时可见文本节点低于 3:1 的数量均为 0。截图见 `frontend-opt/evidence/userpov-20261222/dark-cyber/`。
+
+**复查时间**：若日后要加手动主题切换（`data-theme`）或品牌换肤时，重新评估 token 骨架。

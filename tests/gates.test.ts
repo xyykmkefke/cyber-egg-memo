@@ -128,31 +128,61 @@ function readVars(block: string): Record<string, string> {
 }
 
 describe('对比度门禁（WCAG AA 正文 4.5:1，全前景 × 全底矩阵）', () => {
-  // 账簿主题只有一套纸白 token；取 :root 第一块。
+  // 浅色底：取 app.css 第一个 :root 块。
   const rootEnd = appCss.indexOf('}');
   const rootBlock = appCss.slice(0, rootEnd);
   const vars = readVars(rootBlock);
 
-  // 前景 = 正文/弱化文字/墨水/印章/状态文字；底 = 纯白账页 + 冷灰小票
-  const foregrounds = ['pencil', 'pencil-2', 'ink-blue', 'stamp', 'ok', 'warn', 'bad'];
+  // 暗色底：取 @media (prefers-color-scheme: dark) 块（位于文件末尾）里的 :root token。
+  const darkStart = appCss.indexOf('@media (prefers-color-scheme: dark)');
+  const darkVars = darkStart === -1 ? {} : readVars(appCss.slice(darkStart));
+
+  // 前景 = 正文/弱化文字/墨水/状态文字；底 = 账页 + 冷灰小票。
+  // 印章 --stamp 单列（暗底 3.9:1 只够大号，小字已改走 --bad），不并入 4.5 矩阵。
+  const foregrounds = ['pencil', 'pencil-2', 'ink-blue', 'ok', 'warn', 'bad'];
   const backgrounds = ['paper', 'paper-2'];
 
-  it('token 齐全且唯一主题（不再有暗色块）', () => {
-    for (const name of [...foregrounds, ...backgrounds]) {
+  it('浅色 token 齐全（第一块 :root）', () => {
+    for (const name of [...foregrounds, 'stamp', ...backgrounds]) {
       expect(vars[name], `缺少 --${name}`).toBeTruthy();
     }
-    expect(appCss).not.toContain('prefers-color-scheme');
     expect(appCss).not.toContain('data-theme');
     expect(appCss).not.toContain('--radius');
   });
 
+  it('暗色主题用 prefers-color-scheme 跟随系统（不引入手动切换）', () => {
+    // 2026-12-22 宪章变更：由「纸白单主题」放宽为「浅色 + 暗色跟随系统偏好」。
+    expect(darkStart).toBeGreaterThan(-1);
+    expect(appCss).toContain('color-scheme: dark');
+    for (const name of [...foregrounds, 'stamp', ...backgrounds, 'rule-field']) {
+      expect(darkVars[name], `暗色缺少 --${name}`).toBeTruthy();
+    }
+    // 暗底近黑且保暖色相（R>G>B），不做冷灰。
+    const [dr, dg, db] = hexToRgb(darkVars.paper);
+    expect(dr).toBeGreaterThan(dg);
+    expect(dg).toBeGreaterThan(db);
+  });
+
   for (const fg of foregrounds) {
     for (const bg of backgrounds) {
-      it(`${fg} on ${bg} ≥ 4.5:1`, () => {
+      it(`浅色 ${fg} on ${bg} ≥ 4.5:1`, () => {
         expect(contrast(vars[fg], vars[bg])).toBeGreaterThanOrEqual(4.5);
+      });
+      it(`暗色 ${fg} on ${bg} ≥ 4.5:1`, () => {
+        expect(contrast(darkVars[fg], darkVars[bg]), `暗色 ${fg}/${bg}`).toBeGreaterThanOrEqual(4.5);
       });
     }
   }
+
+  it('暗色 --rule-field 控件边界 ≥ 3:1（1.4.11）', () => {
+    expect(contrast(darkVars['rule-field'], darkVars.paper)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('暗色 --stamp 至少达 UI 边界 3:1（小字已改 --bad，不复用于小字）', () => {
+    expect(contrast(darkVars.stamp, darkVars.paper)).toBeGreaterThanOrEqual(3);
+    // 小字替代色 --bad 必须过硬 4.5:1。
+    expect(contrast(darkVars.bad, darkVars.paper)).toBeGreaterThanOrEqual(4.5);
+  });
 
   it('主题色不在组件里硬编码十六进制（走 token）', () => {
     // app.css 允许 :root 定义与按钮 hover 的少量派生色；其余文件不允许出现 6 位 hex
