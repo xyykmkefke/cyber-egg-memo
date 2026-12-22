@@ -3878,6 +3878,25 @@ header.app-header.scrolled::after {
   box-shadow: 0 1px 2px color-mix(in srgb, var(--pencil) 12%, transparent);
 }
 
+/* 分节胶囊按钮（工具抽屉 / 记账抽屉）的焦点环只给键盘：
+   打开浮层时 data-autofocus 会把焦点程序化落到当前分节，个别浏览器/场景下这次
+   程序化聚焦会被当成 :focus-visible 命中，于是鼠标点开也套一圈 2px 描边，看着
+   像「双选中」（胶囊填充 + 焦点环并存）。这里只在「已聚焦但不是键盘聚焦」时清掉
+   outline；真正的键盘 Tab 到达仍由 :focus-visible 拿到 2px 强调环（下方显式补一条，
+   避免被追加层覆盖）。同时按同一套模式给记账抽屉的 dialog 容器收口——它靠
+   data-autofocus 程序化落焦，鼠标打开不应出现环绕整张纸的描边。 */
+.drawer-tabs button:focus:not(:focus-visible),
+.editor-tabs button:focus:not(:focus-visible),
+.modal.editor:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.drawer-tabs button:focus-visible,
+.editor-tabs button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* 工具抽屉分节：浅边圆角小卡，不再是顶部墨线方框 */
 .modal.tools .section {
   border: 1px solid var(--rule);
