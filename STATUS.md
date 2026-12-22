@@ -297,3 +297,35 @@
 **风险 / 冲突防范**：`src/lib/batch.ts` 为新增纯函数模块（只算选中集合与文案，不碰数据库）；写状态全部走既有导出 `batchClaim / batchSetStatus / batchSetVerified / batchRemove / restoreOffers`，**未改** `src/lib/{store,transfer,maintenance,migrations,sync}.ts`（工作区中他人未提交改动原样保留、未 stage）；「标记未核实」复用 `batchSetVerified(ids,'')`（`verifiedAt` 空值即 `reviewDue` 未核实，无新增 store 导出）。本改动**未 push**。
 
 **收尾（copy）**：批量条面向用户文案的计数单位统一为「笔」（与页脚「本页 N 笔 / 合计 N 笔」同口径），仅改字符串、不动变量/函数/内部标识；「标记未核实」按钮补 `title="清除核实时间：记录会重新计为「未核实」并出现在待复核筛选里"` 消除语义含糊（`batchSetVerified(ids,'')` 的空串实现仅为后端细节，未改 store.ts）。对应断言期望文案同步为「已选 2 笔 / 全选当前 3 笔」。注：刊头 `countText` 的「共 N 条」为既有代码、本次未在改动范围，保留原样。
+
+## 2026-12-22 批量条重排（删除与全选常驻 / 标记类收进「更多…」 / 层级降到 toast 之下）— recheck3
+
+**问题（headless 实测 e-selected-320 / 390）**：上一版批量条 8 个动作 `flex-wrap:nowrap + overflow-x:auto` 平铺一行，390 下 `scrollWidth 849 / clientWidth 390`——首屏只有「全选」「标记已领」完整可见，**破坏性的「删除」整颗在屏外**、须横向滚动且无滚动提示。另两处：① `.batchbar z-index:35` 高于 toast 30（批量后「撤销」toast 理论被压住，靠「操作后清空选择→条卸载」掩盖，属潜伏问题）；②「全选当前 N 笔」的「当前」不足以说明作用域（是当前筛选结果，不含其它分册）。
+
+**改法（仅改 `src/App.svelte` / `src/lib/batch.ts` / `src/app.css` / `tests/batch.test.ts` / 本文件）**：
+- **动作重排，消灭横向滚动**：常驻 `全选筛选结果(N 笔)`、`更多…`（点击向上弹出小菜单）、`删除`（右侧、经 spacer 与标记类拉开 ≥8px）、`取消选择`（× 图标方形按钮 44×44）。5 个标记类动作（`标记已领 / 未核实 / 已核实 / 失效 / 加标签`）收进 `更多…` 菜单——"标记类动作"指字面「标记…」4 项，`加标签` 同属批量动作一并收进，**功能一个不少**（未删任何动作）。`.batchbar` 由 `overflow-x:auto + scrollbar` 改为 `overflow:visible`（菜单需向上溢出）+ `flex-wrap:nowrap`，窄屏逐级压缩间距/内边距。
+- **z-index 归位**：`.batchbar` 35 → **25**（在 toast 30 之下、确认层 40 之下）；toast 与批量条并存时「撤销」不再可能被压住（实测 `barZ 25 < toastZ 30`）。
+- **文案**：`全选当前 N 笔` → `全选筛选结果(N 笔)`（`batch.ts selectAllLabel`），按钮 `title="只选当前筛选与分册下的记录，不含其它分册"`；其余「N 笔」不变。
+- **无障碍**：`更多…` 按钮 `aria-haspopup="true"` / `aria-expanded={batchMoreOpen}` / `aria-controls`；菜单 `role="menu"` + 每项 `role="menuitem"` 44px；`Esc` 先收菜单并把焦点还回「更多…」按钮（不清空选择），菜单/动作以外点击自动收起；批量条仍 `role="region" aria-label="批量操作"` + 计数 `role="status" aria-live="polite"` 播报「已选 N 笔」（手机宽度 ≤420 该计数 `sr-only`：仍播报、但让「全选筛选结果(N 笔)」完整不被省略号截断）。
+- **不遮末行**：仍用 `bind:clientHeight` 实测条高写 `--batchbar-h`，`.app.has-batchbar` 的 `padding-bottom` = 条高 +16px（实测末行 bottom ≤ 条 top）。
+
+**门禁**：`NODE_OPTIONS= npm run verify` 通过（svelte-check 0 errors / 0 warnings，vitest **398 passed / 23 files**，vite build 成功）。`tests/batch.test.ts` 由 3 条增至 **5** 条：① 全选文案期望改 `全选筛选结果(3 笔)`；④ 结构断言＝删除与全选常驻 + 5 个标记动作在「更多…」菜单内（4 个「标记…」+ 加标签）+ `more` 按钮 `aria-haspopup/aria-expanded`；⑤ 零横向滚动（静态）＝`.batchbar` 用 `overflow:visible`、无 `overflow-x:auto`/`scrollbar-width`，且 `z-index ≤ 29`。**注**：全量 398 含工作区中另一并行会话未提交的 `tests/data-layer-fixes.test.ts`（17 条，本改动未 stage）；本改动对 `tests/batch.test.ts` 的净增为 +2。
+
+**运行时实测（headless Edge + CDP 驱动 dist）**：全 PASS——
+- 390：`scrollWidth 390 = clientWidth 390`（零横向滚动）；`删除` 右边界 **328 ≤ 390** 在首屏，与相邻按钮最小间距 **8px**；常驻按钮 `[全选筛选结果(8 笔), 更多…, 删除, 取消选择]`；`selectAllTruncated=false`（无省略号）。
+- 320：`scrollWidth 320 = clientWidth 320`；`删除` 右边界 **260 ≤ 320**、间距 **8px**；`selectAllTruncated=false`。
+- 末行不遮：390 末行 bottom **670 ≤** 条 top **779**；320 末行 bottom **526 ≤** 条 top **635**。
+- 「更多…」：展开后 **5** 项（标记已领/未核实/已核实/失效/加标签）全可见、每项 **44px**；`Esc` 关闭且焦点回到「更多…」（`menuGone=true, focusedIsMore=true`，390/320 均通过）。
+- 批量删除后 toast：`已删除 1 笔 撤销` 可见、`elementFromPoint` 命中 `撤销` 按钮、在视口内（`315–359px`）；批量条此时已卸载（`barZ null`）。层级 `barZ 25 < toastZ 30`，暗色并存截图亦证 toast 压在条之上。
+- 暗色批量条正文对比度 **14.31:1**（≥4.5，`rgb(236,227,210)` on `rgb(26,20,17)`）。
+
+截图 + 读数：`frontend-opt/evidence/recheck3-20261222/r10-cyber/`（`bar-390-light.png` / `bar-320-light.png` / `more-390-light.png` / `more-320-light.png` / `delete-toast-390.png` / `bar-390-dark.png` / `more-390-dark.png` / `report.json`，测量脚本 `measure.mjs`）。
+
+**风险 / 冲突防范**：本改动只碰 `src/App.svelte`、`src/lib/batch.ts`、`src/app.css`、`tests/batch.test.ts`、`STATUS.md`；**未改也未 stage** 工作区中他人未提交的 `src/lib/{maintenance,migrations,store,sync,transfer}.ts`、`tests/errors.test.ts`、`tests/data-layer-fixes.test.ts`、`scripts/lib/`。提交仅含上述 5 个文件（**未 push**）。取舍：手机宽度（≤420）隐藏可见的「已选 N 笔」文字（改 sr-only，aria-live 仍播报），换取「全选筛选结果(N 笔)」在 390/320 完整可读、不横向滚动；若需手机上也常显已选计数，可改为极短文案（如「N 笔」）。
+
+### 2026-12-23 批量条窄屏计数可见性（recheck3 收尾）
+
+- 问题：重排后的批量条在 ≤420 宽度把整句「已选 N 笔」移出视觉流（只留读屏），用户正在挑记录时看不到选了几条——这是选择过程中唯一的反馈，属实质信息损失。
+- 改法：`≤420` 改为**可见短形态**「已选 N」与「全选 N」（两者都保留数字），完整文案 `已选 N 笔 / 全选筛选结果(N 笔)` 转为 sr-only，仍作读屏名与 `aria-live` 播报；桌面（>420）文案不变。
+- 实测（自建脚本 `frontend-opt/evidence/recheck3-20261222/verify-batchbar.mjs`，320/390 各一次）：`已选 2`（37px）、`全选 3`（37px）可见；`count-full`/`sa-full` 为 1×1 sr-only；`scrollWidth === clientWidth`（390=390、320=320）、文档零溢出；「删除」右边界 260≤320 / 328≤390，首屏可见。
+- 门禁：`verify` svelte-check 0/0，vitest **398 passed / 23 files**（含另一会话未提交的 17 条），build 成功。

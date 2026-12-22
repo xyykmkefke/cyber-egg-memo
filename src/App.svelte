@@ -92,6 +92,11 @@
   let selected = new Set<string>();
   /** 批量条实测高度：作为 .app 的底部留白，保证浮层不遮住账页最后一行。 */
   let batchbarH = 0;
+  /** 「更多…」向上弹出菜单的展开态（标记类动作收进这里，避免批量条横向滚动）。 */
+  let batchMoreOpen = false;
+  /** 「更多…」按钮与容器节点：关闭菜单/Esc 后把焦点还回按钮。 */
+  let batchMoreBtn: HTMLButtonElement | null = null;
+  let batchMoreEl: HTMLElement | null = null;
   let toast = '';
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   /** 每次 notify 自增：{@html} 没有，用 {#key} 让同文案的 toast 也重建节点，读屏才会重播。 */
@@ -335,6 +340,12 @@
       if (event.key === 'Escape') {
         // 弹层内的 Esc 交给焦点陷阱关闭弹层；这里只清空批量选择与筛选面板。
         if (modalOpen) return;
+        // 「更多…」菜单先于整条关闭：Esc 只收菜单并把焦点还回按钮，不清空选择。
+        if (batchMoreOpen) {
+          batchMoreOpen = false;
+          void tick().then(() => batchMoreBtn?.focus());
+          return;
+        }
         if (selected.size > 0) selected = new Set();
         if (filtersOpen) filtersOpen = false;
         return;
@@ -369,6 +380,15 @@
 
     window.addEventListener('keydown', onKeydown);
 
+    // 「更多…」收起：点菜单/按钮以外的任何地方关闭（用捕获阶段，避免被其它 click 抢先）。
+    const onDocClick = (event: MouseEvent) => {
+      if (!batchMoreOpen) return;
+      const target = event.target as Node | null;
+      if (batchMoreEl && target && batchMoreEl.contains(target)) return;
+      batchMoreOpen = false;
+    };
+    document.addEventListener('click', onDocClick, true);
+
     const onScroll = () => {
       const next = window.scrollY > 8;
       if (next !== scrolled) scrolled = next;
@@ -402,6 +422,7 @@
       window.removeEventListener('unhandledrejection', onRejection);
       window.removeEventListener('error', onError);
       window.removeEventListener('keydown', onKeydown);
+      document.removeEventListener('click', onDocClick, true);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('online', onOnline);
       if ('serviceWorker' in navigator) {
@@ -415,6 +436,8 @@
   });
 
   $: filtered = applyFilter($offers, filter, today);
+  // 选中清空（含批量动作后 selected=new Set()）时收起「更多…」菜单，避免菜单悬空。
+  $: if (selected.size === 0 && batchMoreOpen) batchMoreOpen = false;
   // 同组 chip 计数一次算完，避免 30 个 chip 各扫一遍全部记录。
   $: claimFacets = facetCounts($offers, filter, 'claim', CLAIM_STATES, today);
   $: holdingFacets = facetCounts($offers, filter, 'holding', HOLDING_STATES, today);
@@ -679,6 +702,18 @@
   function toggleSelectAll(): void {
     const ids = filteredIds();
     selected = allOfSelected(ids, selected) ? new Set() : selectAllOf(ids);
+  }
+
+  /** 取消选择：同时收起「更多…」菜单（否则菜单悬空在已消失的批量条上）。 */
+  function clearBatchSelection(): void {
+    batchMoreOpen = false;
+    selected = new Set();
+  }
+
+  /** 从「更多…」菜单里触发一个标记类动作：先收起菜单再执行，避免动作后条卸载时菜单残留。 */
+  function runBatchMore(fn: () => Promise<void>): void {
+    batchMoreOpen = false;
+    void fn();
   }
 
   function loadMore(): void {
@@ -1329,21 +1364,73 @@
     aria-label="批量操作"
     bind:clientHeight={batchbarH}
   >
-    <span class="batch-count" role="status" aria-live="polite">{batchCountLabel(selectedCount(selected))}</span>
-    <button class="btn ghost" on:click={toggleSelectAll}>
-      {selectAllLabel(filtered.length, allOfSelected(filteredIds(), selected))}
-    </button>
-    <button class="btn" on:click={() => void batchClaimSelected()}>标记已领</button>
+    <span class="batch-count" role="status" aria-live="polite">
+      <span class="count-full">{batchCountLabel(selectedCount(selected))}</span><span class="count-short" aria-hidden="true">已选 {selectedCount(selected)}</span>
+    </span>
     <button
-      class="btn"
-      title="清除核实时间：记录会重新计为「未核实」并出现在待复核筛选里"
-      on:click={() => void batchUnverify()}
-    >标记未核实</button>
-    <button class="btn" on:click={() => void batchVerify()}>标记为已核实</button>
-    <button class="btn" on:click={() => void batchInvalid()}>标记失效</button>
-    <button class="btn" on:click={() => void batchTag()}>加标签</button>
-    <button class="btn danger" on:click={() => void batchDelete()}>删除</button>
-    <button class="btn ghost" aria-label="取消选择" on:click={() => (selected = new Set())}>取消选择</button>
+      class="btn ghost batch-selectall"
+      title="只选当前筛选与分册下的记录，不含其它分册"
+      on:click={toggleSelectAll}
+    >
+      <span class="sa-full">{selectAllLabel(filtered.length, allOfSelected(filteredIds(), selected))}</span><span class="sa-short" aria-hidden="true">{allOfSelected(filteredIds(), selected) ? '取消全选' : `全选 ${filtered.length}`}</span>
+    </button>
+    <div class="batch-more" bind:this={batchMoreEl}>
+      <button
+        type="button"
+        class="btn batch-more-btn"
+        aria-haspopup="true"
+        aria-expanded={batchMoreOpen}
+        aria-controls="batch-more-menu"
+        title="更多批量操作：标记已领 / 未核实 / 已核实 / 失效 / 加标签"
+        on:click={() => (batchMoreOpen = !batchMoreOpen)}
+        bind:this={batchMoreBtn}
+      >
+        更多<span aria-hidden="true">…</span>
+      </button>
+      {#if batchMoreOpen}
+        <div class="batch-more-menu" id="batch-more-menu" role="menu" aria-label="更多批量操作">
+          <button
+            type="button"
+            role="menuitem"
+            class="batch-more-item"
+            on:click={() => runBatchMore(batchClaimSelected)}
+          >标记已领</button>
+          <button
+            type="button"
+            role="menuitem"
+            class="batch-more-item"
+            title="清除核实时间：记录会重新计为「未核实」并出现在待复核筛选里"
+            on:click={() => runBatchMore(batchUnverify)}
+          >标记未核实</button>
+          <button
+            type="button"
+            role="menuitem"
+            class="batch-more-item"
+            on:click={() => runBatchMore(batchVerify)}
+          >标记为已核实</button>
+          <button
+            type="button"
+            role="menuitem"
+            class="batch-more-item"
+            on:click={() => runBatchMore(batchInvalid)}
+          >标记失效</button>
+          <button
+            type="button"
+            role="menuitem"
+            class="batch-more-item"
+            on:click={() => runBatchMore(batchTag)}
+          >加标签</button>
+        </div>
+      {/if}
+    </div>
+    <span class="batch-spacer" aria-hidden="true"></span>
+    <button class="btn danger batch-delete" on:click={() => void batchDelete()}>删除</button>
+    <button
+      class="btn ghost batch-clear"
+      aria-label="取消选择"
+      title="取消选择"
+      on:click={clearBatchSelection}
+    ><span aria-hidden="true">×</span></button>
   </div>
 {/if}
 

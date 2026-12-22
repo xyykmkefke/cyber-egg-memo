@@ -18,8 +18,9 @@ export function selectedCount(selected: ReadonlySet<string>): number {
 }
 
 /**
- * 「全选当前 N 条」的作用域：**只取当前筛选结果的 id**。
- * 传入的必须已经是 applyFilter / 页面筛选后的集合，被筛掉的记录不会进来。
+ * 「全选筛选结果(N 笔)」的作用域：**只取当前筛选结果的 id**。
+ * 传入的必须已经是 applyFilter / 页面筛选后的集合，被筛掉的记录不会进来，
+ * 也不含其它分册（分册由 filter 决定，applyFilter 已按分册过滤）。
  */
 export function selectAllOf(filteredIds: readonly string[]): Set<string> {
   return new Set(filteredIds);
@@ -38,9 +39,9 @@ export function batchCountLabel(count: number): string {
   return `已选 ${count} 笔`;
 }
 
-/** 「全选当前 N 笔 / 取消全选」文案。 */
+/** 「全选筛选结果(N 笔) / 取消全选」文案。作用域比「当前」更准确：只覆盖当前筛选结果。 */
 export function selectAllLabel(total: number, allSelected: boolean): string {
-  return allSelected ? '取消全选' : `全选当前 ${total} 笔`;
+  return allSelected ? '取消全选' : `全选筛选结果(${total} 笔)`;
 }
 
 export type BatchAction = 'claimed' | 'unverified' | 'verified' | 'invalid' | 'tagged' | 'deleted';

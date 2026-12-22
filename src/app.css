@@ -1318,8 +1318,9 @@ input[type='radio']:focus-visible::before {
 }
 
 /* 记账笔（原 batchbar）：账页底部浮出的批量操作条。
-   浮层（position:fixed，不占流）：在 toast 之上（z 35 > toast 30）、确认层之下（z 35 < 40）；
-   贴底 + 安全区内边距（触屏）；单行横向滚动，窄屏不换行、不撑高，也不产生页面横向溢出。 */
+   浮层（position:fixed，不占流）：在 toast 之下（z 25 < toast 30）、确认层之下（25 < 40）；
+   贴底 + 安全区内边距（触屏）；单行不换行、零横向滚动（overflow: visible 让「更多…」菜单
+   向上溢出可见，但内部按钮用 `flex-wrap: nowrap` + 压缩间距保证 320 不横向溢出）。 */
 .batchbar {
   position: fixed;
   left: 0;
@@ -1330,29 +1331,40 @@ input[type='radio']:focus-visible::before {
   flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: thin;
+  overflow: visible;
+  max-width: none;
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
   background: var(--paper);
   border-top: 2px solid var(--pencil);
-  z-index: 35;
-  max-width: none;
+  z-index: 25;
 }
 
 .batch-count {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
   font-size: var(--t-sm);
   color: var(--pencil);
   font-variant-numeric: tabular-nums;
-  margin-right: var(--sp-1);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 撑开中间空隙：把「删除 / 取消选择」推到右端，与标记类动作拉开距离，避免误触。 */
+.batch-spacer {
+  flex: 1 1 auto;
+  min-width: 8px;
+}
+
+.batch-more {
+  position: relative;
+  flex: 0 0 auto;
 }
 
 .batchbar .btn {
   flex: 0 0 auto;
   min-height: 36px;
-  padding: 0 var(--sp-3);
+  padding: 0 var(--sp-2);
   font-size: var(--t-md);
   border-color: transparent;
   text-decoration: underline;
@@ -1360,8 +1372,73 @@ input[type='radio']:focus-visible::before {
   white-space: nowrap;
 }
 
+.batchbar .batch-selectall {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 桌面用「全」文案；手机（≤420）切到「短」文案（见文件末尾媒体查询）：
+   视觉可短，但读屏名仍是完整「已选 N 笔 / 全选筛选结果(N 笔)」。 */
+.count-short,
+.sa-short {
+  display: none;
+}
+
 .batchbar .btn.danger {
   text-decoration-color: color-mix(in srgb, var(--bad) 60%, transparent);
+}
+
+/* 「取消选择」做成方形图标按钮：× 单字，命中区 ≥44px，比「取消选择」四字省一半宽度。 */
+.batchbar .batch-clear {
+  width: 44px;
+  min-width: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  line-height: 1;
+  text-decoration: none;
+}
+
+/* 「更多…」向上弹出的小菜单：贴按钮上沿、右对齐，复用小件弹层观感。 */
+.batch-more-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  min-width: 148px;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-ctl);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--pencil) 12%, transparent),
+    0 -8px 24px color-mix(in srgb, var(--pencil) 16%, transparent);
+  padding: 4px;
+  z-index: 1;
+}
+
+.batch-more-item {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: none;
+  background: transparent;
+  color: var(--pencil);
+  font-size: var(--t-md);
+  font-family: var(--font-ui);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  border-radius: var(--r-sm);
+}
+
+.batch-more-item:hover,
+.batch-more-item:focus-visible {
+  background: color-mix(in srgb, var(--ink-blue) 10%, transparent);
 }
 
 /* toast：左侧 2px 墨条 + 1px 墨线框；焦点/悬停进来自动暂停计时（js 侧）。
@@ -4752,4 +4829,66 @@ header.app-header.scrolled::after {
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
+}
+
+/* ==========================================================================
+   2026-12-22 批量条重排（recheck3）：删除 / 全选 / 取消选择常驻，标记类收进「更多…」。
+   目标是 390 与 320 都零横向滚动（scrollWidth === clientWidth）。窄屏逐级压缩间距与内边距，
+   极窄（≤360）把「已选 N 笔」做成只留给读屏的 sr-only，仍由 aria-live 播报。
+   放在文件末尾：压过前面 `.batchbar [class~='btn']` 的 padding / min-height 设定。
+   ========================================================================== */
+@media (max-width: 420px) {
+  /* 手机宽度：可见文案切成短形态——计数「已选 N」（去「笔」）、全选「全选 N」，
+     两者都保留数字；完整文案（「已选 N 笔 / 全选筛选结果(N 笔)」）改 sr-only 仍作
+     读屏名与 aria-live 播报，视觉换成短 span，保证 390/320 零横向滚动且不被截断。 */
+  .batchbar .count-full,
+  .batchbar .sa-full {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .batchbar .count-short,
+  .batchbar .sa-short {
+    display: inline;
+  }
+  .batchbar {
+    gap: 8px;
+    padding-inline: 10px;
+  }
+  .batchbar .btn {
+    padding: 0 8px;
+    font-size: var(--t-sm);
+    min-height: 44px;
+  }
+  .batchbar .btn.batch-clear {
+    padding: 0;
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .batch-more-menu {
+    min-width: 136px;
+  }
+}
+
+@media (max-width: 360px) {
+  /* 320 宽：进一步收紧内边距，守住零横向滚动。 */
+  .batchbar {
+    gap: 8px;
+    padding-inline: 8px;
+  }
+  .batchbar .btn {
+    padding: 0 7px;
+    min-height: 44px;
+  }
+  .batch-spacer {
+    min-width: 4px;
+  }
 }
