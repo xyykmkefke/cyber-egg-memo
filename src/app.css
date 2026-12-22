@@ -137,6 +137,12 @@ button {
   padding: 20px 16px calc(64px + env(safe-area-inset-bottom));
 }
 
+/* 批量条浮出时：按实测条高把内容顶上去，保证浮层不遮住账页最后一行。
+   --batchbar-h 由 App.svelte 用 bind:clientHeight 实测写进内联样式。 */
+.app.has-batchbar {
+  padding-bottom: calc(var(--batchbar-h, 64px) + 16px);
+}
+
 header.app-header {
   display: flex;
   align-items: baseline;
@@ -1311,7 +1317,9 @@ input[type='radio']:focus-visible::before {
   }
 }
 
-/* 记账笔（原 batchbar）：账页底部操作行 */
+/* 记账笔（原 batchbar）：账页底部浮出的批量操作条。
+   浮层（position:fixed，不占流）：在 toast 之上（z 35 > toast 30）、确认层之下（z 35 < 40）；
+   贴底 + 安全区内边距（触屏）；单行横向滚动，窄屏不换行、不撑高，也不产生页面横向溢出。 */
 .batchbar {
   position: fixed;
   left: 0;
@@ -1319,30 +1327,37 @@ input[type='radio']:focus-visible::before {
   bottom: 0;
   transform: none;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
   background: var(--paper);
   border-top: 2px solid var(--pencil);
-  z-index: 15;
+  z-index: 35;
   max-width: none;
 }
 
 .batch-count {
+  flex: 0 0 auto;
   font-size: var(--t-sm);
   color: var(--pencil);
   font-variant-numeric: tabular-nums;
   margin-right: var(--sp-1);
+  white-space: nowrap;
 }
 
 .batchbar .btn {
+  flex: 0 0 auto;
   min-height: 36px;
   padding: 0 var(--sp-3);
   font-size: var(--t-md);
   border-color: transparent;
   text-decoration: underline;
   text-underline-offset: 3px;
+  white-space: nowrap;
 }
 
 .batchbar .btn.danger {
@@ -1934,7 +1949,94 @@ input[type='radio']:focus-visible::before {
   content: '-';
 }
 
-/* 账目行：标签左、值右、行底一条点线 */
+/* ── 记一笔降摩擦：「更多信息」折叠 + 连记沿用提示（2026-12-22 UX）──────
+   折叠用 {#if} 真不渲染，收起时零高度；这里只管展开后的外观与过渡。 */
+.more-toggle {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: 44px;
+  margin-top: var(--sp-3);
+  padding: var(--sp-2) 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  background: transparent;
+  color: var(--pencil-2);
+  font: inherit;
+  font-size: var(--t-sm);
+  letter-spacing: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.more-toggle:hover {
+  color: var(--ink-blue);
+}
+
+.more-toggle .fold {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.more-toggle .dots {
+  flex: 1 1 auto;
+  min-width: 12px;
+  border-bottom: 1px dotted var(--rule-dash);
+  transform: translateY(-4px);
+}
+
+.more-toggle-sub {
+  color: var(--muted);
+  font-size: var(--t-xs);
+}
+
+.more-body {
+  margin-top: var(--sp-1);
+}
+
+/* 首屏「填两格就能存」的轻提示：贴着基本信息的底边，弱化、不抢眼 */
+.more-only-hint {
+  flex: 0 0 auto;
+  margin: var(--sp-2) 0 0;
+  padding-bottom: 0;
+  text-align: left;
+  font-size: var(--t-xs);
+  line-height: var(--lh-tight);
+  color: var(--muted);
+}
+
+/* 连记沿用提示：顶部一行，纸底虚线小卡，右侧「清空」 */
+.carry-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px dashed var(--rule-dash);
+  border-radius: var(--r-panel);
+  background: var(--paper-2);
+}
+
+.carry-text {
+  font-size: var(--t-sm);
+  color: var(--pencil-2);
+}
+
+.carry-text strong {
+  color: var(--ink-blue);
+  font-weight: var(--fw-em, 600);
+}
+
+.carry-clear {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  flex: 0 0 auto;
+}
+
+
 /* 账目行：标签左、值右、行底一条点线；焦点进来换 2px 蓝黑实线 */
 .entry {
   display: flex;
@@ -3753,7 +3855,9 @@ header.app-header.scrolled::after {
 .ledger-note .note-sub {
   margin-top: 2px;
   font-size: var(--t-sm);
-  color: var(--muted);
+  /* 首次使用的第一屏说明：正文级实色 --pencil（≈14.3:1），不靠淡色分层级，
+     层级由 .note-lead 的字号/字重承担。 */
+  color: var(--pencil);
 }
 
 .ledger-note .note-actions {
@@ -4611,4 +4715,41 @@ header.app-header.scrolled::after {
   .summary-rail {
     box-shadow: 0 1px 2px color-mix(in srgb, #000 18%, transparent);
   }
+}
+
+/* ==========================================================================
+   2026-12-22 设置：密度（标准 / 紧凑）+ 动效（跟随系统 / 减少）
+   五仓设置能力对齐（galgame / light-novel / bangumi 已具备，本仓补上）。
+   - data-density / data-motion 由 src/lib/prefs.ts 写到 <html>（与 data-font 同源）。
+   - 密度只收账簿行的垂直留白与桌面行高：不动字号、不动触屏命中区（≥44）。
+   - 动效 reduce 全量降到 0.01ms（与 prefers-reduced-motion 同效）；auto 完全交给系统偏好。
+   - 放在文件末尾（dark 块之后）：属性层覆盖前面所有 .row / 交互规则，且覆盖新增暗色块。
+   ========================================================================== */
+
+/* 密度：紧凑。所有断点都收一行上下留白（8 → 4）；特异性 (0,2,0) 压过移动端 .row 的 padding。 */
+:root[data-density='compact'] .row {
+  padding-top: var(--sp-1);
+  padding-bottom: var(--sp-1);
+  /* 行内两行文字不粘连：显式锁 UI 基線 1.4（≥1.3），不靠压缩行高换密度。 */
+  line-height: var(--lh-ui);
+}
+
+/* 桌面（pointer: fine 且 ≥901px）把行高下限 44 → 36，仍高于桌面命中区 32。
+   触屏 / 窄屏（≤900）不命中此条，行高保持 var(--row-h)=44，守住触屏命中区地线。 */
+@media (pointer: fine) and (min-width: 901px) {
+  :root[data-density='compact'] .row,
+  :root[data-density='compact'] .ledger-blank-row {
+    min-height: 36px;
+  }
+}
+
+/* 动效：减少。沿用 prefers-reduced-motion 的写法，选择器挂到 <html>[data-motion='reduce']，
+   覆盖全部元素（含新增暗色块里的阴影/交互控件），动画与过渡一律降到 0.01ms。 */
+:root[data-motion='reduce'] *,
+:root[data-motion='reduce'] *::before,
+:root[data-motion='reduce'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }

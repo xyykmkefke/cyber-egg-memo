@@ -4,6 +4,12 @@
   import { saveOffer } from '../lib/store';
   import { focusTrap } from '../lib/modal';
   import { canonicalProvider } from '../lib/providers';
+  import {
+    forgetPlatform,
+    recallPlatform,
+    rememberPlatform,
+    type RetainedPlatform
+  } from '../lib/editor-context';
 import { windowIssue } from '../lib/dates';
   import {
     ACCESS_CHANNELS,
@@ -63,6 +69,8 @@ import { windowIssue } from '../lib/dates';
    *  避免被外层 focusTrap 的初始聚焦（宏任务）盖回去。 */
   onMount(() => {
     if (!focusSection) return;
+    // 「接入方式」在「更多信息」折叠区内：先展开折叠，再等一拍让它真正进入 DOM。
+    showMore = true;
     void tick().then(() => {
       const root = document.querySelector('.modal.editor');
       const section = root?.querySelector<HTMLDetailsElement>(`[data-section="${focusSection}"]`);
@@ -92,7 +100,17 @@ import { windowIssue } from '../lib/dates';
     return draft;
   }
 
+  const isNew = !offer.id;
+  /** 分册 / 视图签名：取自 URL 的筛选 hash，用作「连记上下文」的隔离 key（切分册不沿用）。 */
+  const viewKey = typeof location !== 'undefined' ? location.hash : '';
+
   let draft = normalize(offer);
+  /** 连记沿用：新开一笔且上一笔在同一分册保存过平台时，回填 slug + 展示名并给轻量提示。 */
+  const carried: RetainedPlatform | null = isNew ? recallPlatform(viewKey) : null;
+  if (carried) {
+    draft.provider = carried.provider;
+    draft.providerLabel = carried.providerLabel;
+  }
   let claimWindow = draft.claimWindow ?? {};
   let availability = draft.availability ?? {};
   const modes: AcquisitionMode[] = ['none', 'auto', 'manual', 'code', 'apply', 'recharge', 'invite'];
@@ -107,6 +125,22 @@ import { windowIssue } from '../lib/dates';
   let errorEl: HTMLElement | null = null;
   /** 确认条出现前聚焦的控件：取消确认条时把焦点送回去（否则会掉到 body）。 */
   let confirmReturnFocus: HTMLElement | null = null;
+
+  /** 「更多信息（选填）」是否展开：新开一笔默认收起（只露必填，降视觉劝退）；
+   *  编辑既有记录默认展开（不藏字段，编辑流程保持原样）。
+   *  收起时用 {#if} 真正不渲染——不是只把 aria-expanded 置 false 却仍撑高。 */
+  let showMore = !isNew;
+  /** 连记沿用的轻量提示是否还在；点「清空」后隐藏并清空平台框。 */
+  let carriedNotice = carried !== null;
+  const carriedLabel = carried?.providerLabel || carried?.provider || '';
+
+  /** 「清空」：清掉沿用的平台 slug / 展示名，并忘掉内存上下文，回到空表单。 */
+  function clearCarried(): void {
+    draft.provider = '';
+    draft.providerLabel = '';
+    carriedNotice = false;
+    forgetPlatform();
+  }
 
   /** 表单当前值的快照：脏检查用，避免误触遮罩 / Esc 丢掉已填内容（B-11）。 */
   function snapshotForm(): string {
@@ -128,6 +162,8 @@ import { windowIssue } from '../lib/dates';
 
   function requestClose(): void {
     if (!isDirty()) {
+      // 关闭 / 取消（非保存退出）：不保留连记上下文，避免把半成品平台带进下一笔。
+      forgetPlatform();
       onClose();
       return;
     }
@@ -185,6 +221,8 @@ import { windowIssue } from '../lib/dates';
   function discardAndClose(): void {
     confirming = false;
     confirmReturnFocus = null;
+    // 放弃修改 = 取消退出：同样不保留连记上下文。
+    forgetPlatform();
     onClose();
   }
 
@@ -192,8 +230,6 @@ import { windowIssue } from '../lib/dates';
     error = message;
     void tick().then(() => errorEl?.focus());
   }
-
-  const isNew = !offer.id;
 
   function toggleEligibility(value: Eligibility): void {
     draft.eligibility = draft.eligibility.includes(value)
@@ -285,6 +321,9 @@ import { windowIssue } from '../lib/dates';
     saving = true;
     try {
       await saveOffer(draft);
+      // 保存成功才记住平台，供「连记」下一笔沿用（同一分册内）。
+      rememberPlatform(draft.provider, draft.providerLabel ?? '', viewKey);
+      carriedNotice = false;
       onSaved();
     } catch (e) {
       showError(e instanceof Error ? e.message : String(e));
@@ -337,6 +376,13 @@ import { windowIssue } from '../lib/dates';
           <p class="hint">正在载入…</p>
         {/if}
       {:else}
+        {#if carriedNotice}
+          <div class="carry-banner" role="status">
+            <span class="carry-text">沿用上次平台：<strong>{carriedLabel}</strong></span>
+            <button type="button" class="link carry-clear" on:click={clearCarried}>清空</button>
+          </div>
+        {/if}
+
         <details class="section" open>
           <summary>
             <span class="no">01</span>
@@ -349,44 +395,61 @@ import { windowIssue } from '../lib/dates';
             <span class="v"><input bind:value={draft.provider} required aria-required="true" placeholder="wiro" /></span>
           </label>
           <label class="entry">
-            <span class="k">平台展示名</span>
-            <span class="v"><input bind:value={draft.providerLabel} placeholder="Wiro" /></span>
-          </label>
-          <label class="entry">
             <span class="k">标题 *</span>
             <span class="v"><input bind:value={draft.title} required aria-required="true" placeholder="学生 $200 额度" /></span>
           </label>
-          <label class="entry">
-            <span class="k">类型</span>
-            <span class="v">
-              <select bind:value={draft.assetType}>
-                {#each ASSET_TYPES as value}
-                  <option value={value}>{label(value)}</option>
-                {/each}
-              </select>
-            </span>
-          </label>
-          <label class="entry">
-            <span class="k">状态</span>
-            <span class="v">
-              <select bind:value={draft.status}>
-                {#each OFFER_STATUSES as value}
-                  <option value={value}>{label(value)}</option>
-                {/each}
-              </select>
-            </span>
-          </label>
-          <label class="entry">
-            <span class="k">优先级</span>
-            <span class="v">
-              <select bind:value={draft.priority}>
-                <option value={0}>普通</option>
-                <option value={1}>关注</option>
-                <option value={2}>重要</option>
-              </select>
-            </span>
-          </label>
+          <p class="entry-hint more-only-hint">填好平台和标题就能保存；类型、额度、时限等都在下面「更多信息」里，按需展开。</p>
         </details>
+
+        <button
+          type="button"
+          class="more-toggle"
+          aria-expanded={showMore}
+          aria-controls="editor-more"
+          on:click={() => (showMore = !showMore)}
+        >
+          <span class="fold" aria-hidden="true">{showMore ? '−' : '+'}</span>
+          <span class="more-toggle-t">更多信息</span>
+          <span class="dots"></span>
+          <span class="more-toggle-sub">可选：资格 / 时限 / 额度 / 接入方式 / 备注</span>
+        </button>
+
+        {#if showMore}
+          <div id="editor-more" class="more-body">
+            <label class="entry">
+              <span class="k">平台展示名</span>
+              <span class="v"><input bind:value={draft.providerLabel} placeholder="Wiro" /></span>
+            </label>
+            <label class="entry">
+              <span class="k">类型</span>
+              <span class="v">
+                <select bind:value={draft.assetType}>
+                  {#each ASSET_TYPES as value}
+                    <option value={value}>{label(value)}</option>
+                  {/each}
+                </select>
+              </span>
+            </label>
+            <label class="entry">
+              <span class="k">状态</span>
+              <span class="v">
+                <select bind:value={draft.status}>
+                  {#each OFFER_STATUSES as value}
+                    <option value={value}>{label(value)}</option>
+                  {/each}
+                </select>
+              </span>
+            </label>
+            <label class="entry">
+              <span class="k">优先级</span>
+              <span class="v">
+                <select bind:value={draft.priority}>
+                  <option value={0}>普通</option>
+                  <option value={1}>关注</option>
+                  <option value={2}>重要</option>
+                </select>
+              </span>
+            </label>
 
         <details class="section">
           <summary>
@@ -669,6 +732,8 @@ import { windowIssue } from '../lib/dates';
             <span class="v"><input bind:value={draft.sourceUrl} placeholder="https://" /></span>
           </label>
         </details>
+          </div>
+        {/if}
 
         {#if error}
           <p class="error" bind:this={errorEl} role="alert" tabindex="-1">{error}</p>

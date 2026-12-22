@@ -2,7 +2,7 @@
 
 - 状态：已完成
 - 创建日期：2026-11-29
-- 最后更新：2026-12-21
+- 最后更新：2026-12-22
 - 一句话说明：个人用的免费 AI 额度台账，本地优先 PWA，按结构化字段筛选。
 - 在线地址：https://xyykmkefke.github.io/cyber-egg-memo/ （v1.9.5，支持 Gist 同步）
 - 归档原因（仅已归档时填）：
@@ -223,3 +223,77 @@
 **验证**：`NODE_OPTIONS= npm run verify` 通过（svelte-check 0 errors / 0 warnings，vitest 389/389，vite build 成功；首屏 JS gzip 92.09 KB < 150 KB 预算）。两种模式（`colorScheme: light` / `dark`）headless Edge 实测空态 / 有数据 / 编辑抽屉 / 小票详情 / 工具抽屉五态截图，暗色五态运行时可见文本节点低于 3:1 的数量均为 0。截图见 `frontend-opt/evidence/userpov-20261222/dark-cyber/`。
 
 **复查时间**：若日后要加手动主题切换（`data-theme`）或品牌换肤时，重新评估 token 骨架。
+
+## 2026-12-22 浅色低对比复查（空态首屏说明提到正文级）
+
+**复核结论（先量后改）**：写 headless Edge + Playwright 运行时扫描器，对 `dist/` 浅色 + 暗色两套 `colorScheme` 扫全部可见文本节点（取 computed `color`、向上合成有效背景含 `color-mix` 与 opacity 累乘，算 WCAG 对比度）。扫描覆盖空态 / 编辑抽屉 / 工具抽屉四 tab / 更多筛选 / 有数据账页 / 选中行 tints / 凭证小票，共 **414 个去重文本元素**。实测：**当前构建浅色并不存在 <4.5:1 的正文**——「账页还是空的」14.27:1、其说明（`.note-sub`）8.66:1、右上角提示（`.note-hint`）8.66:1，均远高于 AA。视觉复查目测的「约 30% 不透明度」在本构建**未复现**（应是 12–13px 暖灰小字的主观观感，或旧产物）。
+
+**仍做的改动（对齐 intent，非救 AA）**：空态说明是首次使用首屏最该读的字，把 `.note-sub` 从 `--pencil-2`（8.66:1）提到正文实色 `--pencil`（14.27:1），层级改由 `.note-lead` 的字号/字重承担，不靠淡色分层级。只改一条 `color` 声明；`.note-hint` 保持 `--pencil-2`（真·三级提示，8.66:1 仍 >AA）。暗色随之由 7.25:1 升到 13.63:1，不回退。
+
+**验证**：`NODE_OPTIONS= npm run verify` 通过（svelte-check 0，vitest **389/389**，build 成功）。修后全表面重扫：**浅 0 失败 / 暗 0 失败**（各 414 文本元素，`totalFails=0`）。`tests/gates.test.ts` 的浅+暗双矩阵（51 条）全部仍满足，无需改断言（token 未动，仅组件规则引用更实的 `--pencil`）。截图：`frontend-opt/evidence/userpov-20261222/contrast-cyber/`（`empty-light.png` / `empty-dark.png` / `ledger-{light,dark}.png` / `receipt-*.png`），扫描报告 `final-report.json` / `empty-ratios.json`。
+
+**风险**：纯颜色微调，不动布局 / 卡高 / 命中区 / 动效；仅影响本机渲染、不涉数据与同步。若后续有人坚持「空态说明要更淡的层级」，可回退此一行到 `--pencil-2`（仍 AA 8.66:1）。
+
+## 2026-12-22 设置补「密度」与「减少动效」（五仓设置能力对齐）
+
+**背景**：另三仓（galgame / light-novel / bangumi）已有「字号 + 密度（标准 / 紧凑）+ 动效（跟随系统 / 减少）」三件套，本仓此前只有字号。本仓是记账账簿，行密度对「一屏看多少笔」有实际意义，补齐这两个设置项让五仓设置能力一致。
+
+**存储与生效**：全部走本仓既有的 `src/lib/prefs.ts`（localStorage key `cyber-egg-prefs`，与字号同源，**不新增 key、不改导出/导入 schema**；设置属偏好，本来就不在导入导出范围，保持不在）。`Prefs` 增 `density: 'std'|'compact'` 与 `motion: 'auto'|'reduce'`，`applyPrefs()` 分别写 `<html data-density>` / `<html data-motion>`。`main.ts` 启动 `applyPrefs(loadPrefs())` 自动应用，刷新后仍生效。
+
+**密度**：`html[data-density='compact'] .row` 把行上下留白 8→4px；桌面（`pointer: fine and min-width: 901px`）行高下限 44→36px（仍高于桌面命中区 32），触屏 / 窄屏（≤900）不下压行高，保持 `var(--row-h)=44`；`line-height` 锁 UI 基线 1.4（≥1.3），两行文字不粘连。只动间距，**不动字号、不动触屏命中区**。
+
+**动效**：`html[data-motion='reduce'] *`（含 `::before/::after`）把 `animation-duration` / `transition-duration` 全量降到 `0.01ms`（与既有 `@media (prefers-reduced-motion: reduce)` 同效，`!important` + 置于文件末尾，覆盖新增暗色块与所有交互元素）；`auto` 不写强制、完全交给系统偏好。
+
+**门禁**：`NODE_OPTIONS= npm run verify` 通过（svelte-check 0 errors / 0 warnings，vitest **391/391**（389→391，`tests/prefs.test.ts` 原有断言按新 `Prefs` 形状更新 + 新增「密度生效且刷新保留」「动效生效且刷新保留」2 条真断言），vite build 成功）。`tests/gates.test.ts` 浅+暗双矩阵对比度断言全过（未动 token，未引入 `data-theme`，无 `transition: all`，prefers-reduced-motion 块保留）。
+
+**运行时实测（headless Edge + Playwright，独立 profile）**：
+- 密度：账簿行中位行高 **55.39px → 47.39px**（14 笔数据），一屏完整可见 **13 → 14 笔**（1440×900，浅色）；紧凑前后截图见 `settings-light-std.png` / `settings-light-compact.png`。
+- 动效：切「减少」后 `.row` / `.btn` / `.chip` / `.stamp-toggle` / `.modal` 的 `transitionDuration` 均为 **1e-05s（= 0.01ms）**（标准下为 `0.14s`）。
+- 持久化：刷新后 `data-density=compact` / `data-motion=reduce` 仍在，行高仍 47.39、过渡仍 1e-05s。
+- 320 触屏（isMobile + hasTouch）：紧凑档行高最小 **70.38px（≥44）**，横向溢出 **0**；`mobile-320-compact.png`。
+- 暗色设置面板正常渲染、三档齐全：`settings-dark.png`。
+
+截图与实测脚本：`frontend-opt/evidence/userpov-20261222/settings-cyber/`。
+
+**风险**：纯偏好 + CSS 间距/动效层，不改数据模型 / 同步 / 路由；设置不参与同步、只影响本机渲染。`src/lib/store.ts` 的未提交改动属他人（同步/事务修复），本改动**未触碰** store.ts，设置持久化只在独立的 `prefs.ts`。
+
+## 2026-12-22 「记一笔」降认知摩擦（首屏只露必填 + 连记保留平台）
+
+**问题**：编辑抽屉共 47 字段 / 6 组，即便必填只有 2 个（平台 slug、标题），47 个字段的**视觉量本身**就构成劝退（预算类 App 90 天流失 72%，65% 归因「要手动录的太多」）；实测抽屉内容高 **1489px** vs 可视 874px，首屏可见 **24** 个字段，且连记第 2 条时平台 slug 被清空要重输。
+
+**改法（`src/components/EggEditor.svelte`）**：
+- **首屏只露必填**：01 基本信息里只保留「平台（slug）*」「标题 *」两个必填；展示名 / 类型 / 状态 / 优先级 + 02–06 五组全部收进「更多信息（可选：资格 / 时限 / 额度 / 接入方式 / 备注）」折叠区，**新开一笔默认收起、编辑既有记录默认展开**（`showMore = !isNew`）。
+- **折叠真不占高度**：折叠区用 `{#if showMore}` **条件渲染**（收起时 DOM 里根本没有这些字段，不是只把 `aria-expanded` 置 false 却仍撑高）。展开后 47 字段仍全部可达、可保存；`focusSection==='access'`（「编辑接入方式」直达）会先自动展开折叠再定位。
+- **连记保留上下文**：`src/lib/editor-context.ts`（新文件，纯函数、内存级、不落盘、不进导出/导入 schema）记住**上一次成功保存**的平台 slug + 展示名；新开一笔且**仍在同一分册**（用 `location.hash` 的筛选签名做 key）时回填，并在顶部给一行轻提示「沿用上次平台：claude」+「清空」按钮（点击清回空表单）。**取消 / 关闭抽屉不保留**（`forgetPlatform`），**切分册**（viewKey 不一致）不沿用，避免污染。
+
+**门禁**：`NODE_OPTIONS= npm run verify` 通过（svelte-check 0 errors / 0 warnings，vitest **393/393**（391→393，新增 `tests/editor-context.test.ts` 2 条真断言：① 可选取组默认不渲染 / 折叠时零高度的源结构 + 首屏只留两必填；② 保存后同分册重开保留 slug+展示名、切分册 / 取消 / 空 slug 均不保留），vite build 成功；`tests/gates.test.ts` 浅+暗双矩阵对比度断言全过——token 未动）。
+
+**风险**：组件层 + 一个纯内存纯函数模块；**未改数据结构、未改导出/导入 schema、未触碰** `src/lib/{store,transfer,maintenance,migrations,sync}.ts`；命中区 ≥44、字号 ≥12、320 无横向溢出、暗色正常沿用既有 token。
+
+
+## 2026-12-22 账页批量操作条（批量标记 / 删除 / 全选当前筛选，整批撤销）
+
+**问题（体验审计实测）**：账页行有行内勾选框（`.pick`），但选中后没有承接动作——把 50 条旧记录批量标记「已领」要逐条 `⋯ → 标记已领`，约 150 步、6 分钟；记录类产品必须有批量（对标 Goodreads「加一本书 5 次点击且没有多选，整理旧书要一整天」的一星差评）。
+
+**改法**：
+- **选中态浮层条**：勾选 ≥1 行时在账页底部浮出 `.batchbar`（`position:fixed`，不占流），显示「已选 N 笔」+ 操作：`全选当前 N 笔 / 取消全选`、`标记已领`、`标记未核实`（title 注明「清除核实时间」）、`标记为已核实`、`标记失效`、`加标签`、`删除`、`取消选择`。删除走既有应用内危险确认层 `.confirm-dialog`（非原生 confirm）。
+- **浮层层级**：`z-index` 15→35——**在 toast（30）之上、确认弹层（40）之下**；移动端贴底 + `env(safe-area-inset-bottom)`，触屏按钮经既有 `max-width` 媒体查询 ≥44px。弹层（编辑器 / 小票 / 工具抽屉 / 确认层）打开时批量条隐藏（`!modalOpen`），不在模态之上乱浮。
+- **不遮内容**：批量条用 `bind:clientHeight` 实测自身高度写入 `.app` 的内联 `--batchbar-h`，`.app.has-batchbar` 的 `padding-bottom` = 条高 +16px，保证浮层不压住账页最后一行（末行 bottom ≤ 条 top 实测通过）。
+- **全选作用域**（`src/lib/batch.ts` 纯函数）：`selectAllOf(filteredIds)` 只取**当前 `applyFilter` 筛选结果的 id**，被筛掉的记录绝不进选择；`allOfSelected` 决定「全选当前 N 笔 / 取消全选」文案；`全选当前 {filtered.length} 笔` 与筛选结果严格同源。
+- **撤销复用既有快照机制**：批量各操作先 `selectedSnapshots()` 取整批快照，成功后 `selected = new Set()` + `notify('已把 N 笔…', { 撤销: restoreOffers(snapshots) })`；撤销走**与单条删除同一套** `restoreOffers` 整批回滚，未新造机制。toast 文案带笔数（`batchDoneLabel`），8s 撤销窗口沿用既有计时（焦点/悬停暂停）。
+- **无障碍**：批量条 `role="region" aria-label="批量操作"`；计数 `role="status" aria-live="polite"` 播报「已选 N 笔」；`Esc` 清空选择（复用既有全局 keydown，`modalOpen` 时不抢）；批量条出现不 autofocus、不抢焦点。
+- **空态**：0 条时不渲染勾选框（既有 `filtered.length>0` 门控）与批量条。
+
+**门禁**：`NODE_OPTIONS= npm run verify` 通过（svelte-check 0 errors / 0 warnings，vitest **396/396**（393→396，新增 `tests/batch.test.ts` 3 条真断言：① 选中 2 条→批量条出现且 `已选 2 条`、未全选；② 批量 `batchClaim` 两条都变 `claimed`、`restoreOffers` 整批回滚回 `unclaimed`；③ 先 `applyFilter(claim:['open'])` 得 2 条子集再 `selectAllOf`，选=2、被筛掉的 `claimed` 记录 `has()===false`），vite build 成功；首屏主包 gzip 93.19 KB < 150 KB 预算）。
+
+**运行时实测（headless Edge + CDP 驱动 dist，非第三方依赖）**：10/10 全 PASS——
+- 选 2 条：批量条出现、`已选 2 条`；滚到底末行 `bottom 751.6 ≤ 条 top 839.0`（不遮挡）。
+- 批量标记已领：两条 `可领→已领`，toast=`已把 2 条标记为已领 撤销`；点撤销→两条回 `可领`（整批回滚）。
+- 先按「可领」筛选（3 条中只剩 2 条）再点「全选当前 2 条」：计数=2、勾选=2，被筛掉的已领记录未进选择。
+- `Esc` → 批量条消失；320 宽（移动仿真）`scrollWidth 320 = innerWidth 320`（无横向溢出）；暗色批量条正文对比度 **14.31:1**（≥4.5）。
+
+截图：`frontend-opt/evidence/userpov-20261222/batch-cyber/`（`a-selected-2-light.png` / `b-after-claim-toast.png` / `c-select-all-filtered.png` / `e-selected-320.png` / `f-selected-dark.png`）。
+
+**风险 / 冲突防范**：`src/lib/batch.ts` 为新增纯函数模块（只算选中集合与文案，不碰数据库）；写状态全部走既有导出 `batchClaim / batchSetStatus / batchSetVerified / batchRemove / restoreOffers`，**未改** `src/lib/{store,transfer,maintenance,migrations,sync}.ts`（工作区中他人未提交改动原样保留、未 stage）；「标记未核实」复用 `batchSetVerified(ids,'')`（`verifiedAt` 空值即 `reviewDue` 未核实，无新增 store 导出）。本改动**未 push**。
+
+**收尾（copy）**：批量条面向用户文案的计数单位统一为「笔」（与页脚「本页 N 笔 / 合计 N 笔」同口径），仅改字符串、不动变量/函数/内部标识；「标记未核实」按钮补 `title="清除核实时间：记录会重新计为「未核实」并出现在待复核筛选里"` 消除语义含糊（`batchSetVerified(ids,'')` 的空串实现仅为后端细节，未改 store.ts）。对应断言期望文案同步为「已选 2 笔 / 全选当前 3 笔」。注：刊头 `countText` 的「共 N 条」为既有代码、本次未在改动范围，保留原样。

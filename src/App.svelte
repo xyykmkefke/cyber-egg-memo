@@ -51,6 +51,15 @@
   import { CLAIM_STATES, HOLDING_STATES, claimState } from './lib/status';
   import { decodeFilterHash, encodeFilterHash } from './lib/urlstate';
   import { freshOfferFrom } from './lib/transfer';
+  import {
+    allOfSelected,
+    batchBarVisible,
+    batchCountLabel,
+    batchDoneLabel,
+    selectAllLabel,
+    selectAllOf,
+    selectedCount
+  } from './lib/batch';
   import type { Offer } from './lib/types';
 
   /** 首屏与筛选后分批渲染，避免上千条记录一次性重建 DOM。 */
@@ -81,6 +90,8 @@
   let ready = false;
   let dataReady = false;
   let selected = new Set<string>();
+  /** 批量条实测高度：作为 .app 的底部留白，保证浮层不遮住账页最后一行。 */
+  let batchbarH = 0;
   let toast = '';
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   /** 每次 notify 自增：{@html} 没有，用 {#key} 让同文案的 toast 也重建节点，读屏才会重播。 */
@@ -659,6 +670,17 @@
     selected = next;
   }
 
+  /** 当前筛选结果的 id 列表：全选 / 取消全选的作用域，只有这里（被筛掉的不算）。 */
+  function filteredIds(): string[] {
+    return filtered.map((offer) => offer.id);
+  }
+
+  /** 全选 / 取消全选：只作用于当前筛选后的可见集合，不把被筛掉的记录选进来。 */
+  function toggleSelectAll(): void {
+    const ids = filteredIds();
+    selected = allOfSelected(ids, selected) ? new Set() : selectAllOf(ids);
+  }
+
   function loadMore(): void {
     renderCount = Math.min(renderCount + PAGE_SIZE, filtered.length);
   }
@@ -804,7 +826,20 @@
     const snapshots = selectedSnapshots();
     await batchClaim([...selected]);
     selected = new Set();
-    notify('已标记为已领', {
+    notify(batchDoneLabel('claimed', snapshots.length), {
+      label: '撤销',
+      run: async () => {
+        await restoreOffers(snapshots);
+      }
+    });
+  }
+
+  /** 标记为未核实：清空核实时间（reviewDue 依据 verifiedAt 判定），批量整批可撤销。 */
+  async function batchUnverify(): Promise<void> {
+    const snapshots = selectedSnapshots();
+    await batchSetVerified([...selected], '');
+    selected = new Set();
+    notify(batchDoneLabel('unverified', snapshots.length), {
       label: '撤销',
       run: async () => {
         await restoreOffers(snapshots);
@@ -816,7 +851,7 @@
     const snapshots = selectedSnapshots();
     await batchSetStatus([...selected], 'invalid');
     selected = new Set();
-    notify('已标记为失效', {
+    notify(batchDoneLabel('invalid', snapshots.length), {
       label: '撤销',
       run: async () => {
         await restoreOffers(snapshots);
@@ -830,7 +865,7 @@
     const snapshots = selectedSnapshots();
     await batchAddTags([...selected], input.split(/[,，]/));
     selected = new Set();
-    notify('标签已追加', {
+    notify(batchDoneLabel('tagged', snapshots.length), {
       label: '撤销',
       run: async () => {
         await restoreOffers(snapshots);
@@ -842,7 +877,7 @@
     const snapshots = selectedSnapshots();
     await batchSetVerified([...selected], today);
     selected = new Set();
-    notify('已标记为已核实', {
+    notify(batchDoneLabel('verified', snapshots.length), {
       label: '撤销',
       run: async () => {
         await restoreOffers(snapshots);
@@ -853,14 +888,14 @@
   async function batchDelete(): Promise<void> {
     const count = selected.size;
     requestConfirm({
-      title: `删除选中的 ${count} 条记录？`,
+      title: `删除选中的 ${count} 笔记录？`,
       detail: '删除后 8 秒内可在底部提示里点「撤销」恢复。',
       confirmLabel: '删除',
       run: async () => {
         const snapshots = selectedSnapshots();
         await batchRemove([...selected]);
         selected = new Set();
-        notify('已删除', {
+        notify(batchDoneLabel('deleted', count), {
           label: '撤销',
           run: async () => {
             await restoreOffers(snapshots);
@@ -931,7 +966,13 @@
   }
 </script>
 
-<div class="app" inert={modalOpen} aria-hidden={modalOpen ? 'true' : undefined}>
+<div
+  class="app"
+  class:has-batchbar={batchBarVisible(selected) && !modalOpen}
+  style="--batchbar-h: {batchbarH}px"
+  inert={modalOpen}
+  aria-hidden={modalOpen ? 'true' : undefined}
+>
   {#if $appError}
     <div class="error-banner" role="alert">
       <span>{$appError}</span>
@@ -1281,15 +1322,28 @@
   <button class="fab" aria-label="记一笔" on:click={() => openNew('single')}>+</button>
 </div>
 
-{#if selected.size > 0}
-  <div class="batchbar" role="region" aria-label="批量操作">
-    <span class="batch-count">已选 {selected.size} 笔</span>
-    <button class="btn" on:click={() => void batchClaimSelected()}>批量标记已领</button>
+{#if batchBarVisible(selected) && !modalOpen}
+  <div
+    class="batchbar"
+    role="region"
+    aria-label="批量操作"
+    bind:clientHeight={batchbarH}
+  >
+    <span class="batch-count" role="status" aria-live="polite">{batchCountLabel(selectedCount(selected))}</span>
+    <button class="btn ghost" on:click={toggleSelectAll}>
+      {selectAllLabel(filtered.length, allOfSelected(filteredIds(), selected))}
+    </button>
+    <button class="btn" on:click={() => void batchClaimSelected()}>标记已领</button>
+    <button
+      class="btn"
+      title="清除核实时间：记录会重新计为「未核实」并出现在待复核筛选里"
+      on:click={() => void batchUnverify()}
+    >标记未核实</button>
     <button class="btn" on:click={() => void batchVerify()}>标记为已核实</button>
     <button class="btn" on:click={() => void batchInvalid()}>标记失效</button>
     <button class="btn" on:click={() => void batchTag()}>加标签</button>
     <button class="btn danger" on:click={() => void batchDelete()}>删除</button>
-    <button class="btn ghost" aria-label="取消选择" on:click={() => (selected = new Set())}>取消</button>
+    <button class="btn ghost" aria-label="取消选择" on:click={() => (selected = new Set())}>取消选择</button>
   </div>
 {/if}
 
