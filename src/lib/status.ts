@@ -174,9 +174,77 @@ function dayPhrase(date: string, today: string): string {
 /** 账页「截止」列的紧凑文案（窄列可容纳）。 */
 export function checkpointShortText(checkpoint: NextCheckpoint, today: string): string {
   if (checkpoint.kind === 'closed') return '领取已关闭';
-  if (checkpoint.kind === 'review') return '待复核';
+  if (checkpoint.kind === 'review') return '未核实';
   if (checkpoint.kind === 'none' || !checkpoint.date) return '无需处理';
   return dayPhrase(checkpoint.date, today);
+}
+
+export type LedgerDeadlineKind = 'expiry' | 'claim' | 'claimed' | 'none';
+
+export interface LedgerDeadline {
+  /** 「截止」列显示的紧凑文案。 */
+  text: string;
+  /** 取到的日期（YYYY-MM-DD）；none 时为 null。 */
+  date: string | null;
+  kind: LedgerDeadlineKind;
+  /** 完整说明，供列头 / 取值的 title 提示「取的是哪个日期」。 */
+  title: string;
+}
+
+/** M-DD（账页列放得下，且用户一眼认得出是哪个日期）。 */
+function monthDay(iso: string): string {
+  return `${iso.slice(5, 7)}-${iso.slice(8, 10)}`;
+}
+
+/**
+ * 账页「截止」列的取值口径（R7 走查修复，独立于生命周期 nextCheckpoint）：
+ *  - 有到期日 → 显示到期日；
+ *  - 没有到期日但有领取截止 → 显示领取截止；
+ *  - 两者都没有 → 「无需处理」。
+ * 之前直接复用 nextCheckpoint，导致「未领取但只填了到期日」时被判定为「无需处理」，
+ * 且已领取后无使用截止会回退成「待复核」而丢掉原截止信息 —— 这两类走查问题都在这里收口。
+ * 「到期日」= 使用截止 / 额度有效期（validUntil、claimedAt+validDays）里最早的一个。
+ */
+export function ledgerDeadline(offer: Offer, today: string): LedgerDeadline {
+  if (offer.status === 'invalid') {
+    return { text: '无需处理', date: null, kind: 'none', title: '记录已失效，无需处理' };
+  }
+
+  let expiry: string | null = null;
+  const considerExpiry = (value?: string): void => {
+    if (value && (expiry === null || value < expiry)) expiry = value;
+  };
+  if (offer.usageDeadline) considerExpiry(offer.usageDeadline);
+  for (const grant of offer.grants ?? []) {
+    if (grant.validUntil) considerExpiry(grant.validUntil);
+    if (isFiniteNumber(grant.validDays) && offer.claimedAt) {
+      considerExpiry(addDays(offer.claimedAt, grant.validDays) || undefined);
+    }
+  }
+
+  const claimEnd = offer.claimWindow?.end;
+  const claim = claimState(offer, today);
+  const claimed = claim === 'claimed' || claim === 'auto';
+
+  if (expiry) {
+    const suffix = claimed && offer.claimedAt ? `（已于 ${offer.claimedAt} 领取）` : '';
+    return { text: dayPhrase(expiry, today), date: expiry, kind: 'expiry', title: `到期日 ${expiry}${suffix}` };
+  }
+
+  if (claimEnd) {
+    if (claimed) {
+      const suffix = offer.claimedAt ? `（已于 ${offer.claimedAt} 领取）` : '（已领取）';
+      return {
+        text: `原截止 ${monthDay(claimEnd)}`,
+        date: claimEnd,
+        kind: 'claimed',
+        title: `原领取截止 ${claimEnd}${suffix}`
+      };
+    }
+    return { text: dayPhrase(claimEnd, today), date: claimEnd, kind: 'claim', title: `领取截止 ${claimEnd}` };
+  }
+
+  return { text: '无需处理', date: null, kind: 'none', title: '没有到期日，也没有领取截止' };
 }
 
 /** 凭证「下一步」的完整说明（含日期）。 */
@@ -186,7 +254,7 @@ export function checkpointText(checkpoint: NextCheckpoint, today: string): strin
     case 'closed':
       return date ? `领取已关闭（${date}）` : '领取已关闭';
     case 'review':
-      return '待复核';
+      return '未核实';
     case 'claim':
     case 'usage':
     case 'grant': {

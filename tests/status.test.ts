@@ -9,6 +9,7 @@ import {
   earliestDeadline,
   holdingState,
   isGrantExpired,
+  ledgerDeadline,
   nextCheckpoint,
   reviewDue
 } from '../src/lib/status';
@@ -265,7 +266,7 @@ describe('nextCheckpoint', () => {
     expect(nextCheckpoint(offer, TODAY)).toEqual({ kind: 'grant', date: '2026-12-03' });
   });
 
-  it('没有任何日期时：已核实不提示则无需处理，未核实则待复核', () => {
+  it('没有任何日期时：已核实不提示则无需处理，未核实则显示未核实', () => {
     const quiet = makeOffer({
       status: 'claimed',
       claimWindow: {},
@@ -283,7 +284,7 @@ describe('nextCheckpoint', () => {
       grants: []
     });
     expect(nextCheckpoint(review, TODAY)).toEqual({ kind: 'review', date: null });
-    expect(checkpointText(nextCheckpoint(review, TODAY), TODAY)).toBe('待复核');
+    expect(checkpointText(nextCheckpoint(review, TODAY), TODAY)).toBe('未核实');
   });
 
   it('已用完与失效记录进入无需处理', () => {
@@ -352,5 +353,77 @@ describe('自动到账的有效期', () => {
     });
     expect(holdingState(offer, '2026-11-05')).toBe('held');
     expect(holdingState(offer, '2026-11-20')).toBe('expired');
+  });
+});
+
+describe('ledgerDeadline（账页「截止」列取值）', () => {
+  it('有到期日时优先显示到期日（即使未领取、领取截止更早）', () => {
+    // 走查问题：未领取、只填「到期日」时，旧实现会显示「无需处理」。
+    const offer = makeOffer({
+      status: 'unclaimed',
+      claimWindow: {},
+      usageDeadline: undefined,
+      grants: [{ unit: 'usd', amount: 10, validUntil: '2026-12-31' }]
+    });
+    const deadline = ledgerDeadline(offer, TODAY);
+    expect(deadline.kind).toBe('expiry');
+    expect(deadline.date).toBe('2026-12-31');
+    expect(deadline.text).toBe('剩 32 天');
+    expect(deadline.title).toContain('到期日 2026-12-31');
+  });
+
+  it('没有到期日但有领取截止时显示领取截止', () => {
+    const offer = makeOffer({
+      status: 'unclaimed',
+      claimWindow: { end: '2026-12-05' },
+      usageDeadline: undefined,
+      grants: [{ unit: 'usd', amount: 10 }]
+    });
+    const deadline = ledgerDeadline(offer, TODAY);
+    expect(deadline.kind).toBe('claim');
+    expect(deadline.date).toBe('2026-12-05');
+    expect(deadline.text).toBe('剩 6 天');
+    expect(deadline.title).toContain('领取截止 2026-12-05');
+  });
+
+  it('两者都没有才显示「无需处理」，且不回退成「未核实」', () => {
+    const offer = makeOffer({
+      status: 'claimed',
+      claimWindow: {},
+      usageDeadline: undefined,
+      grants: [],
+      verifiedAt: undefined // 即便未核实，截止列也不该显示未核实
+    });
+    const deadline = ledgerDeadline(offer, TODAY);
+    expect(deadline.kind).toBe('none');
+    expect(deadline.date).toBeNull();
+    expect(deadline.text).toBe('无需处理');
+  });
+
+  it('已领且无到期日时保留原领取截止，标注领取日，不再回退成待复核', () => {
+    const offer = makeOffer({
+      status: 'claimed',
+      claimedAt: '2026-11-20',
+      claimWindow: { end: '2026-12-05' },
+      usageDeadline: undefined,
+      grants: [{ unit: 'usd', amount: 10 }]
+    });
+    const deadline = ledgerDeadline(offer, TODAY);
+    expect(deadline.kind).toBe('claimed');
+    expect(deadline.text).toBe('原截止 12-05');
+    expect(deadline.title).toContain('已于 2026-11-20 领取');
+  });
+
+  it('已领且有到期日时显示到期日并注明领取日', () => {
+    const offer = makeOffer({
+      status: 'claimed',
+      claimedAt: '2026-11-20',
+      claimWindow: { end: '2026-12-05' },
+      grants: [{ unit: 'usd', amount: 10, validUntil: '2026-12-31' }]
+    });
+    const deadline = ledgerDeadline(offer, TODAY);
+    expect(deadline.kind).toBe('expiry');
+    expect(deadline.date).toBe('2026-12-31');
+    expect(deadline.title).toContain('已于 2026-11-20 领取');
   });
 });

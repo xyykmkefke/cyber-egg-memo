@@ -4416,3 +4416,91 @@ header.app-header.scrolled::after {
   .ledger-note { margin: var(--sp-2) auto; }
   .ledger-foot { grid-column: 1; }
 }
+
+/* ==========================================================================
+   2026-12-22 · R7 体验修复
+   1) 占位符改浅灰 + 空态左对齐：深色右对齐的占位被误读成「已填值」。
+   2) 编辑器日期字段的口语化副标 / 示例：把「截止」说成用户能懂的话。
+   3) 凭证小票的「凭证」区块：Base URL + 复制 + 未存储密钥说明。
+   4) 应用内危险确认层：替代原生 confirm，初始焦点在「取消」。
+   ========================================================================== */
+
+/* 占位符：弱化到「一眼是提示」的浅灰（对比度只服务于可读，不与已填值争主次） */
+.entry .v > input::placeholder,
+.entry .v > textarea::placeholder,
+.date-stamp input::placeholder {
+  color: color-mix(in srgb, var(--pencil-2) 42%, var(--paper));
+}
+
+/* 空框时才左对齐（像提示语）；一旦有值仍右对齐，与账簿数值列一致 */
+.entry .v > input:placeholder-shown,
+.date-stamp input:placeholder-shown {
+  text-align: left;
+}
+
+/* 日期字段的口语化副标 + 示例行 */
+.entry .k .sub {
+  color: var(--muted);
+  font-weight: 400;
+}
+.entry.entry-date {
+  flex-wrap: wrap;
+}
+.entry .entry-hint {
+  flex: 1 1 100%;
+  text-align: right;
+  padding-bottom: var(--sp-1);
+  font-size: var(--t-xs);
+  line-height: var(--lh-tight);
+  color: var(--muted);
+}
+
+/* 凭证区块：Base URL 与错误/提示行内对齐 */
+.credential-url {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+  overflow-wrap: anywhere;
+}
+.credential-url code {
+  font-family: var(--font-ledger);
+  overflow-wrap: anywhere;
+}
+.credential-note {
+  margin-top: var(--sp-1);
+}
+
+/* 应用内危险确认层（删除）：居中卡片，遮罩压在小票之上 */
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--scrim) 48%, transparent);
+  animation: overlay-in var(--dur-2) var(--ease) both;
+}
+.confirm-dialog {
+  width: min(420px, 100%);
+  padding: var(--sp-4);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-sheet);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--pencil) 16%, transparent);
+  animation: panel-in var(--dur-2) var(--ease) both;
+}
+.confirm-dialog h2 {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--t-md);
+  color: var(--pencil);
+  overflow-wrap: anywhere;
+}
+.confirm-dialog p {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--t-sm);
+  line-height: var(--lh-ui);
+  color: var(--pencil-2);
+}

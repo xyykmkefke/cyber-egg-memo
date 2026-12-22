@@ -19,12 +19,15 @@
   export let onClaim: (offer: Offer) => void;
   export let onDelete: (offer: Offer) => void;
   export let onDuplicate: (offer: Offer) => void;
+  /** 打开编辑器并定位到「接入方式」区块（凭证区块的编辑入口）。 */
+  export let onEditAccess: (offer: Offer) => void = () => {};
 
   $: claim = claimState(offer, today);
   $: holding = holdingState(offer, today);
   $: checkpoint = nextCheckpoint(offer, today);
   $: remaining = remainingTotal(offer);
   $: reviewDueFlag = reviewDue(offer, today);
+  $: hasAccess = offer.access.channels.length > 0 || !!offer.access.baseUrl || offer.access.credential !== 'none';
 
   let stampText: string;
   let stampShape: 'square' | 'round';
@@ -62,6 +65,15 @@
       return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? url : undefined;
     } catch {
       return undefined;
+    }
+  }
+
+  /** 复制到剪贴板：无权限 / 非安全上下文时静默降级，不影响查看。 */
+  async function copyAccess(text: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      /* 剪贴板不可用时忽略 */
     }
   }
 </script>
@@ -108,7 +120,7 @@
 
   {#if reviewDueFlag}
     <dt>核实</dt>
-    <dd><span class="badge warn review">待复核</span></dd>
+    <dd><span class="badge warn review" title="新记录默认未核实，点「记账」核实">未核实</span></dd>
   {/if}
 
   <dt>截止</dt>
@@ -144,6 +156,23 @@
         <div>{label(offer.access.apiCompat)}</div>
       {/if}
       {#if canUseInCode(offer)}<div>可用代码调用</div>{/if}
+    </dd>
+  {/if}
+
+  {#if hasAccess}
+    <dt>凭证</dt>
+    <dd>
+      <div>凭证类型：{label(offer.access.credential)}</div>
+      {#if offer.access.baseUrl}
+        <div class="credential-url">
+          Base URL：<code>{offer.access.baseUrl}</code>
+          <button class="link" type="button" on:click={() => copyAccess(offer.access.baseUrl ?? '')}>复制</button>
+        </div>
+      {:else}
+        <div class="hint">未填写 Base URL</div>
+      {/if}
+      <div class="hint credential-note">🔒 未存储密钥（安全设计）：此处只记录接入方式与 Base URL，不保存 API Key 等密钥。</div>
+      <button class="btn ghost" type="button" on:click={() => onEditAccess(offer)}>编辑接入方式</button>
     </dd>
   {/if}
 

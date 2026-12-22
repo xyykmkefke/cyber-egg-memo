@@ -21,7 +21,7 @@
       make: () => ({ ...defaultFilter(), deadline: 'next7' })
     },
     { id: 'overdue', name: '已过期', make: () => ({ ...defaultFilter(), deadline: 'overdue' }) },
-    { id: 'review', name: '待复核', make: () => ({ ...defaultFilter(), review: 'due' }) },
+    { id: 'review', name: '未核实', make: () => ({ ...defaultFilter(), review: 'due' }) },
     { id: 'none', name: '无期限', make: () => ({ ...defaultFilter(), deadline: 'none' }) }
   ];
 

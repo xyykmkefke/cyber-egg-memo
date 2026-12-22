@@ -89,6 +89,15 @@
   let toastRemain = 0;
   let toastDeadline = 0;
   let undoAction: { label: string; run: () => Promise<void> } | null = null;
+  /** 打开记账表单时要定位到的区块（凭证「编辑接入方式」直达「接入方式」）。 */
+  let editFocusSection: 'access' | null = null;
+  /** 应用内危险操作确认层（替代原生 confirm）：初始焦点落「取消」，Esc 取消。 */
+  let confirmDialog: {
+    title: string;
+    detail: string;
+    confirmLabel: string;
+    run: () => Promise<void>;
+  } | null = null;
   let renderCount = PAGE_SIZE;
   /** 吸顶头部滚动超过 8px 后加极浅阴影（T6）。 */
   let scrolled = false;
@@ -144,7 +153,7 @@
   /** 浮层开关：记账表单 / 工具抽屉 / 凭证小票。`inert` 隔离与快捷键拦截共用这一份清单。
    *  注意用响应式数组而不是函数调用，否则 Svelte 追不到 showEditor 等依赖。 */
   let panels: boolean[] = [];
-  $: panels = [showEditor, showDrawer, receiptOffer !== null];
+  $: panels = [showEditor, showDrawer, receiptOffer !== null, confirmDialog !== null];
 
 
   $: modalOpen = panels.some(Boolean);
@@ -232,7 +241,7 @@
     if (f.tags.length > 0) items.push(`标签 ${tagsText(f.tags)}`);
     if (f.mode.length > 0) items.push(`获取方式 ${f.mode.map((v) => label(v)).join(' / ')}`);
     if (f.unit.length > 0) items.push(`单位 ${f.unit.map((v) => unitText(v)).join(' / ')}`);
-    if (f.review === 'due') items.push('待复核');
+    if (f.review === 'due') items.push('未核实');
     return items;
   }
 
@@ -674,11 +683,39 @@
     showEditor = true;
   }
 
-  function openEdit(offer: Offer): void {
+  function openEdit(offer: Offer, section: 'access' | null = null): void {
     rememberTrigger();
     editing = offer;
     editingTab = 'single';
+    editFocusSection = section;
     showEditor = true;
+  }
+
+  /** 凭证区块的「编辑接入方式」：关掉小票，打开编辑器并定位到「接入方式」。 */
+  function openEditAccess(offer: Offer): void {
+    closeReceipt();
+    openEdit(offer, 'access');
+  }
+
+  /** 危险操作确认层：替代原生 window.confirm，初始焦点在「取消」，Esc 取消。 */
+  function requestConfirm(dialog: {
+    title: string;
+    detail: string;
+    confirmLabel: string;
+    run: () => Promise<void>;
+  }): void {
+    confirmDialog = dialog;
+  }
+
+  function cancelConfirm(): void {
+    confirmDialog = null;
+  }
+
+  async function runConfirm(): Promise<void> {
+    const dialog = confirmDialog;
+    if (!dialog) return;
+    confirmDialog = null;
+    await dialog.run();
   }
 
   function openReceipt(offer: Offer): void {
@@ -705,6 +742,7 @@
   function closeEditor(): void {
     showEditor = false;
     editing = null;
+    editFocusSection = null;
     restoreFocus();
   }
 
@@ -724,18 +762,24 @@
   }
 
   async function remove(offer: Offer): Promise<void> {
-    if (!window.confirm(`删除「${offer.title}」？删除后可在提示里撤销。`)) return;
-    const snapshot = structuredClone(offer);
-    await removeOffer(offer.id);
-    if (receiptOffer?.id === offer.id) {
-      // 被删的那一行已经不在文档里：焦点不能还给它，回退到相邻行或「记一笔」（UX-22）。
-      receiptOffer = null;
-      restoreFocus(true);
-    }
-    notify('已删除', {
-      label: '撤销',
+    requestConfirm({
+      title: `删除「${offer.title}」？`,
+      detail: '删除后 8 秒内可在底部提示里点「撤销」恢复。',
+      confirmLabel: '删除',
       run: async () => {
-        await restoreOffers([snapshot]);
+        const snapshot = structuredClone(offer);
+        await removeOffer(offer.id);
+        if (receiptOffer?.id === offer.id) {
+          // 被删的那一行已经不在文档里：焦点不能还给它，回退到相邻行或「记一笔」（UX-22）。
+          receiptOffer = null;
+          restoreFocus(true);
+        }
+        notify('已删除', {
+          label: '撤销',
+          run: async () => {
+            await restoreOffers([snapshot]);
+          }
+        });
       }
     });
   }
@@ -807,14 +851,21 @@
   }
 
   async function batchDelete(): Promise<void> {
-    if (!window.confirm(`删除选中的 ${selected.size} 条记录？可在提示里撤销。`)) return;
-    const snapshots = selectedSnapshots();
-    await batchRemove([...selected]);
-    selected = new Set();
-    notify('已删除', {
-      label: '撤销',
+    const count = selected.size;
+    requestConfirm({
+      title: `删除选中的 ${count} 条记录？`,
+      detail: '删除后 8 秒内可在底部提示里点「撤销」恢复。',
+      confirmLabel: '删除',
       run: async () => {
-        await restoreOffers(snapshots);
+        const snapshots = selectedSnapshots();
+        await batchRemove([...selected]);
+        selected = new Set();
+        notify('已删除', {
+          label: '撤销',
+          run: async () => {
+            await restoreOffers(snapshots);
+          }
+        });
       }
     });
   }
@@ -1234,7 +1285,7 @@
   <div class="batchbar" role="region" aria-label="批量操作">
     <span class="batch-count">已选 {selected.size} 笔</span>
     <button class="btn" on:click={() => void batchClaimSelected()}>批量标记已领</button>
-    <button class="btn" on:click={() => void batchVerify()}>标记核实</button>
+    <button class="btn" on:click={() => void batchVerify()}>标记为已核实</button>
     <button class="btn" on:click={() => void batchInvalid()}>标记失效</button>
     <button class="btn" on:click={() => void batchTag()}>加标签</button>
     <button class="btn danger" on:click={() => void batchDelete()}>删除</button>
@@ -1267,6 +1318,7 @@
       this={editorComp}
       offer={editing}
       initialTab={editingTab}
+      focusSection={editFocusSection}
       pasteItems={$offers}
       {today}
       onClose={closeEditor}
@@ -1312,11 +1364,33 @@
         {today}
         onClose={closeReceipt}
         onEdit={(o: Offer) => { closeReceipt(); openEdit(o); }}
+        onEditAccess={(o: Offer) => openEditAccess(o)}
         onClaim={(o: Offer) => void claim(o)}
         onDelete={(o: Offer) => void remove(o)}
         onDuplicate={(o: Offer) => void duplicate(o)}
       />
     {/if}
+  </div>
+{/if}
+
+{#if confirmDialog}
+  <div class="confirm-backdrop" role="presentation" on:click|self={cancelConfirm}>
+    <div
+      class="confirm-dialog"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="confirm-dialog-title"
+      aria-describedby="confirm-dialog-detail"
+      tabindex="-1"
+      use:focusTrap={{ onEscape: cancelConfirm }}
+    >
+      <h2 id="confirm-dialog-title">{confirmDialog.title}</h2>
+      <p id="confirm-dialog-detail">{confirmDialog.detail}</p>
+      <div class="close-confirm-actions">
+        <button class="btn ghost" data-autofocus on:click={cancelConfirm}>取消</button>
+        <button class="btn danger" on:click={() => void runConfirm()}>{confirmDialog.confirmLabel}</button>
+      </div>
+    </div>
   </div>
 {/if}
 

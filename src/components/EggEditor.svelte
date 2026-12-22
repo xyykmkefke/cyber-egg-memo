@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import DateStamp from './DateStamp.svelte';
   import { saveOffer } from '../lib/store';
   import { focusTrap } from '../lib/modal';
@@ -31,6 +31,8 @@ import { windowIssue } from '../lib/dates';
   export let onSaved: () => void;
   /** 批量粘贴并入记账表单（宪章 §8）：同一弹层两个标签。 */
   export let initialTab: 'single' | 'paste' = 'single';
+  /** 打开时定位到某个区块（凭证区块的「编辑接入方式」直达「接入方式」）。 */
+  export let focusSection: 'access' | null = null;
   export let pasteItems: Offer[] = [];
   export let today = '';
   export let onNotify: (
@@ -56,6 +58,21 @@ import { windowIssue } from '../lib/dates';
   }
 
   $: if (tab === 'paste') void ensurePastePanel();
+
+  /** 「编辑接入方式」进入：展开并滚动到「接入方式」区块，缓一拍再聚焦首个控件，
+   *  避免被外层 focusTrap 的初始聚焦（宏任务）盖回去。 */
+  onMount(() => {
+    if (!focusSection) return;
+    void tick().then(() => {
+      const root = document.querySelector('.modal.editor');
+      const section = root?.querySelector<HTMLDetailsElement>(`[data-section="${focusSection}"]`);
+      if (!section) return;
+      section.open = true;
+      section.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      const control = section.querySelector<HTMLElement>('input, select, textarea, button');
+      if (control) setTimeout(() => control.focus({ preventScroll: true }), 80);
+    });
+  });
 
   function normalize(input: Offer): Offer {
     const draft = structuredClone(input);
@@ -453,35 +470,37 @@ import { windowIssue } from '../lib/dates';
           {/if}
 
           <label class="entry">
-            <span class="k">领取开始</span>
+            <span class="k" title="领取窗口从这天开始（可选，留空表示不限开始）">领取开始</span>
             <span class="v"><DateStamp bind:value={claimWindow.start} {today} /></span>
           </label>
-          <label class="entry">
-            <span class="k">领取截止</span>
+          <label class="entry entry-date">
+            <span class="k">最晚什么时候必须领<span class="sub">（领取截止）</span></span>
             <span class="v"><DateStamp bind:value={claimWindow.end} {today} /></span>
+            <span class="entry-hint">例：2026-12-31，过了这天就领不到了；留空表示常年可领</span>
           </label>
 
           {#if draft.acquisition.mode === 'none'}
             <label class="entry">
-              <span class="k">免费开始</span>
+              <span class="k" title="免费额度从这天开始生效（可选）">免费开始</span>
               <span class="v"><DateStamp bind:value={availability.start} {today} /></span>
             </label>
             <label class="entry">
-              <span class="k">免费结束</span>
+              <span class="k" title="免费额度到这天结束（可选）">免费结束</span>
               <span class="v"><DateStamp bind:value={availability.end} {today} /></span>
             </label>
           {/if}
 
-          <label class="entry">
-            <span class="k">使用截止</span>
+          <label class="entry entry-date">
+            <span class="k">额度什么时候过期<span class="sub">（使用截止）</span></span>
             <span class="v"><DateStamp bind:value={draft.usageDeadline} {today} /></span>
+            <span class="entry-hint">例：2026-12-31，过了这天额度作废；与下面「到期日」二选一即可</span>
           </label>
           <label class="entry">
-            <span class="k">领取日期</span>
+            <span class="k" title="实际领取 / 到账那天，用于推算「领取后有效天数」的到期日">领取日期</span>
             <span class="v"><DateStamp bind:value={draft.claimedAt} {today} /></span>
           </label>
           <label class="entry">
-            <span class="k">核实时点</span>
+            <span class="k" title="上次核实这条信息为真的日期（超过 30 天会提示未核实）">核实时点</span>
             <span class="v"><DateStamp bind:value={draft.verifiedAt} {today} /></span>
           </label>
         </details>
@@ -547,12 +566,13 @@ import { windowIssue } from '../lib/dates';
                   </select>
                 </span>
               </label>
-              <label class="entry">
-                <span class="k">到期日</span>
+              <label class="entry entry-date">
+                <span class="k">什么时候过期<span class="sub">（到期日）</span></span>
                 <span class="v"><DateStamp bind:value={grant.validUntil} {today} /></span>
+                <span class="entry-hint">例：2026-12-31，这份额度用到这天为止</span>
               </label>
               <label class="entry">
-                <span class="k">领取后有效天数</span>
+                <span class="k" title="领取后多少天到期（不填到期日时用它按领取日期推算）">领取后有效天数</span>
                 <span class="v"><input type="number" min="0" bind:value={grant.validDays} /></span>
               </label>
               <label class="entry">
@@ -560,7 +580,7 @@ import { windowIssue } from '../lib/dates';
                 <span class="v"><input type="number" step="any" bind:value={grant.remaining} /></span>
               </label>
               <label class="entry">
-                <span class="k">生效日</span>
+                <span class="k" title="额度从这天开始生效（可选）">生效日</span>
                 <span class="v"><DateStamp bind:value={grant.validFrom} {today} /></span>
               </label>
             </div>
@@ -577,7 +597,7 @@ import { windowIssue } from '../lib/dates';
           </label>
         </details>
 
-        <details class="section">
+        <details class="section" data-section="access" open={focusSection === 'access'}>
           <summary>
             <span class="no">05</span>
             <span class="t">接入方式</span>

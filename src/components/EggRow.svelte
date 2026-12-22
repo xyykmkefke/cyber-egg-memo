@@ -3,7 +3,7 @@
   import { diffDays } from '../lib/dates';
   import { highlight } from '../lib/highlight';
   import { formatAmount, CLAIM_LABELS } from '../lib/labels';
-  import { canUseInCode, checkpointShortText, claimState, clientOnly, holdingState, nextCheckpoint, remainingTotal, reviewDue } from '../lib/status';
+  import { canUseInCode, claimState, clientOnly, holdingState, ledgerDeadline, remainingTotal, reviewDue } from '../lib/status';
   import type { Offer } from '../lib/types';
 
   export let offer: Offer;
@@ -20,13 +20,11 @@
 
   $: claim = claimState(offer, today);
   $: holding = holdingState(offer, today);
-  $: checkpoint = nextCheckpoint(offer, today);
-  $: remainingDays = checkpoint.date ? diffDays(today, checkpoint.date) : null;
-  $: deadlineKind =
-    checkpoint.kind === 'claim' || checkpoint.kind === 'usage' || checkpoint.kind === 'grant';
-  $: dueSoon = deadlineKind && remainingDays !== null && remainingDays >= 0 && remainingDays <= 7;
-  $: overdue =
-    checkpoint.kind === 'closed' || (deadlineKind && remainingDays !== null && remainingDays < 0);
+  $: deadline = ledgerDeadline(offer, today);
+  $: remainingDays = deadline.date ? diffDays(today, deadline.date) : null;
+  $: isDeadline = deadline.kind === 'expiry' || deadline.kind === 'claim' || deadline.kind === 'claimed';
+  $: dueSoon = isDeadline && remainingDays !== null && remainingDays >= 0 && remainingDays <= 7;
+  $: overdue = isDeadline && remainingDays !== null && remainingDays < 0;
   $: firstGrant = offer.grants[0];
   $: extraGrants = offer.grants.length > 1 ? ` +${offer.grants.length - 1}笔` : '';
   $: remaining = remainingTotal(offer);
@@ -51,7 +49,7 @@
     if (priority === 1 || priority === 2) {
       list.push({ text: priority === 2 ? '重要' : '关注', tone: priority === 1 ? 'warn' : 'bad' });
     }
-    if (needsReview) list.push({ text: '待复核', tone: 'warn review', title: '超过 30 天未核实' });
+    if (needsReview) list.push({ text: '未核实', tone: 'warn review', title: '新记录默认未核实，点此核实' });
     if (hasApi) list.push({ text: 'API', tone: 'api', desk: true });
     else if (clientOnlyFlag) list.push({ text: '客户端', tone: '', desk: true });
     return list.slice(0, 2);
@@ -166,8 +164,8 @@
     </div>
   </div>
 
-  <div class="cell deadline" class:due-soon={dueSoon} class:overdue={overdue}>
-    {checkpointShortText(checkpoint, today)}
+  <div class="cell deadline" class:due-soon={dueSoon} class:overdue={overdue} title={deadline.title}>
+    {deadline.text}
   </div>
 
   <div class="cell status">
