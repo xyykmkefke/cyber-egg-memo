@@ -329,3 +329,10 @@
 - 改法：`≤420` 改为**可见短形态**「已选 N」与「全选 N」（两者都保留数字），完整文案 `已选 N 笔 / 全选筛选结果(N 笔)` 转为 sr-only，仍作读屏名与 `aria-live` 播报；桌面（>420）文案不变。
 - 实测（自建脚本 `frontend-opt/evidence/recheck3-20261222/verify-batchbar.mjs`，320/390 各一次）：`已选 2`（37px）、`全选 3`（37px）可见；`count-full`/`sa-full` 为 1×1 sr-only；`scrollWidth === clientWidth`（390=390、320=320）、文档零溢出；「删除」右边界 260≤320 / 328≤390，首屏可见。
 - 门禁：`verify` svelte-check 0/0，vitest **398 passed / 23 files**（含另一会话未提交的 17 条），build 成功。
+
+### 2026-12-23/24 收尾轮
+
+- **回收站**：`store.ts` 新增 `listTrash()`（列出 7 天内软删除的条目，按 `deletedAt` 倒序）；「导入 / 导出」面板新增「回收站（本机保留 7 天）」区块，可逐条恢复（复用 `restoreOffers`，写 `restore` 操作日志、`rev+1`）；只存本机，不参与同步。
+- **「记一笔」字段口径**：按 README 定位（免费 AI 额度台账，不是支出记账），保留现有骨架与字段顺序，不把 `cost.amount` 提为首行；本项由设计批评 §五 的「待确认」改为明确口径。
+- **已知 P2（未修，登记）**：对齐轴 12 条（账簿型布局，探针已降为信号）、非文本对比 2/10。
+- 门禁：`svelte-check` 0/0、vitest **398 passed / 23 files**、`build` 成功，`dist` 448,623 B / 预算 483,118 B。

@@ -8,7 +8,7 @@
 
 - 显示名：赛博鸡蛋备忘录
 - 形态：PWA（iOS 添加到主屏幕 / Windows 安装应用）
-- 数据：本地 IndexedDB 为主；可选同步到自己的 GitHub secret Gist
+- 数据：本地 IndexedDB 为主；可选同步到自己的 GitHub secret Gist；删除的记录在本机保留 7 天，可在「导入 / 导出 → 回收站」恢复
 
 ## 状态
 

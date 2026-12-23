@@ -380,6 +380,15 @@ export async function batchRemove(ids: string[]): Promise<void> {
 }
 
 /** 撤销删除/批量操作：把快照整条写回，更新时间与 rev 前进，避免被旧墓碑盖掉。 */
+/** 回收站：列出最近 7 天内被软删除的条目（按删除时间倒序）。 */
+export async function listTrash(): Promise<Offer[]> {
+  const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const rows = await db.offers.filter((o) => !!o.deletedAt).toArray();
+  return rows
+    .filter((o) => Date.parse(o.deletedAt as string) >= cutoff)
+    .sort((a, b) => Date.parse(b.deletedAt as string) - Date.parse(a.deletedAt as string));
+}
+
 export async function restoreOffers(records: Offer[]): Promise<void> {
   if (records.length === 0) return;
   const clientId = await ensureClientId();

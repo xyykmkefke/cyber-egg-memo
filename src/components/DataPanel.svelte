@@ -12,7 +12,7 @@
     computeViewPreview,
     type ConflictMode
   } from '../lib/transfer';
-  import { clearAllData, getBackupStatus, importOffers, markExported } from '../lib/store';
+  import { clearAllData, getBackupStatus, importOffers, listTrash, markExported, restoreOffers } from '../lib/store';
   import {
     createSnapshot,
     deleteSnapshot,
@@ -53,6 +53,8 @@
   let lastExportAt = '';
   let stats: StorageStats | null = null;
   let statsBusy = false;
+  let trash: Offer[] = [];
+  let trashBusy = false;
 
   $: plan =
     pending.length > 0 || pendingViews.length > 0 ? planImport(items, pending, mode) : null;
@@ -74,11 +76,32 @@
     persistStatus === 'granted' ? '已授予' : persistStatus === 'denied' ? '未授予' : '不支持';
 
   onMount(() => {
+    void refreshTrash();
     void refreshSnapshots();
     void refreshBackup();
     void refreshStats();
     void (async () => (persistStatus = await getPersistStatus()))();
   });
+
+  async function refreshTrash(): Promise<void> {
+    trash = await listTrash();
+  }
+
+  async function restoreTrash(id: string): Promise<void> {
+    if (trashBusy) return;
+    trashBusy = true;
+    error = '';
+    try {
+      const rec = trash.find((o) => o.id === id);
+      if (rec) await restoreOffers([rec]);
+      await refreshTrash();
+      onDone('已从回收站恢复 1 条');
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      trashBusy = false;
+    }
+  }
 
   async function refreshStats(): Promise<void> {
     stats = await getStorageStats();
@@ -495,6 +518,29 @@
             {busy ? '导入中…' : `确认导入 ${confirmLabel}`}
           </button>
         </div>
+      {/if}
+    </details>
+
+    <details class="section">
+      <summary>回收站（本机保留 7 天）</summary>
+      <p class="hint">最近 7 天内删除的记录会保留在这里，可逐条恢复；超过 7 天自动清理。回收站只存本机，不参与同步。</p>
+      {#if trash.length === 0}
+        <p class="hint">回收站为空。</p>
+      {:else}
+        <ul class="plan-list">
+          {#each trash as item (item.id)}
+            <li>
+              <span class="plan-title">{item.provider} · {item.title}</span>
+              <span class="hint">剩余 {Math.max(0, Math.ceil((Date.parse(item.deletedAt as string) + 7 * 86400000 - Date.now()) / 86400000))} 天</span>
+              <button
+                class="btn"
+                on:click={() => void restoreTrash(item.id)}
+                aria-disabled={trashBusy ? 'true' : undefined}
+                disabled={trashBusy}
+              >恢复</button>
+            </li>
+          {/each}
+        </ul>
       {/if}
     </details>
 
