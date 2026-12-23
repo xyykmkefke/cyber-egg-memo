@@ -69,8 +69,9 @@ function tombstoneAt(value: unknown): string | undefined {
 /** 毫秒/秒级 epoch → ISO；越界返回 undefined（new Date 越界会抛 RangeError）。 */
 function epochToIso(value: number): string | undefined {
   if (!Number.isFinite(value)) return undefined;
-  // 1e12 以下按秒级 epoch 处理（另一台设备/工具常用秒），其余按毫秒。
-  const ms = Math.abs(value) < 1e12 ? value * 1000 : value;
+  // 秒级 epoch 上限取 1e11（约公元 5138 年）；1e11~1e12 之间的毫秒戳对应
+  // 1973~2001 年，沿用 1e12 阈值会把 2001 年前的毫秒戳误放大 1000 倍。
+  const ms = Math.abs(value) < 1e11 ? value * 1000 : value;
   if (Math.abs(ms) > 8.64e15) return undefined;
   const date = new Date(ms);
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();

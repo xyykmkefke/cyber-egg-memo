@@ -48,8 +48,12 @@ export async function runMigrations(): Promise<number> {
   if (steps.length === 0 || steps[steps.length - 1].to !== SCHEMA_VERSION) {
     throw new Error(`缺少从数据版本 ${current} 到 ${SCHEMA_VERSION} 的迁移步骤，请升级应用`);
   }
-  for (const step of steps) await step.run();
-  const version = steps.length > 0 ? steps[steps.length - 1].to : current;
-  await db.meta.put({ key: 'schemaVersion', value: version });
+  // 迁移步骤与版本号写入放在同一事务：step 成功而 meta 写失败时整体回滚，
+  // 避免下次启动重跑非幂等迁移。
+  await db.transaction('rw', db.tables, async () => {
+    for (const step of steps) await step.run();
+    const version = steps.length > 0 ? steps[steps.length - 1].to : current;
+    await db.meta.put({ key: 'schemaVersion', value: version });
+  });
   return steps.length;
 }

@@ -49,6 +49,7 @@ export type SyncErrorKind =
   | 'conflict'
   | 'missing_gist'
   | 'remote_corrupt'
+  | 'remote_newer'
   | 'readback'
   | 'unknown';
 
@@ -151,13 +152,6 @@ export async function resolveConflict(id: string, choice: 'local' | 'remote'): P
   const conflict = conflicts.find((item) => item.id === id);
   if (!conflict) return;
 
-  // 冲突条目是检测那一刻的快照：用户之后可能又编辑或删除了这条记录。
-  // 直接写回旧快照会覆盖新编辑，甚至复活已删除的记录，因此先比对当前行。
-  const current = await db.offers.get(id);
-  if (current && current.updatedAt !== conflict.local.updatedAt) {
-    throw new Error('这条记录在冲突检测后又发生了变化，请重新同步后再处理');
-  }
-
   const source = choice === 'local' ? conflict.local : conflict.remote;
   const clientId = await getClientId();
   const now = new Date().toISOString();
@@ -168,7 +162,19 @@ export async function resolveConflict(id: string, choice: 'local' | 'remote'): P
     clientId
   };
 
-  await db.transaction('rw', db.offers, db.ops, async () => {
+  await db.transaction('rw', db.offers, db.ops, db.meta, async () => {
+    // 冲突条目是检测那一刻的快照：用户之后可能又编辑或删除了这条记录。
+    // 直接写回旧快照会覆盖新编辑，甚至复活已删除的记录；读取、校验、写入同事务避免 TOCTOU。
+    // DB 内可能存 2026/01/05 这类历史时间戳，先归一再与 ISO 快照比对。
+    const current = await db.offers.get(id);
+    if (
+      current &&
+      (asTimestamp(current.updatedAt) ?? current.updatedAt) !==
+        (asTimestamp(conflict.local.updatedAt) ?? conflict.local.updatedAt)
+    ) {
+      throw new Error('这条记录在冲突检测后又发生了变化，请重新同步后再处理');
+    }
+
     await db.offers.put(record);
     await db.ops.put({
       opId: newId(),
@@ -179,11 +185,10 @@ export async function resolveConflict(id: string, choice: 'local' | 'remote'): P
       recordId: record.id,
       patch: record
     });
-  });
-
-  await db.meta.put({
-    key: 'lastConflicts',
-    value: conflicts.filter((item) => item.id !== id)
+    await db.meta.put({
+      key: 'lastConflicts',
+      value: conflicts.filter((item) => item.id !== id)
+    });
   });
   await load();
   broadcastChange();
@@ -192,7 +197,12 @@ export async function resolveConflict(id: string, choice: 'local' | 'remote'): P
 export async function pendingBreakdown(): Promise<{ offers: number; views: number }> {
   const last = await getLastSyncAt();
   if (!last) {
-    return { offers: await db.offers.count(), views: await db.views.count() };
+    // 首次同步不能把删除墓碑算成待同步记录，否则待同步计数虚高。
+    const [offers, views] = await Promise.all([
+      db.offers.filter((offer) => !offer.deletedAt).count(),
+      db.views.count()
+    ]);
+    return { offers, views };
   }
   // 与 LWW 同口径按时间值比较：旧库里 2026/01/05 这类写法按字符串会恒大于 ISO。
   const lastMs = Date.parse(last);
@@ -238,6 +248,17 @@ export class GistError extends Error {
     super(message);
     this.name = 'GistError';
     this.status = status;
+  }
+}
+
+/** 远端载荷由更高版本/异源应用写入时的专用错误，避免被误诊为「内容损坏」而引导清空云端。 */
+export class SyncPayloadError extends Error {
+  code: 'remote_newer';
+
+  constructor(code: 'remote_newer', message: string) {
+    super(message);
+    this.name = 'SyncPayloadError';
+    this.code = code;
   }
 }
 
@@ -304,6 +325,14 @@ export function diagnoseSyncError(error: unknown): SyncDiagnosis {
     }
   }
 
+  if (error instanceof SyncPayloadError && error.code === 'remote_newer') {
+    return {
+      kind: 'remote_newer',
+      title: '远端数据由更高版本应用写入',
+      hint: '请升级应用后再同步；云端数据由更高版本写入，请勿删除或覆盖 cyber-egg.json，本地与云端数据均已保留。',
+      retryable: false
+    };
+  }
   if (/回读校验失败/.test(message)) {
     return {
       kind: 'readback',
@@ -464,10 +493,17 @@ async function readGist(
   if (file.truncated) {
     throw new Error('远端 Gist 文件过大被截断，已停止同步');
   }
-  const payload = parseSyncPayload(file.content ?? '');
-  if (!payload) throw new Error('远端数据无法解析，已保留本地数据');
+  const parsed = parseSyncPayloadResult(file.content ?? '');
+  if (parsed.unsupported === 'version') {
+    const version = parsed.remoteVersion !== undefined ? ` ${parsed.remoteVersion}` : '';
+    throw new SyncPayloadError(
+      'remote_newer',
+      `远端数据版本${version}高于当前应用支持的 ${SCHEMA_VERSION}，请升级应用后再同步，已保留本地和云端数据`
+    );
+  }
+  if (!parsed.payload) throw new Error('远端数据无法解析，已保留本地数据');
 
-  return { payload, id: body.id ?? gistId };
+  return { payload: parsed.payload, id: body.id ?? gistId };
 }
 
 async function writeGist(
@@ -545,16 +581,31 @@ function stableStamps(item: unknown): { createdAt: string; updatedAt: string } {
 }
 
 export function parseSyncPayload(text: string): SyncPayload | null {
+  return parseSyncPayloadResult(text).payload;
+}
+
+/** 与 parseSyncPayload 同口径，但额外返回「异源/版本更高」原因，供上层区分损坏与新版本。 */
+export function parseSyncPayloadResult(text: string): {
+  payload: SyncPayload | null;
+  unsupported?: 'app' | 'version';
+  remoteVersion?: number;
+} {
   try {
     const data = JSON.parse(text) as Record<string, unknown>;
-    if (!data || typeof data !== 'object') return null;
+    if (!data || typeof data !== 'object') return { payload: null };
     // 异源或更高版本的载荷静默合并会丢字段；缺字段的旧载荷继续兼容。
-    if (data.app !== undefined && data.app !== 'cyber-egg-memo') return null;
+    if (data.app !== undefined && data.app !== 'cyber-egg-memo') {
+      return { payload: null, unsupported: 'app' };
+    }
     if (
       data.schemaVersion !== undefined &&
       (typeof data.schemaVersion !== 'number' || data.schemaVersion > SCHEMA_VERSION)
     ) {
-      return null;
+      return {
+        payload: null,
+        unsupported: 'version',
+        remoteVersion: typeof data.schemaVersion === 'number' ? data.schemaVersion : undefined
+      };
     }
     const rawOffers = Array.isArray(data.offers) ? data.offers : [];
     const rawViews = Array.isArray(data.views) ? data.views : [];
@@ -597,15 +648,17 @@ export function parseSyncPayload(text: string): SyncPayload | null {
     }
 
     return {
-      app: typeof data.app === 'string' ? data.app : 'cyber-egg-memo',
-      schemaVersion: typeof data.schemaVersion === 'number' ? data.schemaVersion : SCHEMA_VERSION,
-      exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt : new Date().toISOString(),
-      offers,
-      views,
-      viewDeletes
+      payload: {
+        app: typeof data.app === 'string' ? data.app : 'cyber-egg-memo',
+        schemaVersion: typeof data.schemaVersion === 'number' ? data.schemaVersion : SCHEMA_VERSION,
+        exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt : new Date().toISOString(),
+        offers,
+        views,
+        viewDeletes
+      }
     };
   } catch {
-    return null;
+    return { payload: null };
   }
 }
 
@@ -851,6 +904,16 @@ export async function applyMerged(merged: SyncPayload): Promise<number> {
         changed++;
       }
     }
+    // 一次批量取出所有视图删除墓碑，避免每个墓碑各查一次 ops（大库 O(n·m)）。
+    const latestDeleteByView = new Map<string, string>();
+    for (const op of await db.ops
+      .filter((op) => op.entity === 'view' && op.type === 'delete')
+      .toArray()) {
+      const ts = asTimestamp(op.ts) ?? op.ts;
+      if (!latestDeleteByView.has(op.recordId) || ts > latestDeleteByView.get(op.recordId)!) {
+        latestDeleteByView.set(op.recordId, ts);
+      }
+    }
     for (const [id, deletedAt] of Object.entries(merged.viewDeletes)) {
       if (isFutureStamp(deletedAt)) continue;
       const current = localViews.get(id);
@@ -859,13 +922,7 @@ export async function applyMerged(merged: SyncPayload): Promise<number> {
         changed++;
       }
       // 远端墓碑落成本地 delete op：否则重建 Gist/恢复时看不到这条删除意图。
-      const prior = await db.ops
-        .filter((op) => op.entity === 'view' && op.type === 'delete' && op.recordId === id)
-        .toArray();
-      const latest = prior
-        .map((op) => asTimestamp(op.ts) ?? op.ts)
-        .sort()
-        .at(-1);
+      const latest = latestDeleteByView.get(id);
       if (!latest || latest < deletedAt) {
         await db.ops.put({
           opId: newId(),
@@ -949,7 +1006,11 @@ async function runSync(
       const next = mergePayload(await buildLocalPayload(), latest.payload, lastSyncAt);
       merged = next.merged;
       pulled += next.pulled;
-      conflicts = next.conflicts;
+      // 重合并已把首轮结果应用到本地，同一条不再产出冲突；按 id 去重追加，
+      // 不能整体覆盖，否则用户会丢失首轮检测到的冲突记录。
+      const byId = new Map(conflicts.map((item) => [item.id, item]));
+      for (const item of next.conflicts) if (!byId.has(item.id)) byId.set(item.id, item);
+      conflicts = [...byId.values()];
       applied += await applyMerged(merged);
       basedOn = latest.payload;
       if (sameRemotePayload(merged, latest.payload)) {
@@ -1002,8 +1063,16 @@ export async function syncNow(config: SyncConfig, deps: SyncDeps = {}): Promise<
     const skew = serverNow
       ? Math.abs(Date.parse(serverNow) - Date.parse(clientNow))
       : Number.POSITIVE_INFINITY;
-    // 服务端时间只用于小幅校正；偏差过大时仍用本机时间，避免待同步统计失真。
-    const lastSyncAt = serverNow && skew < 120_000 ? serverNow : clientNow;
+    // 服务端时间只用于小幅校正，且取两者较早值：本机时钟偏慢时若直接用 serverNow，
+    // lastSyncAt 会落在本机新写入之后，导致待同步统计与冲突检测漏掉这些改动。
+    const lastSyncAt =
+      serverNow && skew < 120_000
+        ? new Date(Math.min(Date.parse(serverNow), Date.parse(clientNow))).toISOString()
+        : clientNow;
+    const clockHint =
+      serverNow && skew >= 120_000
+        ? `本机时钟与 GitHub 服务端相差约 ${Math.round(skew / 60_000)} 分钟，已按本机时间记录同步点，如冲突检测异常请先校准时钟。`
+        : '';
     await db.meta.put({ key: LAST_KEY, value: lastSyncAt });
     await db.meta.put({ key: 'lastConflicts', value: result.conflicts });
     const breakdown = await pendingBreakdown();
@@ -1018,7 +1087,7 @@ export async function syncNow(config: SyncConfig, deps: SyncDeps = {}): Promise<
       message: result.created
         ? `已创建 secret Gist，上传 ${result.pushed} 条`
         : `拉取 ${result.pulled} 条，应用 ${result.applied} 条，上传 ${result.pushed} 条${conflictNote}`,
-      hint: '',
+      hint: clockHint,
       kind: ''
     });
 

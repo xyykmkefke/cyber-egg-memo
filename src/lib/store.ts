@@ -15,13 +15,14 @@ let cachedClientId = '';
 
 async function ensureClientId(): Promise<string> {
   if (cachedClientId) return cachedClientId;
-  const row = await db.meta.get('clientId');
-  if (row?.value) {
-    cachedClientId = String(row.value);
-  } else {
-    cachedClientId = newId();
-    await db.meta.put({ key: 'clientId', value: cachedClientId });
-  }
+  // 事务内读取+条件写入：首次并发调用串行化，避免生成两个 clientId 影响 LWW tie-break。
+  cachedClientId = await db.transaction('rw', db.meta, async () => {
+    const row = await db.meta.get('clientId');
+    if (row?.value) return String(row.value);
+    const generated = newId();
+    await db.meta.put({ key: 'clientId', value: generated });
+    return generated;
+  });
   return cachedClientId;
 }
 
@@ -41,24 +42,40 @@ function makeOp(
   return { opId: newId(), clientId, ts: now, type, entity, recordId, patch };
 }
 
+/** 与 saveOffer 一致的乐观锁口径：非 ISO 历史时间戳先归一，再比对 updatedAt 与 rev。 */
+function sameVersion(a: Offer, b: Offer): boolean {
+  return (
+    (asTimestamp(a.updatedAt) ?? a.updatedAt) === (asTimestamp(b.updatedAt) ?? b.updatedAt) &&
+    (a.rev ?? 0) === (b.rev ?? 0)
+  );
+}
+
 export async function load(): Promise<void> {
   const rows = await db.offers.toArray();
   offers.set(rows.filter((o) => !o.deletedAt).map(repairLoadedOffer));
 }
 
 const EXPORT_KEY = 'lastExportAt';
+/** 日志被压缩但尚未导出时独立记录，避免「从未导出」的待备份提醒归零。 */
+export const BACKUP_UNSAVED_KEY = 'backupUnsaved';
 
 export async function getBackupStatus(): Promise<{ lastExportAt: string; pending: number }> {
-  const row = await db.meta.get(EXPORT_KEY);
+  const [row, flag] = await Promise.all([
+    db.meta.get(EXPORT_KEY),
+    db.meta.get(BACKUP_UNSAVED_KEY)
+  ]);
   const lastExportAt = typeof row?.value === 'string' ? row.value : '';
-  const pending = await db.ops
+  const opsPending = await db.ops
     .filter((op) => !lastExportAt || op.ts > lastExportAt)
     .count();
+  // 独立于 ops 计数的未导出标记：compactOps 删除旧日志后仍至少保留一条待备份提醒。
+  const pending = Math.max(opsPending, flag?.value === true ? 1 : 0);
   return { lastExportAt, pending };
 }
 
 export async function markExported(): Promise<void> {
   await db.meta.put({ key: EXPORT_KEY, value: new Date().toISOString() });
+  await db.meta.delete(BACKUP_UNSAVED_KEY);
 }
 
 export async function loadViews(): Promise<void> {
@@ -231,23 +248,29 @@ async function updateMany(
   if (ids.length === 0) return;
   const clientId = await ensureClientId();
   const now = new Date().toISOString();
-  const current = await db.offers.bulkGet(ids);
-  const records: Offer[] = [];
-  for (const raw of current) {
-    if (!raw) continue;
-    const offer = repairLoadedOffer(raw);
-    records.push({
-      ...offer,
-      ...mutate(offer),
-      updatedAt: now,
-      rev: offer.rev + 1,
-      clientId: offer.clientId || clientId
-    });
-  }
-  if (records.length === 0) return;
+  // 与 saveOffer 一致：先取快照作基准，事务内重读并逐条比对 updatedAt/rev，
+  // 任一记录已被其他标签页或 applyMerged 改动则整批拒绝，避免旧快照覆盖新数据。
+  const baseline = await db.offers.bulkGet(ids);
 
   await db.transaction('rw', db.offers, db.ops, async () => {
-    for (const record of records) {
+    const current = await db.offers.bulkGet(ids);
+    for (let index = 0; index < current.length; index++) {
+      const raw = current[index];
+      const before = baseline[index];
+      if (raw && before && !sameVersion(raw, before)) {
+        throw new Error('这条记录已被其他标签页或设备修改，请重新加载后再操作');
+      }
+    }
+    for (const raw of current) {
+      if (!raw) continue;
+      const offer = repairLoadedOffer(raw);
+      const record: Offer = {
+        ...offer,
+        ...mutate(offer),
+        updatedAt: now,
+        rev: offer.rev + 1,
+        clientId: offer.clientId || clientId
+      };
       await db.offers.put(record);
       await db.ops.put(makeOp(clientId, now, 'update', 'offer', record.id, record));
     }
@@ -333,16 +356,21 @@ export async function batchRemove(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const clientId = await ensureClientId();
   const now = new Date().toISOString();
-  const current = await db.offers.bulkGet(ids);
-  const records: Offer[] = [];
-  for (const offer of current) {
-    if (!offer) continue;
-    records.push({ ...offer, deletedAt: now, updatedAt: now, rev: (offer.rev ?? 0) + 1 });
-  }
-  if (records.length === 0) return;
+  // 与 updateMany 同口径：事务内重读并校验乐观锁，冲突时整批拒绝。
+  const baseline = await db.offers.bulkGet(ids);
 
   await db.transaction('rw', db.offers, db.ops, async () => {
-    for (const record of records) {
+    const current = await db.offers.bulkGet(ids);
+    for (let index = 0; index < current.length; index++) {
+      const raw = current[index];
+      const before = baseline[index];
+      if (raw && before && !sameVersion(raw, before)) {
+        throw new Error('这条记录已被其他标签页或设备修改，请重新加载后再操作');
+      }
+    }
+    for (const offer of current) {
+      if (!offer) continue;
+      const record: Offer = { ...offer, deletedAt: now, updatedAt: now, rev: (offer.rev ?? 0) + 1 };
       await db.offers.put(record);
       await db.ops.put(makeOp(clientId, now, 'delete', 'offer', record.id, record));
     }
@@ -525,6 +553,7 @@ export async function importOffers(
 
   const records: Offer[] = [];
   const types: OpType[] = [];
+  const baselines = new Map<string, Offer>();
   for (const entry of plan.entries) {
     if (entry.action === 'skip') continue;
 
@@ -544,6 +573,7 @@ export async function importOffers(
     } else {
       const old = entry.existingId ? existingById.get(entry.existingId) : undefined;
       if (!old) continue;
+      baselines.set(old.id, old);
       records.push({
         ...entry.offer,
         id: old.id,
@@ -558,6 +588,19 @@ export async function importOffers(
 
   if (records.length > 0) {
     await db.transaction('rw', db.offers, db.ops, async () => {
+      // 导入计划基于事务外快照生成；事务内重读并逐条校验 updatedAt/rev，
+      // 任一记录被其他标签页或 applyMerged 改动则整批拒绝，不覆盖新数据。
+      const freshById = new Map((await db.offers.toArray()).map((offer) => [offer.id, offer]));
+      for (let index = 0; index < records.length; index++) {
+        const record = records[index];
+        const fresh = freshById.get(record.id);
+        const baseline = baselines.get(record.id);
+        if (types[index] === 'create') {
+          if (fresh) throw new Error('这条记录已被其他标签页或设备新增，请重新导入');
+        } else if (!baseline || !fresh || !sameVersion(fresh, baseline)) {
+          throw new Error('这条记录已被其他标签页或设备修改，请重新导入');
+        }
+      }
       for (let index = 0; index < records.length; index++) {
         const record = records[index];
         await db.offers.put(record);

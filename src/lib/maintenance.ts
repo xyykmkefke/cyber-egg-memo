@@ -1,4 +1,5 @@
 import { db } from './db';
+import { BACKUP_UNSAVED_KEY } from './store';
 
 export interface StorageStats {
   offers: number;
@@ -54,7 +55,16 @@ export async function compactOps(
     .toArray();
 
   if (stale.length > 0) {
-    await db.ops.bulkDelete(stale.map((op) => op.opId));
+    const row = await db.meta.get('lastExportAt');
+    const lastExportAt = typeof row?.value === 'string' ? row.value : '';
+    await db.transaction('rw', db.ops, db.meta, async () => {
+      await db.ops.bulkDelete(stale.map((op) => op.opId));
+      // 未导出（或导出后有改动）的日志被清理时独立留标记，
+      // 避免 getBackupStatus 的「从未导出」待备份提醒因 ops 归零而消失。
+      if (stale.some((op) => !lastExportAt || op.ts > lastExportAt)) {
+        await db.meta.put({ key: BACKUP_UNSAVED_KEY, value: true });
+      }
+    });
   }
   return { removed: stale.length, kept: await db.ops.count() };
 }
