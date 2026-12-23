@@ -443,6 +443,21 @@ header.app-header {
   flex-direction: column;
 }
 
+/* 只给读屏的播报节点（筛选结果数用）：视觉零占位，读屏仍可读到。
+   与批量条窄屏的 count-full 同一套 clip 口径。 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* 空白账页的空行：只有行号与横线，行高、列宽、点线都与数据行同一套 */
 .ledger-blank-row {
   align-items: center;
@@ -3473,6 +3488,12 @@ header.app-header.scrolled::after {
   background: var(--stamp);
 }
 
+/* 检索 + 同步状态的分组壳：桌面 display:contents，两者仍是刊头的直接 flex 项（顺序/换行不变）；
+   ≤640 才真正变成一行（见文件末尾 640 块）。 */
+.header-util {
+  display: contents;
+}
+
 .header-search {
   order: 2;
   position: relative;
@@ -4358,7 +4379,8 @@ header.app-header.scrolled::after {
 /* ── 10. 窄屏：刊头两行（标题+操作 / 搜索）、筛选不折行、44px（T9）──── */
 @media (max-width: 640px) {
   .app {
-    padding-top: 12px;
+    /* 顶部留白 8px（原 12px）：sticky 刊头自带 8px 内边距，合计 16px 不贴边 */
+    padding-top: 8px;
   }
 
   /* display: contents 让 .header-bar 直接成为 .app 的子元素：
@@ -4459,6 +4481,29 @@ header.app-header.scrolled::after {
     height: 44px;
     min-width: 44px;
     font-size: 20px;
+  }
+
+  /* 检索 + 同步状态并为一行：390×650 下顶部控制区 36.3% → 27.7%（P0 红线 30%）。
+     只合并纵向行数：检索框仍 44px 高、同步线仍 44px 命中区、宽度不足以挤压标题与主按钮。 */
+  .header-util {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    margin: var(--sp-2) 0;
+  }
+
+  .header-util .header-search {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .header-util .sync-line {
+    /* 不参与收缩：状态文字保持整行可读（收到 108px 会把「同步」拆成两个字两行），
+       宽度不够时由左侧检索框让位（min-width:0 可压到 ~180px 仍可用）。 */
+    flex: 0 0 auto;
+    max-width: 48%;
+    margin: 0;
   }
 
   /* 窄屏 header 为 display:contents，同步线直接落在检索框下方，44px 命中区 */

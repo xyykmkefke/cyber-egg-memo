@@ -16,9 +16,14 @@ self.addEventListener('install', (event) => {
         await caches.delete(SHELL_CACHE);
         throw new Error('shell precache failed');
       }
-      await self.skipWaiting();
+      // 不自动 skipWaiting：新版本停在 waiting，等页面点「刷新」再接管。
+      // 记账表单正在输入时被换版，旧页面按旧 hash 请求的 chunk 已被 activate 清掉，会直接 404。
     })
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {

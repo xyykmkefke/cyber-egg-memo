@@ -156,6 +156,9 @@
   /** 续行：账页写不满视口时，用编号空行把纸铺到视口底边（消除账页下方的大片空白）。 */
   let fillRows = 0;
   let viewportH = 0;
+  /** ≤640：检索框与同步状态并成一行（顶部控制区预算 P0），占位文案同步收短，
+   *  否则 200px 宽的框里长占位会被硬裁成半个字。 */
+  let narrowScreen = false;
   let ledgerEl: HTMLElement | null = null;
   let footEl: HTMLElement | null = null;
 
@@ -202,9 +205,27 @@
     if (hadController) updateReady = true;
   }
 
+  /** main.ts 探到 waiting 新版本时派发；比 controllerchange 早，先给提示不抢控制权。 */
+  function onUpdateReady(): void {
+    if (hadController) updateReady = true;
+  }
+
   function applyUpdate(): void {
     updateReady = false;
-    location.reload();
+    let reloaded = false;
+    const reload = (): void => {
+      if (reloaded) return;
+      reloaded = true;
+      location.reload();
+    };
+    // 先让 waiting 的新 SW 接管再刷新；只 reload 会让旧 SW 继续控制新页面（拿旧缓存）。
+    navigator.serviceWorker?.addEventListener('controllerchange', reload, { once: true });
+    void navigator.serviceWorker
+      ?.getRegistration()
+      .then((reg) => reg?.waiting?.postMessage({ type: 'SKIP_WAITING' }))
+      .catch(() => undefined);
+    // 兜底：消息通道异常时也要刷新，不能让「刷新」按钮点了没反应。
+    setTimeout(reload, 3000);
   }
 
   const deadlineOptions: { value: DeadlineFilter; text: string }[] = [
@@ -410,8 +431,16 @@
     const onResize = () => (viewportH = window.innerHeight);
     window.addEventListener('resize', onResize);
 
+    // 窄屏判定跟着媒体查询走（与 CSS 的 640px 断点保持一致），供检索占位文案使用。
+    const narrowMq =
+      typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 640px)') : null;
+    const onNarrowChange = () => (narrowScreen = narrowMq ? narrowMq.matches : false);
+    onNarrowChange();
+    narrowMq?.addEventListener('change', onNarrowChange);
+
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+      window.addEventListener('pwa:update-ready', onUpdateReady);
     }
 
     ready = true;
@@ -419,6 +448,7 @@
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('resize', onResize);
+      narrowMq?.removeEventListener('change', onNarrowChange);
       window.removeEventListener('unhandledrejection', onRejection);
       window.removeEventListener('error', onError);
       window.removeEventListener('keydown', onKeydown);
@@ -427,6 +457,7 @@
       window.removeEventListener('online', onOnline);
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+        window.removeEventListener('pwa:update-ready', onUpdateReady);
       }
       offTab();
       if (toastTimer) clearTimeout(toastTimer);
@@ -566,6 +597,15 @@
       renderCount = PAGE_SIZE;
       if (selected.size > 0) selected = new Set();
     }
+  }
+
+  // a11y（WCAG 4.1.3）：筛选 / 搜索 / 视图变化后把结果数播报出去。
+  // 用 filterSig 做去重：翻页、勾选、重渲染都改不动它，因此同一条不会被反复念。
+  let resultAnnounce = '';
+  let announcedSig = '';
+  $: if (dataReady && filterSig && filterSig !== announcedSig) {
+    announcedSig = filterSig;
+    resultAnnounce = filtered.length > 0 ? `筛选后 ${filtered.length} 笔` : '没有符合条件的记录';
   }
 
   function clearToastTimer(): void {
@@ -1049,37 +1089,42 @@
         <button class="btn primary" bind:this={newBtn} on:click={() => openNew('single')}>记一笔</button>
       </div>
     </div>
-    <div class="header-search" role="search">
-      <svg class="search-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
-        <circle cx="7" cy="7" r="4.2" fill="none" stroke="currentColor" stroke-width="1.5" />
-        <path d="M10.2 10.2 13.6 13.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-      </svg>
-      <input
-        bind:this={searchInput}
-        type="search"
-        aria-label="检索记录"
-        placeholder="搜索：平台 / 项目 / 标签 / 备注 / 链接 / 要求"
-        value={filter.q}
-        on:input={(e) => (filter = { ...filter, q: (e.currentTarget as HTMLInputElement).value })}
-        on:keydown={onSearchKeydown}
-      />
-      {#if filter.q.trim()}
-        <button
-          type="button"
-          class="search-clear"
-          aria-label="清除搜索"
-          title="清除搜索（Esc）"
-          on:click={() => clearSearch()}
-        >×</button>
-      {/if}
+    <!-- 检索 + 同步状态：桌面各占一行（.header-util 为 display:contents），
+         ≤640 并为同一行，省掉一整行 44px 的纵向预算。 -->
+    <div class="header-util">
+      <div class="header-search" role="search">
+        <svg class="search-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+          <circle cx="7" cy="7" r="4.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+          <path d="M10.2 10.2 13.6 13.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+        </svg>
+        <input
+          bind:this={searchInput}
+          type="search"
+          aria-label="检索记录"
+          title="检索记录：平台 / 项目 / 标签 / 备注 / 链接 / 要求"
+          placeholder={narrowScreen ? '搜索记录' : '搜索：平台 / 项目 / 标签 / 备注 / 链接 / 要求'}
+          value={filter.q}
+          on:input={(e) => (filter = { ...filter, q: (e.currentTarget as HTMLInputElement).value })}
+          on:keydown={onSearchKeydown}
+        />
+        {#if filter.q.trim()}
+          <button
+            type="button"
+            class="search-clear"
+            aria-label="清除搜索"
+            title="清除搜索（Esc）"
+            on:click={() => clearSearch()}
+          >×</button>
+        {/if}
+      </div>
+      <button
+        type="button"
+        class="sync-line"
+        aria-label={syncLineLabel}
+        title="打开同步面板"
+        on:click={() => openDrawer('sync')}
+      >{syncLine}</button>
     </div>
-    <button
-      type="button"
-      class="sync-line"
-      aria-label={syncLineLabel}
-      title="打开同步面板"
-      on:click={() => openDrawer('sync')}
-    >{syncLine}</button>
   </header>
 
   <!-- 控件行（T10）：胶囊分册段控件 + 「筛选」开关，同一行；其余筛选面板按需展开。 -->
@@ -1271,6 +1316,9 @@
   {/if}
 
   <span id="main" tabindex="-1"></span>
+
+  <!-- a11y（WCAG 4.1.3）：结果数变化播报。只在筛选/搜索签名变化时更新，翻页与勾选不重念。 -->
+  <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">{resultAnnounce}</span>
 
   <!-- 账页表头 / 合计 / 分页只在有记录时出现：0 条时不再渲染空骨架，
        整页只留一张空态卡，避免同屏两个「空」信号（R4-B）。 -->
