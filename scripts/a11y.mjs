@@ -224,12 +224,14 @@ async function main() {
     await cdp.send('Runtime.enable');
     await cdp.send('Page.enable');
 
-    // SPA 就绪：Svelte 挂载后应用骨架 + 账页表头出现
+    // SPA 就绪：Svelte 挂载后应用骨架出现。
+    // 注意：`.ledger-head` 只在有记录（filtered.length > 0）时渲染，空库/新 profile 下永远不出现（R4-B 去空骨架），
+    // 所以就绪判据不能依赖它，否则空库扫描会稳定超时。
     const readyOk = await waitFor(cdp, `(() => {
       const app = document.querySelector('.app');
-      return !!app && !!document.querySelector('.app-header') && !!document.querySelector('.ledger-head');
+      return !!app && !!document.querySelector('.app-header');
     })()`, 30000);
-    if (!readyOk) throw new Error('等待 SPA 渲染超时（.app-header / .ledger-head 未出现）');
+    if (!readyOk) throw new Error('等待 SPA 渲染超时（.app / .app-header 未出现）');
     await sleep(500);
 
     await ensureAxe(cdp);
@@ -247,12 +249,14 @@ async function main() {
         go: async () => {
           const opened = await cdp.evaluate(`(() => {
             const btns = Array.from(document.querySelectorAll('.app-header button'));
-            const target = btns.find((b) => b.textContent.trim() === '工具');
+            // 入口已收进「⋯」更多按钮（aria-label 以「更多操作」开头），不再有文字为「工具」的按钮
+            const target = btns.find((b) => /更多操作/.test(b.getAttribute('aria-label') || b.title || ''))
+              || btns.find((b) => b.textContent.trim() === '工具' || b.textContent.trim() === '⋯');
             if (!target) return false;
             target.click();
             return true;
           })()`);
-          if (!opened) throw new Error('未找到「工具」按钮');
+          if (!opened) throw new Error('未找到「工具」入口按钮（更多操作 ⋯）');
           const ok = await waitFor(cdp,
             `!!document.querySelector('[role="dialog"][aria-label="工具抽屉"]')`);
           if (!ok) throw new Error('设置抽屉未打开');
